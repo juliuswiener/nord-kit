@@ -107,9 +107,9 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
 (async () => {
   // A parser that finds nothing makes every case below pass for the wrong reason: prove the harness reaches the
   // real filters and that the extracted diff-deep script is the pipeline.
-  const base = await auditRun([lane("plain")], false);
+  const s1 = await auditRun([lane("plain")], false); // not `base`: that name is the a11y finding template (line 73) which plain() spreads
   kase("S1", "audit.workflow.js runs under the harness: a plain high finding reaches the verifier, a refuting verifier drops it",
-    base.shown.join() === "plain" && base.kept.length === 0, [`shown=${base.shown} kept=${base.kept}`]);
+    s1.shown.join() === "plain" && s1.kept.length === 0, [`shown=${s1.shown} kept=${s1.kept}`]);
   const na = await diffRun({ isReal: true, reason: "r", reproduced: "na" });
   const naNo = await diffRun({ isReal: false, reason: "r", reproduced: "na" });
   kase("S2", "diff-deep.md script runs under the harness: reproduced=na follows the adversarial isReal",
@@ -353,7 +353,7 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
   // ---- K1..K5: the verdict lens-a11y.md gives a finding that skipped the verifier (ticket "weitere-selbstflag-stellen-a11y-checked-confirmed-...", part 1) ----
   // Its schema calls checked:'confirmed' "re-ran the tool / inspected the actual DOM-or-tile", and the filter reads the value. K2..K4 hold the
   // report, the filter and the verifier's schema in place; K1 asks the synthetic verdict for a label that says what happened.
-  // ponytail: kf() builds its own findings, because `plain` above spreads the verdict-less `base` of S1, not the a11y one (own ticket).
+  // ponytail: kf() repeats the fields of `plain` above (it was written while `plain` spread the wrong `base`; L0b pins that now). Swap kf for plain if a case needs one finding shape.
   const kf = (title, extra = {}) => ({ title, detail: "d", where: "a.btn", severity: "high", confidence: "high", ...extra });
   const kTool = { toolVerified: true, toolEvidence: TOOL_LINE };
   async function kRun(findings, verdict) {

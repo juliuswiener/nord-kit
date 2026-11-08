@@ -302,6 +302,10 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
   kase("L0", "lens-a11y.md script runs under the harness: a plain finding reaches the verifier and the verifier's isReal decides",
     A11Y.includes("pipeline(") && l0no.shown.join() === "plain" && l0no.kept.length === 0 && l0yes.kept.join() === "plain",
     [`script block found: ${A11Y !== ""}; refuting verifier: saw ${l0no.shown.join() || "(nothing)"}, kept ${l0no.kept.join() || "(nothing)"}; approving verifier: kept ${l0yes.kept.join() || "(nothing)"}`]);
+  // plain() spreads `base`; the `base` of the S1 audit run above would shadow the a11y finding fields in this scope.
+  const plainKeys = Object.keys(plain("x")).sort().join();
+  kase("L0b", "plain() builds a11y-shaped findings (title, detail, where, severity, confidence), not the audit run's shown/kept/seen",
+    plainKeys === "confidence,detail,severity,title,where", [`plain() keys: ${plainKeys}`]);
 
   const l1 = await a11yRun(() => [
     plain("flag-absent", { toolVerified: true }),

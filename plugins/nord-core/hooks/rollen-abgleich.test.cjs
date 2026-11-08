@@ -4,9 +4,10 @@
 //
 // orch gives each preset a fixed set of tools. A text that tells a worker to use a tool its
 // preset lacks is worse than no text: the worker follows it, the call fails, and nothing says
-// why (orch_tui internal/preset/preset.go:22-29). One case per known text, C1..C20; C1..C15 are the
+// why (orch_tui internal/preset/preset.go:22-29). One case per known text, C1..C22; C1..C15 are the
 // ids of the ticket "rollen-und-skilltexte-nennen-werkzeuge-die-die-rolle-nicht-aufrufen-darf", C16..C20,
-// F1 and G1 those of "die-rollenkarten-und-die-routing-tabelle-im-kit-widersprechen-dem-was-orch-den-rollen-gibt".
+// F1 and G1 those of "die-rollenkarten-und-die-routing-tabelle-im-kit-widersprechen-dem-was-orch-den-rollen-gibt",
+// C21 and C22 those of "rollenkarten-im-kit-haben-drei-kleine-reste-nach-dem-abgleich".
 //
 // ponytail: RIGHTS is still a hand copy of orch_tui's presets. D2 holds it to rollen-abgleich.preset-rights.tsv
 // (a verbatim cp of orch_tui's golden table), D1 holds that copy to the source file. `edit` is not read from
@@ -230,6 +231,25 @@ kase("C16", "agent cards name no tool that every role lacks (ast_grep_*, lsp_* .
 kase("C17", "skills and the worker router name no tool that every role lacks (ast_grep_*, lsp_* ...) unless they say so", off.skills.length === 0, off.skills);
 kase("C18", "no text orders AskUserQuestion (denied to every role) without saying what a role without it does", off.ask.length === 0, off.ask);
 kase("C19", "no text sends a worker to spawn a subagent (`Task`/`Agent` are denied to every role) unless it says so", off.spawn.length === 0, off.spawn);
+
+// ---- C21, C22: two words a text must not say: "run a check" to a role without a shell, a pointer to a file that is gone ----
+// ponytail: matches words, a rewording passes. C21 finds "run" before check/test/command/script, C22 finds the file name.
+// Upgrade path: a step list in the card front matter, checked against RIGHTS instead of prose.
+// C21: no card of a role without a shell (RIGHTS shell false, not a list of names) tells it to run something. The body of
+// the card is read, not the front matter: the description's "Cannot edit or run commands that change anything" is a limit.
+const RUN = /\brun\b(?:\s+[\w-]+){0,3}?\s+(?:checks?|tests?|commands?|scripts?)\b/i;
+const runs = [];
+for (const name of ["reviewer", "researcher", "expert", "implementer", "debugger"]) { // the roles that have a card
+  if (RIGHTS[name].shell) continue;
+  const lines = read(`agents/${name}.md`).split("\n");
+  const body = lines.indexOf("---", 1) + 1; // the first line after the front matter
+  lines.forEach((l, i) => { const m = RUN.exec(l); if (m && i >= body) runs.push(`agents/${name}.md:${i + 1} "${m[0]}"`); });
+}
+kase("C21", "a card of a role without a shell does not tell it to run a check, test, command or script", runs.length === 0, runs);
+// C22: nord-router.js lists BEHAVIOUR.md as retired; a text that points there points nowhere.
+const WEB = "skills/research/references/web.md";
+const gone = read(WEB).split("\n").flatMap((l, i) => (/BEHAVIOUR\.md/.test(l) ? [`${WEB}:${i + 1} points to BEHAVIOUR.md`] : []));
+kase("C22", "research --web (web.md) does not point to BEHAVIOUR.md, which nord-router.js lists as retired", gone.length === 0, gone);
 
 // ---- F1, G1: the instructor view of ROUTING.md against the table ----
 // ponytail: F1 and G1 match words; a rewording that says the same untruth differently passes.

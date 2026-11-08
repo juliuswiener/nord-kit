@@ -7,7 +7,7 @@
 // why (orch_tui internal/preset/preset.go:22-29). One case per known text, C1..C22; C1..C15 are the
 // ids of the ticket "rollen-und-skilltexte-nennen-werkzeuge-die-die-rolle-nicht-aufrufen-darf", C16..C20,
 // F1 and G1 those of "die-rollenkarten-und-die-routing-tabelle-im-kit-widersprechen-dem-was-orch-den-rollen-gibt",
-// C21 and C22 those of "rollenkarten-im-kit-haben-drei-kleine-reste-nach-dem-abgleich".
+// C21, C22 and D6 those of "rollenkarten-im-kit-haben-drei-kleine-reste-nach-dem-abgleich".
 //
 // ponytail: RIGHTS is still a hand copy of orch_tui's presets. D2 holds it to rollen-abgleich.preset-rights.tsv
 // (a verbatim cp of orch_tui's golden table), D1 holds that copy to the source file. `edit` is not read from
@@ -25,12 +25,12 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
 // What each orch preset may call. src = where the right is decided (orch_tui/internal/...).
 const RIGHTS = {
-  reviewer:    { edit: false, shell: false, skill: true,  workflow: false, web: true,  exa: false, src: "preset/preset.go reviewerPolicy (0299caaa)" },
-  researcher:  { edit: false, shell: false, skill: true,  workflow: false, web: true,  exa: true,  src: "preset/preset.go researchPolicy; permit/exa.go ExaResearchTools (ff622465)" },
-  expert:      { edit: false, shell: false, skill: false, workflow: false, web: true,  exa: false, src: "preset/preset.go:433 DefaultPolicy" },
-  implementer: { edit: true,  shell: true,  skill: true,  workflow: false, web: true,  exa: false, src: "preset/preset.go:380; permit/policy.go:339-341" },
-  debugger:    { edit: true,  shell: true,  skill: true,  workflow: false, web: true,  exa: false, src: "preset/preset.go:396" },
-  qualifier:   { edit: true,  shell: true,  skill: true,  workflow: true,  web: true,  exa: false, src: "preset/preset.go:410, qualifierPolicy 330-339" },
+  reviewer:    { edit: false, shell: false, skill: true,  workflow: false, web: true,  exa: false, context7: false, src: "preset/preset.go reviewerPolicy (0299caaa)" },
+  researcher:  { edit: false, shell: false, skill: true,  workflow: false, web: true,  exa: true,  context7: true,  src: "preset/preset.go researchPolicy; permit/exa.go ExaResearchTools (ff622465); preset.go researcher MCP: context7" },
+  expert:      { edit: false, shell: false, skill: false, workflow: false, web: true,  exa: false, context7: false, src: "preset/preset.go:433 DefaultPolicy" },
+  implementer: { edit: true,  shell: true,  skill: true,  workflow: false, web: true,  exa: false, context7: false, src: "preset/preset.go:380; permit/policy.go:339-341" },
+  debugger:    { edit: true,  shell: true,  skill: true,  workflow: false, web: true,  exa: false, context7: false, src: "preset/preset.go:396" },
+  qualifier:   { edit: true,  shell: true,  skill: true,  workflow: true,  web: true,  exa: false, context7: false, src: "preset/preset.go:410, qualifierPolicy 330-339" },
 };
 // ---- the table: a verbatim copy of orch_tui's golden file (cp, never typed) ----
 const TSV = path.join(__dirname, "rollen-abgleich.preset-rights.tsv");
@@ -46,6 +46,7 @@ const EXA_AGENT = "mcp__plugin_exa_exa__agent_run"; // billed per run: denied to
 const ROWS = {
   skill: ["Skill"], workflow: ["Workflow"], shell: ["mcp__plugin_nord-core_t__Bash"],
   web: ["WebSearch", "WebFetch"], exa: ["mcp__plugin_exa_exa__web_search_exa", "mcp__plugin_exa_exa__web_fetch_exa"],
+  context7: ["mcp__context7__*"],
 };
 const holds = (preset, right) => ROWS[right].every((t) => (table[preset] || {})[t] === true);
 const anyLacks = (right) => Object.values(RIGHTS).some((r) => !r[right]);
@@ -263,7 +264,7 @@ const g1 = Object.keys(RIGHTS).some((p) => table[p][MEMORY]) && /not the worker'
   ? ["ROUTING.md says: Yours to run, not the worker's; preset-rights.tsv: every preset may call the memory search"] : [];
 kase("G1", "the instructor view does not deny the worker the memory search while the table allows it", g1.length === 0, g1);
 
-// ---- S3, D1..D5: the kit against the table copy ----
+// ---- S3, D1..D6: the kit against the table copy ----
 // A parser that finds nothing makes D2..D4 pass for the wrong reason.
 const NOTE = /A step that needs (.+?) is skipped/;
 kase("S3", "the table copy has every preset and every row D2/D3 look up, and the three orch notes are found",
@@ -303,6 +304,14 @@ for (const name of ["reviewer", "researcher", "expert", "implementer", "debugger
   if (tools.includes(EXA_AGENT)) cardExa.push(`agents/${name}.md tools: lists the billed agent ${EXA_AGENT}`);
 }
 kase("D5", "a card lists the Exa search and fetch tools exactly for the roles the table gives them to, never the billed agent", cardExa.length === 0, cardExa);
+// D6: a card names context7 (mcp__context7__*) only for a role the table gives it to. The card of the researcher, the one
+// role that holds it, is free: it may name the tools or leave them out. D2 holds RIGHTS.context7 to the table through ROWS.
+const cardCtx = [];
+for (const name of ["reviewer", "researcher", "expert", "implementer", "debugger"]) { // the roles that have a card
+  if (!RIGHTS[name].context7 && /context7/i.test(read(`agents/${name}.md`)))
+    cardCtx.push(`agents/${name}.md names context7; the table denies mcp__context7__* to ${name}`);
+}
+kase("D6", "a card names context7 only for the roles the table gives mcp__context7__* to", cardCtx.length === 0, cardCtx);
 
 // ---- known-open: counted, not red ----
 kase("K0", `known-open list has at most ${MAX_KNOWN_OPEN} entr${MAX_KNOWN_OPEN === 1 ? "y" : "ies"}`, KNOWN_OPEN.length <= MAX_KNOWN_OPEN);

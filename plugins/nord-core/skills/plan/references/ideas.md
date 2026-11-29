@@ -88,6 +88,7 @@ Or just run the full thing, then react and hand the `plan_brief` onward.
 
 The script returns structured data — **you (the invoking agent) present it generatively**, not as a verdict:
 
+0. If `coverage.complete` is `false`, say so first: `coverage.cuts` lists every block the agents saw only in part (`kept` of `of` characters). The map is built on that part.
 1. Open with the **themes** (clusters + the insight each reveals) — this is the shape of the space.
 2. Show **most_promising** (with `research_backing`) and **most_novel** — the latter is often the real payoff of woven research.
 3. Surface **tensions** and **decisions_needed** — the forks the user now gets to choose between.

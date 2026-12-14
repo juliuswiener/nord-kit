@@ -13,6 +13,7 @@ const HOOK = path.resolve(process.argv[2] || path.join(__dirname, "nord-router.j
 function render(env, payload = {}, hook = HOOK) {
   const base = { ...process.env };
   delete base.ORCH_CAN_SPAWN;
+  delete base.ORCH_ADVICE;
   const r = spawnSync("node", [hook], { env: { ...base, ...env }, encoding: "utf8", input: JSON.stringify(payload) });
   if (r.status !== 0) throw new Error(`hook exit ${r.status}: ${r.stderr}`);
   return r.stdout;
@@ -66,6 +67,15 @@ check(`fallback: names all ${SKILLS.length} skills nord-core:<name>${fallbackSho
 check("fork start: no output", render({}, { source: "fork" }) === "");
 for (const source of ["startup", "resume", "clear", "compact"]) {
   check(`${source} start: router emitted`, render({}, { source }).includes("NORD ROUTER ACTIVE"));
+}
+
+// ORCH_ADVICE=off: the router table is advice, not a guard. The hook says nothing and exits 0
+// (an A/B arm without advice). Only the value "off" counts; any other value is today's output.
+const offRun = spawnSync("node", [HOOK], { env: { ...process.env, ORCH_ADVICE: "off" }, encoding: "utf8", input: JSON.stringify({ source: "startup" }) });
+check("ORCH_ADVICE=off: no output, exit 0", offRun.status === 0 && offRun.stdout === "");
+const plain = render({}, { source: "startup" });
+for (const v of ["on", "1", "OFF", ""]) {
+  check(`ORCH_ADVICE=${JSON.stringify(v)}: router emitted exactly as without the variable`, render({ ORCH_ADVICE: v }, { source: "startup" }) === plain && plain.includes("NORD ROUTER ACTIVE"));
 }
 
 process.exit(failed ? 1 : 0);

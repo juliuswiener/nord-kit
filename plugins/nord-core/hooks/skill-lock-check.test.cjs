@@ -58,7 +58,7 @@ const lockOf = (home) => path.join(home, ".claude", "nord-skill-lock.json");
 const touch = (dir, rel = "SKILL.md") => fs.appendFileSync(path.join(dir, rel), "changed\n");
 const baseEnv = (home) => {
   const env = { ...process.env };
-  for (const k of ["CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "NORD_SKILL_LOCK_BUDGET_MS"]) delete env[k];
+  for (const k of ["CLAUDE_CONFIG_DIR", "CLAUDE_PROJECT_DIR", "NORD_SKILL_LOCK_BUDGET_MS", "ORCH_ADVICE"]) delete env[k];
   return { ...env, HOME: home, CLAUDE_CONFIG_DIR: path.join(home, ".claude") };
 };
 // Lock one skill with the real helper CLI (the skill's own path decides which lock it lands in).
@@ -146,6 +146,16 @@ SECTIONS.warnung = function () {
   touch(dir, "SKILL.md");
   const r2 = run({ home });
   check("warnung: with two changed files the first one (sorted) is named", r2.n === 1 && /SKILL\.md/.test(r2.msg || ""), r2.msg);
+
+  // ORCH_ADVICE=off (an A/B arm without advice): the user keeps the warning (systemMessage); the line for the
+  // model (additionalContext) goes. Only "off" counts; any other value reads exactly as without the variable.
+  const off = run({ home, env: { ORCH_ADVICE: "off" } });
+  check("warnung: ORCH_ADVICE=off keeps systemMessage, drops hookSpecificOutput, exit 0, one line",
+    off.code === 0 && off.n === 1 && off.msg === r2.msg && !!off.json && !("hookSpecificOutput" in off.json), off.out);
+  for (const v of ["on", "1", ""]) {
+    const o = run({ home, env: { ORCH_ADVICE: v } });
+    check(`warnung: ORCH_ADVICE=${JSON.stringify(v)} -> byte-equal to the run without the variable`, o.out === r2.out && o.out !== "", o.out);
+  }
 
   // up to three skills are named; from four on "+k weitere". cwd = $HOME makes user and project lock the
   // SAME file: it counts once (counted twice, four skills would read "+5 weitere").

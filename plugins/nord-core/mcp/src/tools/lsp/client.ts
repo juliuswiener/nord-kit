@@ -422,6 +422,8 @@ export class LspClient {
 
       this.process = spawn(command, args, {
         cwd: this.workspaceRoot,
+        // The server's own default first, the MCP server's environment last: the operator wins.
+        env: { ...this.serverConfig.env, ...process.env },
         stdio: ['pipe', 'pipe', 'pipe'],
         shell: !this.devContainerContext && process.platform === 'win32'
       });

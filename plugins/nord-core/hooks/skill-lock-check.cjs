@@ -25,10 +25,11 @@ const START = Date.now();
 const MAX_NAMED = 3;
 
 function emit(text) {
-  process.stdout.write(JSON.stringify({
-    systemMessage: text,
-    hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: text },
-  }) + "\n");
+  const o = { systemMessage: text };
+  // ORCH_ADVICE=off (an A/B arm without advice): the user keeps the warning, the model line goes.
+  // Only "off" counts; any other value is today's output.
+  if (process.env.ORCH_ADVICE !== "off") o.hookSpecificOutput = { hookEventName: "SessionStart", additionalContext: text };
+  process.stdout.write(JSON.stringify(o) + "\n");
 }
 
 function main() {

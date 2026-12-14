@@ -17,6 +17,8 @@ export interface LspServerConfig {
   installHint: string;
   initializationOptions?: Record<string, unknown>;
   initializeTimeoutMs?: number;
+  /** Default environment for this server; the environment of the MCP server wins (see LspClient.connect). */
+  env?: Record<string, string>;
 }
 
 const TYPESCRIPT_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'];
@@ -164,7 +166,11 @@ export const LSP_SERVERS: Record<string, LspServerConfig> = {
     command: 'gopls',
     args: ['serve'],
     extensions: ['.go'],
-    installHint: 'go install golang.org/x/tools/gopls@latest'
+    installHint: 'go install golang.org/x/tools/gopls@latest',
+    // ponytail: one soft limit for every Go module (measured 2026-12-14 on orch_tui: peak 1.1 GB -> 0.68 GB at 512 MiB);
+    // a module above that runs the garbage collector more often. Tune per module if a request times out
+    // (NORD_LSP_TIMEOUT_MS) — or set GOMEMLIMIT in the MCP server's environment, which wins.
+    env: { GOMEMLIMIT: '512MiB' }
   },
   c: {
     name: 'clangd',

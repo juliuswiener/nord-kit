@@ -140,7 +140,11 @@ var LSP_SERVERS = {
     command: "gopls",
     args: ["serve"],
     extensions: [".go"],
-    installHint: "go install golang.org/x/tools/gopls@latest"
+    installHint: "go install golang.org/x/tools/gopls@latest",
+    // ponytail: one soft limit for every Go module (measured 2026-12-14 on orch_tui: peak 1.1 GB -> 0.68 GB at 512 MiB);
+    // a module above that runs the garbage collector more often. Tune per module if a request times out
+    // (NORD_LSP_TIMEOUT_MS) — or set GOMEMLIMIT in the MCP server's environment, which wins.
+    env: { GOMEMLIMIT: "512MiB" }
   },
   c: {
     name: "clangd",
@@ -777,6 +781,8 @@ Install with: ${this.serverConfig.installHint}`
       const args = this.devContainerContext ? ["exec", "-i", "-w", this.devContainerContext.containerWorkspaceRoot, this.devContainerContext.containerId, this.serverConfig.command, ...this.serverConfig.args] : this.serverConfig.args;
       this.process = (0, import_child_process3.spawn)(command, args, {
         cwd: this.workspaceRoot,
+        // The server's own default first, the MCP server's environment last: the operator wins.
+        env: { ...this.serverConfig.env, ...process.env },
         stdio: ["pipe", "pipe", "pipe"],
         shell: !this.devContainerContext && process.platform === "win32"
       });

@@ -115,6 +115,9 @@ if (!routing.trim()) {
 // no hook, and is not subject to the ~10 KB truncation that applies to hook
 // output — the limit that had been silently discarding most of that file.
 
+// ORCH_ADVICE=off (an A/B arm without advice): the table below is advice, not a guard -> say nothing.
+// The HUD copy and the pin marker above still ran. Only "off" counts; any other value is today's output.
+if (process.env.ORCH_ADVICE === "off") process.exit(0);
 let out = '';
 out += 'NORD ROUTER ACTIVE — follow this canonical tool routing (overrides ad-hoc choice among overlapping skills):\n\n' + routing;
 process.stdout.write(out);

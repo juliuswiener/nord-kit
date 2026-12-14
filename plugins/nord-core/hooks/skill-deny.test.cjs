@@ -29,17 +29,17 @@ function check(name, ok, detail) {
   if (!ok) failed++;
 }
 
-function run(rawInput) {
-  const r = spawnSync("node", [HOOK], { input: rawInput, encoding: "utf8" });
+function run(rawInput, env) {
+  const r = spawnSync("node", [HOOK], { input: rawInput, encoding: "utf8", env: env ? { ...process.env, ...env } : process.env });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
-function decide(toolInput, toolName = "Skill") {
+function decide(toolInput, toolName = "Skill", env) {
   return run(JSON.stringify({
     session_id: "s", transcript_path: "/tmp/t.jsonl", cwd: "/tmp",
     permission_mode: "default", hook_event_name: "PreToolUse",
     tool_name: toolName, tool_input: toolInput,
-  }));
+  }), env);
 }
 
 function decision(r) {
@@ -54,6 +54,15 @@ for (const [skill, replacement] of Object.entries(DENY)) {
   check(`"${skill}" refusal names its replacement`,
     d && d.permissionDecisionReason && d.permissionDecisionReason.includes(replacement),
     d && d.permissionDecisionReason);
+}
+
+// --- ORCH_ADVICE=off silences advice, never a block: every refusal stays, byte for byte -----
+for (const skill of Object.keys(DENY)) {
+  const base = decide({ skill }, "Skill", { ORCH_ADVICE: "" });
+  const off = decide({ skill }, "Skill", { ORCH_ADVICE: "off" });
+  const d = decision(off);
+  check(`"${skill}" is still refused with ORCH_ADVICE=off, same output`,
+    off.code === 0 && d && d.permissionDecision === "deny" && off.out === base.out && base.out !== "", JSON.stringify(off));
 }
 
 // --- a non-listed nord skill passes silently ---------------------------------------

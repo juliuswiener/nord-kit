@@ -30,7 +30,7 @@
  * directly; shipping a raw `inputSchema` here once took down all 55 tools.
  */
 
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { z } from 'zod';
@@ -139,6 +139,32 @@ function backgroundPrelude(exitPath: string): string {
   return `__nord_r() { __rc=$?; printf '%s' "$__rc" > ${shq(exitPath)} 2>/dev/null; }\ntrap __nord_r EXIT\n`;
 }
 
+
+/**
+ * Memory limit of one command: the command runs in its own transient systemd scope.
+ * MemoryMax alone does not kill, it swaps out; MemorySwapMax is the half that kills
+ * (vault audits/2026-08-25-memorymax-toetet-nicht-ohne-swapmax). --expand-environment=no: systemd-run would
+ * otherwise turn `$$` into `$` and drop `${VAR}` in the command. --collect: a killed scope would stay "failed".
+ * -q: no "Running as unit" line on stderr.
+ */
+const memoryMax = (): string => process.env.NORD_SHELL_MEMORY_MAX || '6G';
+const swapMax = (): string => process.env.NORD_SHELL_SWAP_MAX || '2G';
+let limitNoticeShown = false;
+
+function scopeArgs(): string[] {
+  return ['--user', '--scope', '--collect', '-q', '--expand-environment=no', '--description=nord shell (memory limit)', '-p', `MemoryMax=${memoryMax()}`, '-p', `MemorySwapMax=${swapMax()}`, '--'];
+}
+
+/** The command in its scope, or as before (plus one notice per server) when a scope cannot start. */
+function shellInvocation(script: string): { file: string; args: string[]; notice: string | null } {
+  // ponytail: one probe process per call (4 to 5 ms); remember the result per server if the cost ever shows up.
+  const probe = spawnSync('systemd-run', [...scopeArgs(), 'true'], { stdio: 'ignore', timeout: 5000 });
+  if (probe.status === 0) return { file: 'systemd-run', args: [...scopeArgs(), '/bin/bash', '-c', script], notice: null };
+  const notice = limitNoticeShown ? null : '[memory limit: off — systemd-run --user does not start a scope here; commands run without a limit]';
+  limitNoticeShown = true;
+  return { file: '/bin/bash', args: ['-c', script], notice };
+}
+
 interface ForegroundResult {
   code: number | null;
   signal: NodeJS.Signals | null;
@@ -146,13 +172,15 @@ interface ForegroundResult {
   stderr: ReturnType<ReturnType<typeof createStreamCollector>['result']>;
   reportedCwd: string | null;
   timedOut: boolean;
+  memNotice: string | null;
 }
 
 function runForeground(command: string, cwd: string, timeoutMs: number): Promise<ForegroundResult> {
   return new Promise((resolveRun) => {
+    const inv = IS_WINDOWS ? null : shellInvocation(foregroundPrelude() + command);
     const child = IS_WINDOWS
       ? spawn('cmd.exe', ['/c', command], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-      : spawn('/bin/bash', ['-c', foregroundPrelude() + command], {
+      : spawn(inv!.file, inv!.args, {
           cwd,
           windowsHide: true,
           // fd 3 carries the final $PWD back without a temp file.
@@ -188,6 +216,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
         stderr: stderr.result(),
         reportedCwd: reported || null,
         timedOut,
+        memNotice: inv?.notice ?? null,
       });
     };
 
@@ -228,6 +257,7 @@ function renderForeground(
   lines.push(`Exit code: ${exitCode}`);
   if (result.timedOut) lines.push(`[timed out after ${timeoutMs} ms — process group killed]`);
   if (result.signal && !result.timedOut) lines.push(`[terminated by signal ${result.signal}]`);
+  if (result.memNotice) lines.push(result.memNotice);
   if (cwdChanged) lines.push(`[cwd: ${cwdChanged}]`);
   // Must not read "exit code: N": signal.ts classifies /exit code: [1-9]/i as a failure.
   if (cwdDiscarded) lines.push(`[cd discarded: ${cwdDiscarded}]`);
@@ -366,7 +396,8 @@ async function startBackground(
   const logFd = openJobLog(jobId, root);
 
   try {
-    const child = spawn('/bin/bash', ['-c', backgroundPrelude(exitPath) + command], {
+    const inv = shellInvocation(backgroundPrelude(exitPath) + command);
+    const child = spawn(inv.file, inv.args, {
       cwd,
       windowsHide: true,
       // The kernel writes the child's output straight into the log, so it keeps
@@ -393,6 +424,7 @@ async function startBackground(
 
     const lines = [];
     if (warning) lines.push(`[safety] ${warning}`);
+    if (inv.notice) lines.push(inv.notice);
     lines.push('Started in background.');
     lines.push(`bash_id: ${jobId}`);
     lines.push(`pid: ${pid}`);

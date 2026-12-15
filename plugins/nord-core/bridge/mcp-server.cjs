@@ -24061,9 +24061,23 @@ function backgroundPrelude(exitPath) {
 trap __nord_r EXIT
 `;
 }
+var memoryMax = () => process.env.NORD_SHELL_MEMORY_MAX || "6G";
+var swapMax = () => process.env.NORD_SHELL_SWAP_MAX || "2G";
+var limitNoticeShown = false;
+function scopeArgs() {
+  return ["--user", "--scope", "--collect", "-q", "--expand-environment=no", "--description=nord shell (memory limit)", "-p", `MemoryMax=${memoryMax()}`, "-p", `MemorySwapMax=${swapMax()}`, "--"];
+}
+function shellInvocation(script) {
+  const probe = (0, import_node_child_process.spawnSync)("systemd-run", [...scopeArgs(), "true"], { stdio: "ignore", timeout: 5e3 });
+  if (probe.status === 0) return { file: "systemd-run", args: [...scopeArgs(), "/bin/bash", "-c", script], notice: null };
+  const notice = limitNoticeShown ? null : "[memory limit: off \u2014 systemd-run --user does not start a scope here; commands run without a limit]";
+  limitNoticeShown = true;
+  return { file: "/bin/bash", args: ["-c", script], notice };
+}
 function runForeground(command, cwd, timeoutMs) {
   return new Promise((resolveRun) => {
-    const child = IS_WINDOWS ? (0, import_node_child_process.spawn)("cmd.exe", ["/c", command], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : (0, import_node_child_process.spawn)("/bin/bash", ["-c", foregroundPrelude() + command], {
+    const inv = IS_WINDOWS ? null : shellInvocation(foregroundPrelude() + command);
+    const child = IS_WINDOWS ? (0, import_node_child_process.spawn)("cmd.exe", ["/c", command], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : (0, import_node_child_process.spawn)(inv.file, inv.args, {
       cwd,
       windowsHide: true,
       // fd 3 carries the final $PWD back without a temp file.
@@ -24095,7 +24109,8 @@ function runForeground(command, cwd, timeoutMs) {
         stdout: stdout.result(),
         stderr: stderr.result(),
         reportedCwd: reported || null,
-        timedOut
+        timedOut,
+        memNotice: inv?.notice ?? null
       });
     };
     const timer = setTimeout(() => {
@@ -24122,6 +24137,7 @@ function renderForeground(result, timeoutMs, warning, cwdChanged, cwdDiscarded) 
   lines.push(`Exit code: ${exitCode}`);
   if (result.timedOut) lines.push(`[timed out after ${timeoutMs} ms \u2014 process group killed]`);
   if (result.signal && !result.timedOut) lines.push(`[terminated by signal ${result.signal}]`);
+  if (result.memNotice) lines.push(result.memNotice);
   if (cwdChanged) lines.push(`[cwd: ${cwdChanged}]`);
   if (cwdDiscarded) lines.push(`[cd discarded: ${cwdDiscarded}]`);
   lines.push("--- stdout ---");
@@ -24213,7 +24229,8 @@ async function startBackground(command, cwd, root, warning) {
   const exitPath = jobExitPath(jobId, root);
   const logFd = openJobLog(jobId, root);
   try {
-    const child = (0, import_node_child_process.spawn)("/bin/bash", ["-c", backgroundPrelude(exitPath) + command], {
+    const inv = shellInvocation(backgroundPrelude(exitPath) + command);
+    const child = (0, import_node_child_process.spawn)(inv.file, inv.args, {
       cwd,
       windowsHide: true,
       // The kernel writes the child's output straight into the log, so it keeps
@@ -24237,6 +24254,7 @@ async function startBackground(command, cwd, root, warning) {
     writeJobRecord(record2, root);
     const lines = [];
     if (warning) lines.push(`[safety] ${warning}`);
+    if (inv.notice) lines.push(inv.notice);
     lines.push("Started in background.");
     lines.push(`bash_id: ${jobId}`);
     lines.push(`pid: ${pid}`);

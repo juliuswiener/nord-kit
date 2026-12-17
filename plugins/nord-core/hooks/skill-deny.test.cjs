@@ -56,6 +56,34 @@ for (const [skill, replacement] of Object.entries(DENY)) {
     d && d.permissionDecisionReason);
 }
 
+// --- a reason that names a nord-core skill names one that ships --------------------
+// The loop above only proves the refusal repeats DENY's own text, so a replacement that
+// points at a skill nobody ships ("use the commit skill") passes it. Check the tree.
+const SKILLS_DIR = path.join(__dirname, "..", "skills");
+for (const [skill, replacement] of Object.entries(DENY)) {
+  for (const [, name] of replacement.matchAll(/nord-core:([a-z0-9][a-z0-9-]*)/g)) {
+    check(`"${skill}" reason names nord-core:${name}, which exists`,
+      fs.existsSync(path.join(SKILLS_DIR, name, "SKILL.md")), `no skills/${name}/SKILL.md`);
+  }
+}
+
+// --- version-bump sends the model to the skill that writes the message -------------
+{
+  const d = decision(decide({ skill: "version-bump" }));
+  const reason = (d && d.permissionDecisionReason) || "";
+  check('"version-bump" refusal names nord-core:commit-message',
+    reason.includes("nord-core:commit-message") && !reason.includes("the commit skill"), reason);
+}
+
+// --- every refusal leads with the rule it enforces, so a block traces back to it ----
+const RULE_ID = "[skills.router_is_the_default] ";
+for (const skill of Object.keys(DENY)) {
+  const d = decision(decide({ skill }));
+  check(`"${skill}" refusal starts with ${RULE_ID.trim()}`,
+    d && d.permissionDecisionReason && d.permissionDecisionReason.startsWith(RULE_ID),
+    d && d.permissionDecisionReason);
+}
+
 // --- ORCH_ADVICE=off silences advice, never a block: every refusal stays, byte for byte -----
 for (const skill of Object.keys(DENY)) {
   const base = decide({ skill }, "Skill", { ORCH_ADVICE: "" });

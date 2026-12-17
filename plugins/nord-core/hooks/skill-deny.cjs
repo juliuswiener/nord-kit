@@ -39,7 +39,7 @@ const DENY = {
   "design-is":      "off-topic grab-bag skill",
   "oh-my-issues":   "off-topic grab-bag skill",
   "wowerpoint":     "off-topic grab-bag skill",
-  "version-bump":   "use the commit skill + manual release",
+  "version-bump":   "use nord-core:commit-message for the message, then release by hand",
   // Added 19.08.2026. The audit reconciled this list against what claude-mem
   // actually ships: 19 skills, 12 denied, 4 named as deliberately kept in the
   // header — and these three accounted for by neither. Unused, so denied.
@@ -80,7 +80,7 @@ const skillArg = (input.tool_input && input.tool_input.skill) || "";
 const base = String(skillArg).split(":").pop().trim().toLowerCase();
 
 if (Object.prototype.hasOwnProperty.call(DENY, base)) {
-  deny(`nord: skill "${base}" disabled — ${DENY[base]}. (nord-core/skill-deny.cjs)`);
+  deny(`[skills.router_is_the_default] nord: skill "${base}" disabled — ${DENY[base]}. (nord-core/skill-deny.cjs)`);
 }
 
 allow();

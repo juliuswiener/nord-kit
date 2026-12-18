@@ -5,10 +5,7 @@
       "command": "node",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/bridge/mcp-server.cjs"
-      ],
-      "env": {
-        "EXA_API_KEY": "${EXA_API_KEY}"
-      }
+      ]
     }
   }
 }

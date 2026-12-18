@@ -1,0 +1,8 @@
+{
+  "argv": [
+    "sh",
+    "-c",
+    "cd plugins/nord-core && for t in hooks/*.test.cjs; do node $t >/dev/null || { echo \"ROT: $t\"; exit 1; }; done"
+  ],
+  "silence": "90s"
+}

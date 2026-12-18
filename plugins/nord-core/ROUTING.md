@@ -41,7 +41,7 @@ A row binds you only when your tool list holds what it needs. If it lacks one, s
 
 - Needs `Skill`: every skill row.
 - Needs a shell: `verify`, `interactive`, `orient`, `bin/context`.
-- Needs `Workflow` (in orch only the instructor and the qualifier hold it): `plan` without a stage, `research`, `review --deep`, `cleanup --remove`.
+- Needs `Workflow` (in orch only the instructor and the qualifier hold it): `plan` without a stage, `research`, `review --deep`, `cleanup --remove`. Calling such a skill (a row of this router or a slash command) is the explicit request the `Workflow` tool description asks for: start the workflow without asking again.
 
 | Task | Default | When other | Do NOT use |
 |---|---|---|---|

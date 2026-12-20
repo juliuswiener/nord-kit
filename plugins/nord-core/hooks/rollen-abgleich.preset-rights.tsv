@@ -26,7 +26,7 @@ debugger	mcp__claude_ai_Google_Calendar__*	denied
 debugger	mcp__claude_ai_Google_Drive__*	denied
 debugger	mcp__claude_ai_Hugging_Face__*	denied
 debugger	mcp__claude_ai_alphaXiv__*	denied
-debugger	mcp__context7__*	denied
+debugger	mcp__context7__*	allowed
 debugger	mcp__orch__*	allowed
 debugger	mcp__plugin_exa_exa__agent_run	denied
 debugger	mcp__plugin_exa_exa__web_fetch_exa	denied
@@ -105,7 +105,7 @@ expert	mcp__claude_ai_Google_Calendar__*	denied
 expert	mcp__claude_ai_Google_Drive__*	denied
 expert	mcp__claude_ai_Hugging_Face__*	denied
 expert	mcp__claude_ai_alphaXiv__*	denied
-expert	mcp__context7__*	denied
+expert	mcp__context7__*	allowed
 expert	mcp__orch__*	allowed
 expert	mcp__plugin_exa_exa__agent_run	denied
 expert	mcp__plugin_exa_exa__web_fetch_exa	denied
@@ -184,7 +184,7 @@ grants/with-shell	mcp__claude_ai_Google_Calendar__*	denied
 grants/with-shell	mcp__claude_ai_Google_Drive__*	denied
 grants/with-shell	mcp__claude_ai_Hugging_Face__*	denied
 grants/with-shell	mcp__claude_ai_alphaXiv__*	denied
-grants/with-shell	mcp__context7__*	denied
+grants/with-shell	mcp__context7__*	allowed
 grants/with-shell	mcp__orch__*	allowed
 grants/with-shell	mcp__plugin_exa_exa__agent_run	denied
 grants/with-shell	mcp__plugin_exa_exa__web_fetch_exa	denied
@@ -263,7 +263,7 @@ grants/without-shell	mcp__claude_ai_Google_Calendar__*	denied
 grants/without-shell	mcp__claude_ai_Google_Drive__*	denied
 grants/without-shell	mcp__claude_ai_Hugging_Face__*	denied
 grants/without-shell	mcp__claude_ai_alphaXiv__*	denied
-grants/without-shell	mcp__context7__*	denied
+grants/without-shell	mcp__context7__*	allowed
 grants/without-shell	mcp__orch__*	allowed
 grants/without-shell	mcp__plugin_exa_exa__agent_run	denied
 grants/without-shell	mcp__plugin_exa_exa__web_fetch_exa	denied
@@ -342,7 +342,7 @@ implementer	mcp__claude_ai_Google_Calendar__*	denied
 implementer	mcp__claude_ai_Google_Drive__*	denied
 implementer	mcp__claude_ai_Hugging_Face__*	denied
 implementer	mcp__claude_ai_alphaXiv__*	denied
-implementer	mcp__context7__*	denied
+implementer	mcp__context7__*	allowed
 implementer	mcp__orch__*	allowed
 implementer	mcp__plugin_exa_exa__agent_run	denied
 implementer	mcp__plugin_exa_exa__web_fetch_exa	denied
@@ -421,7 +421,7 @@ qualifier	mcp__claude_ai_Google_Calendar__*	denied
 qualifier	mcp__claude_ai_Google_Drive__*	denied
 qualifier	mcp__claude_ai_Hugging_Face__*	denied
 qualifier	mcp__claude_ai_alphaXiv__*	denied
-qualifier	mcp__context7__*	denied
+qualifier	mcp__context7__*	allowed
 qualifier	mcp__orch__*	allowed
 qualifier	mcp__plugin_exa_exa__agent_run	denied
 qualifier	mcp__plugin_exa_exa__web_fetch_exa	denied
@@ -579,7 +579,7 @@ reviewer	mcp__claude_ai_Google_Calendar__*	denied
 reviewer	mcp__claude_ai_Google_Drive__*	denied
 reviewer	mcp__claude_ai_Hugging_Face__*	denied
 reviewer	mcp__claude_ai_alphaXiv__*	denied
-reviewer	mcp__context7__*	denied
+reviewer	mcp__context7__*	allowed
 reviewer	mcp__orch__*	allowed
 reviewer	mcp__plugin_exa_exa__agent_run	denied
 reviewer	mcp__plugin_exa_exa__web_fetch_exa	denied

@@ -70,6 +70,7 @@ Return: findings + sources[{url, verbatimQuote, supports}]. Tag each numeric/cla
 ```
 
 - Maximum 5 parallel document-specialist agents.
+- A facet whose agent gives no answer or fetches no source goes into the gap round (Step 2.4); if it stays empty, it is named under "Not covered".
 - Source-breadth target: ~10-30 fetched sources across all facets (GPT-Researcher default). Thin coverage → widen in the gap-check, don't ship it.
 
 ### Step 2.4: Self-reflect gap-check (one pass, before citation gate)
@@ -115,6 +116,10 @@ Present synthesized results in this format:
 
 #### Facet 2: <name>
 <aggregated findings with citations>
+
+### Not covered
+- <facet> — <no answer | no source fetched>: <what therefore stays open>
+<!-- never drop this section: write "every facet answered" when that is so -->
 
 ### Sources
 - [Source 1](url)

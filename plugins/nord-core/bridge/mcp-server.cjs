@@ -2994,7 +2994,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve7.call(this, root, ref);
+      let _sch = resolve8.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -3021,7 +3021,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve7(root, ref) {
+    function resolve8(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3652,7 +3652,7 @@ var require_fast_uri = __commonJS({
       }
       return uri;
     }
-    function resolve7(baseURI, relativeURI, options) {
+    function resolve8(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const resolved = resolveComponent(parse8(baseURI, schemelessOptions), parse8(relativeURI, schemelessOptions), schemelessOptions, true);
       schemelessOptions.skipEscape = true;
@@ -3910,7 +3910,7 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize: normalize4,
-      resolve: resolve7,
+      resolve: resolve8,
       resolveComponent,
       equal,
       serialize,
@@ -16761,7 +16761,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve7) => setTimeout(resolve7, pollInterval));
+        await new Promise((resolve8) => setTimeout(resolve8, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error2) {
@@ -16778,7 +16778,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve7, reject) => {
+    return new Promise((resolve8, reject) => {
       const earlyReject = (error2) => {
         reject(error2);
       };
@@ -16856,7 +16856,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve7(parseResult.data);
+            resolve8(parseResult.data);
           }
         } catch (error2) {
           reject(error2);
@@ -17117,12 +17117,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve7, reject) => {
+    return new Promise((resolve8, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve7, interval);
+      const timeoutId = setTimeout(resolve8, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -17851,12 +17851,12 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve7) => {
+    return new Promise((resolve8) => {
       const json = serializeMessage(message);
       if (this._stdout.write(json)) {
-        resolve7();
+        resolve8();
       } else {
-        this._stdout.once("drain", resolve7);
+        this._stdout.once("drain", resolve8);
       }
     });
   }
@@ -19012,7 +19012,7 @@ async function removeFileIfExists(filePath) {
   }
 }
 function sleep(ms) {
-  return new Promise((resolve7) => setTimeout(resolve7, ms));
+  return new Promise((resolve8) => setTimeout(resolve8, ms));
 }
 
 // src/tools/lsp/client.ts
@@ -19578,7 +19578,7 @@ var INDEX_DEPENDENT_METHODS = /* @__PURE__ */ new Set([
   "workspace/symbol"
 ]);
 function sleep2(ms) {
-  return new Promise((resolve7) => setTimeout(resolve7, ms));
+  return new Promise((resolve8) => setTimeout(resolve8, ms));
 }
 function isEmptyLspResult(value) {
   if (value === null || value === void 0) return true;
@@ -19711,7 +19711,7 @@ Install with: ${this.serverConfig.installHint}`
       );
     }
     this.sources = scanSources(this.workspaceRoot, this.serverConfig.extensions);
-    return new Promise((resolve7, reject) => {
+    return new Promise((resolve8, reject) => {
       const command = this.devContainerContext ? "docker" : this.serverConfig.command;
       const args = this.devContainerContext ? ["exec", "-i", "-w", this.devContainerContext.containerWorkspaceRoot, this.devContainerContext.containerId, this.serverConfig.command, ...this.serverConfig.args] : this.serverConfig.args;
       this.process = (0, import_child_process6.spawn)(command, args, {
@@ -19745,7 +19745,7 @@ Install with: ${this.serverConfig.installHint}`
       this.initialize().then(() => {
         this.initialized = true;
         this.connectedAt = Date.now();
-        resolve7();
+        resolve8();
       }).catch(reject);
     });
   }
@@ -20050,13 +20050,13 @@ ${content}`);
     const message = `Content-Length: ${Buffer.byteLength(content)}\r
 \r
 ${content}`;
-    return new Promise((resolve7, reject) => {
+    return new Promise((resolve8, reject) => {
       const timeoutHandle = setTimeout(() => {
         this.pendingRequests.delete(id);
         reject(new Error(`LSP request '${method}' timed out after ${effectiveTimeout}ms`));
       }, effectiveTimeout);
       this.pendingRequests.set(id, {
-        resolve: resolve7,
+        resolve: resolve8,
         reject,
         timeout: timeoutHandle
       });
@@ -20175,7 +20175,7 @@ ${content}`;
     } else {
       return seq;
     }
-    await new Promise((resolve7) => setTimeout(resolve7, 100));
+    await new Promise((resolve8) => setTimeout(resolve8, 100));
     return seq;
   }
   /**
@@ -20206,8 +20206,8 @@ ${content}`;
   holdDocument(filePath) {
     const hostUri = fileUri(filePath);
     let release;
-    const held = new Promise((resolve7) => {
-      release = resolve7;
+    const held = new Promise((resolve8) => {
+      release = resolve8;
     });
     this.heldDocuments.set(hostUri, held);
     return () => {
@@ -20629,11 +20629,11 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         }
         break;
       }
-      await new Promise((resolve7) => {
-        const t = setTimeout(resolve7, left);
+      await new Promise((resolve8) => {
+        const t = setTimeout(resolve8, left);
         this.flycheckWaiters.push(() => {
           clearTimeout(t);
-          resolve7();
+          resolve8();
         });
       });
     }
@@ -20688,13 +20688,13 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * verdict about text the server has already been told to forget.
    */
   awaitPublish(uri, timeoutMs) {
-    return new Promise((resolve7) => {
+    return new Promise((resolve8) => {
       let resolved = false;
       const timer = setTimeout(() => {
         if (!resolved) {
           resolved = true;
           this.diagnosticWaiters.delete(uri);
-          resolve7();
+          resolve8();
         }
       }, timeoutMs);
       const existing = this.diagnosticWaiters.get(uri) || [];
@@ -20702,7 +20702,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         if (!resolved) {
           resolved = true;
           clearTimeout(timer);
-          resolve7();
+          resolve8();
         }
       });
       this.diagnosticWaiters.set(uri, existing);
@@ -23013,6 +23013,10 @@ Replacement: ${replacement}
 };
 var astTools = [astGrepSearchTool, astGrepReplaceTool];
 
+// src/tools/python-repl/tool.ts
+var import_crypto3 = require("crypto");
+var import_path13 = require("path");
+
 // src/tools/python-repl/session-lock.ts
 var fs4 = __toESM(require("fs/promises"), 1);
 var fsSync2 = __toESM(require("fs"), 1);
@@ -23327,7 +23331,7 @@ var SessionLock = class {
   }
 };
 function sleep3(ms) {
-  return new Promise((resolve7) => setTimeout(resolve7, ms));
+  return new Promise((resolve8) => setTimeout(resolve8, ms));
 }
 
 // src/tools/python-repl/socket-client.ts
@@ -23357,7 +23361,7 @@ var JsonRpcError = class extends Error {
   }
 };
 async function sendSocketRequest(socketPath, method, params, timeout = 6e4) {
-  return new Promise((resolve7, reject) => {
+  return new Promise((resolve8, reject) => {
     const id = (0, import_crypto2.randomUUID)();
     const request = {
       jsonrpc: "2.0",
@@ -23448,7 +23452,7 @@ async function sendSocketRequest(socketPath, method, params, timeout = 6e4) {
           }
           if (!settled) {
             settled = true;
-            resolve7(response.result);
+            resolve8(response.result);
           }
         } catch (e) {
           if (!settled) {
@@ -23788,6 +23792,15 @@ async function handleInterrupt(sessionId, socketPath, gracePeriodMs = 5e3) {
   }
 }
 async function pythonReplHandler(input) {
+  const key = sessionKey(input.researchSessionID, input.projectDir);
+  const output = await runReplAction(input, key);
+  return output.split(key).join(input.researchSessionID);
+}
+function sessionKey(sessionId, projectDir) {
+  const project = (0, import_path13.resolve)(typeof projectDir === "string" && projectDir ? projectDir : process.cwd());
+  return `${String(sessionId)}@${(0, import_crypto3.createHash)("sha256").update(project).digest("hex").slice(0, 12)}`;
+}
+async function runReplAction(input, key) {
   const parseResult = pythonReplSchema.safeParse(input);
   if (!parseResult.success) {
     const errors = parseResult.error.errors.map((e) => `${e.path.join(".")}: ${e.message}`);
@@ -23800,7 +23813,7 @@ async function pythonReplHandler(input) {
   }
   const {
     action,
-    researchSessionID: sessionId,
+    researchSessionID: requestedId,
     code,
     executionLabel,
     executionTimeout,
@@ -23808,7 +23821,7 @@ async function pythonReplHandler(input) {
     projectDir
   } = parseResult.data;
   try {
-    validatePathSegment(sessionId, "researchSessionID");
+    validatePathSegment(requestedId, "researchSessionID");
   } catch (error2) {
     return [
       "=== Invalid Session ID ===",
@@ -23833,6 +23846,7 @@ async function pythonReplHandler(input) {
       `  code: "print('Hello!')"`
     ].join("\n");
   }
+  const sessionId = key;
   const lock = new SessionLock(sessionId);
   try {
     await lock.acquire(queueTimeout);
@@ -25250,7 +25264,7 @@ function parseChildOutput(stdout) {
   }
 }
 function runChild(args, env, timeoutMs) {
-  return new Promise((resolve7) => {
+  return new Promise((resolve8) => {
     const child = (0, import_node_child_process2.spawn)("claude", args, { env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "";
     let stderr = "";
@@ -25266,12 +25280,12 @@ function runChild(args, env, timeoutMs) {
     child.stderr.on("data", (d) => stderr += d);
     child.on("error", (e) => {
       clearTimeout(timer);
-      resolve7({ code: null, stdout, stderr: `${stderr}
+      resolve8({ code: null, stdout, stderr: `${stderr}
 spawn failed: ${e.message}`, timedOut });
     });
     child.on("close", (code) => {
       clearTimeout(timer);
-      resolve7({ code, stdout, stderr, timedOut });
+      resolve8({ code, stdout, stderr, timedOut });
     });
   });
 }
@@ -25517,7 +25531,7 @@ function buildListToolsResponse(envValue) {
 var import_net = require("net");
 var import_fs12 = require("fs");
 var import_os4 = require("os");
-var import_path13 = require("path");
+var import_path14 = require("path");
 
 // src/tools/lsp/edit-diagnostics.ts
 async function editDiagnostics(req) {
@@ -25570,13 +25584,13 @@ async function editDiagnostics(req) {
 
 // src/tools/lsp/diag-socket.ts
 function diagSocketDir() {
-  return (0, import_path13.join)((0, import_os4.tmpdir)(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
+  return (0, import_path14.join)((0, import_os4.tmpdir)(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
 }
 function startDiagSocket() {
   try {
     const dir = diagSocketDir();
     (0, import_fs12.mkdirSync)(dir, { recursive: true, mode: 448 });
-    const path6 = (0, import_path13.join)(dir, `${process.ppid}-${process.pid}.sock`);
+    const path6 = (0, import_path14.join)(dir, `${process.ppid}-${process.pid}.sock`);
     if ((0, import_fs12.existsSync)(path6)) (0, import_fs12.unlinkSync)(path6);
     const server2 = (0, import_net.createServer)((conn) => {
       let buf = "";

@@ -13,6 +13,8 @@
  * @module python-repl/tool
  */
 
+import { createHash } from 'crypto';
+import { resolve } from 'path';
 import { z } from 'zod';
 import type {
   PythonReplInput,
@@ -519,6 +521,18 @@ async function handleInterrupt(
  * ```
  */
 export async function pythonReplHandler(input: PythonReplInput): Promise<string> {
+  // A session belongs to its project: the same id elsewhere is another process.
+  const key = sessionKey(input.researchSessionID, input.projectDir);
+  const output = await runReplAction(input, key);
+  return output.split(key).join(input.researchSessionID);
+}
+
+function sessionKey(sessionId: unknown, projectDir: unknown): string {
+  const project = resolve(typeof projectDir === 'string' && projectDir ? projectDir : process.cwd());
+  return `${String(sessionId)}@${createHash('sha256').update(project).digest('hex').slice(0, 12)}`;
+}
+
+async function runReplAction(input: PythonReplInput, key: string): Promise<string> {
   // Step 1: Validate input with Zod
   const parseResult = pythonReplSchema.safeParse(input);
   if (!parseResult.success) {
@@ -533,7 +547,7 @@ export async function pythonReplHandler(input: PythonReplInput): Promise<string>
 
   const {
     action,
-    researchSessionID: sessionId,
+    researchSessionID: requestedId,
     code,
     executionLabel,
     executionTimeout,
@@ -543,7 +557,7 @@ export async function pythonReplHandler(input: PythonReplInput): Promise<string>
 
   // Step 2: Validate session ID (path traversal protection)
   try {
-    validatePathSegment(sessionId, 'researchSessionID');
+    validatePathSegment(requestedId, 'researchSessionID');
   } catch (error) {
     return [
       '=== Invalid Session ID ===',
@@ -571,6 +585,7 @@ export async function pythonReplHandler(input: PythonReplInput): Promise<string>
     ].join('\n');
   }
 
+  const sessionId = key;
   // Step 4: Acquire session lock
   const lock = new SessionLock(sessionId);
   try {

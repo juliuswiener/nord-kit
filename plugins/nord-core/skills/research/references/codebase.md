@@ -37,10 +37,10 @@ If the tool is not there, do not retry: say in your report that this mode could 
 | `/nord-core:research <goal>` | Standard run with user checkpoints after decompose |
 | `/nord-core:research AUTO: <goal>` | Fully autonomous until `[PROMISE:RESEARCH_COMPLETE]` |
 | `/nord-core:research status` | Show current session progress from state.json |
-| `/nord-core:research resume [<session-id>]` | Resume most-recent (or named) interrupted session |
+| `/nord-core:research resume [<session-id>]` | Continue an interrupted run of this session |
 | `/nord-core:research list` | List all sessions in `.nord/research/` |
 | `/nord-core:research report <session-id>` | Regenerate report from existing session state |
-| `/nord-core:research cancel` | Cancel current session (preserves state for resume) |
+| `/nord-core:research cancel` | Cancel current session |
 
 ---
 
@@ -52,7 +52,7 @@ Parse `args` before touching the Workflow:
 
 - **`status`** — `cat .nord/research/$(ls -t .nord/research | head -1)/state.json` and display progress.
 - **`list`** — `ls -lt .nord/research/` + read each `state.json` for id/goal/status summary; display table.
-- **`resume [id]`** — load `.nord/research/<id>/state.json` (or most-recent if id omitted); restore `goal`, `sessionId`, completed stage ids; pass to Workflow as `args`.
+- **`resume [id]`** — call `Workflow({ scriptPath, resumeFromRunId, args })` with the `runId`, script path and args of the run as the Workflow tool reported them. Same session only, and stop the prior run first. The script writes no partial state: in another session, start a new run with the same goal.
 - **`report <id>`** — read `.nord/research/<id>/state.json` + all stage markdown files; generate report inline without re-running Workflow.
 - **`abort`** — write `"status": "cancelled"` into the current `state.json`. Stop.
 - **`AUTO: <goal>`** — strip prefix, set `autoMode: true`, proceed to Workflow.
@@ -93,27 +93,6 @@ cross-validation pass. Read when changing how the pipeline is built, not to run 
 See `codebase/workflow-invocation.md`.
 
 ## Post-Pipeline Steps (mandatory)
-
-### 0. Mid-Pipeline Checkpoint (write BEFORE Workflow returns)
-
-After Phase 2 parallel results arrive and BEFORE cross-validation runs, write partial state so a crash leaves a resumable session:
-
-```bash
-# Per-stage markdown — one file per stage
-for each stageResult: write ".nord/research/$SESSION_ID/stages/stage-<id>.md" with raw findings JSON
-
-# Partial state.json with status: in_progress
-cat > ".nord/research/$SESSION_ID/state.json" << 'EOF'
-{
-  "id": "<sessionId>",
-  "goal": "<goal>",
-  "status": "in_progress",
-  "stages": [ ... each with status:"complete" and findingsCount ],
-  "verification": { "status": "pending" },
-  "updatedAt": "<ISO>"
-}
-EOF
-```
 
 ### 1. Write Session State
 
@@ -184,16 +163,15 @@ Loop control (max 10 iterations):
 [RESEARCH + AUTO — ITERATION {{N}}/10]
 State: {{status from state.json}}
 Completed stages: {{ids}}
-Pending stages: {{ids or 'none'}}
+Failed agents: {{`failed` or 'none'}}
 ```
 
 On each iteration:
-1. Load state.json
-2. Run only pending stages (pass `resumeStages` of completed ids)
-3. Merge new findings with existing
-4. Re-run cross-validation over combined set
-5. Update state.json
-6. Check promise conditions
+1. Read `failed` in the last result
+2. If it is not empty, relaunch with `resumeFromRunId` and the same args: calls before the first failed one come from cache, the rest run again, cross-validation included
+3. If it is empty, the same args return the same result; to dig further, start a new run with a narrower goal
+4. Update state.json
+5. Check promise conditions
 
 Promise conditions:
 | Tag | Condition |

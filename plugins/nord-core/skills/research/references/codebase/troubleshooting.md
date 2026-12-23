@@ -2,7 +2,7 @@
 
 **Stuck in verification loop (AUTO mode)?**
 - Check `state.json` for specific conflict ids
-- Re-run with `resumeStages` listing completed ids — only conflicted stages re-run
+- A relaunch with `resumeFromRunId` only repeats cached results unless an agent failed; to re-check a conflict, start a new run with a goal narrowed to it
 - If conflict is unresolvable, verification passes with `CONFLICTS` verdict and both findings are included with a conflict note
 
 **Stages returning low-quality findings?**
@@ -11,7 +11,7 @@
 - Check if research goal is too vague; decompose manually and pass custom stages
 
 **AUTO mode exhausted 10 iterations without PROMISE?**
-- Read `state.json` → check which stages have `status: "pending"` still
+- Read `state.json` → check which stages have `status: "failed"`
 - Inspect stage markdowns for "no relevant files found" — goal may not apply to this codebase
 - Consider splitting into two smaller research goals
 

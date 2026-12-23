@@ -9,10 +9,14 @@ Workflow({
     goal: '<research goal>',
     sessionId: '<session-id from pre-pipeline>',
     autoMode: false,                   // true for AUTO: prefix
-    resumeStages: [],                  // array of already-completed stage ids on resume
   }
 })
 ```
+
+The tool returns a `runId` and a script path when it starts. To continue an interrupted run, or to run its
+failed agents again, call `Workflow({ scriptPath, resumeFromRunId: <runId>, args })` with the same args.
+Calls before the first failed one come from cache; that one and every call after it run again. This works in
+the same session only; stop the prior run first.
 
 ---
 
@@ -36,7 +40,6 @@ const autoMode      = (args && args.autoMode)      || false
 // worker; cross-validate stays frontier. Confident-wrong floor applies (../implement/references/
 // gate-pattern.md). Keep OFF until a no-regression A/B vs the haiku/sonnet baseline.
 const cheapGather   = (args && args.cheapGather)   || false
-const resumeStages  = (args && args.resumeStages)  || []
 
 // --- Schemas ---
 const STAGES_SCHEMA = {
@@ -136,15 +139,13 @@ Decompose into 3-7 INDEPENDENT investigation stages. Rules:
 | MEDIUM | sonnet | Code analysis, pattern detection, doc review, "how does X work"     |
 | HIGH   | opus   | Architecture analysis, cross-cutting concerns, "why does X happen"  |
 
-${resumeStages.length > 0 ? `Already completed stage ids (skip these): ${resumeStages.join(', ')}` : ''}
-
 Output structured JSON with exactly the stages array.`,
   { label: 'decompose', phase: 'Decompose', model: 'sonnet', schema: STAGES_SCHEMA }
 )
 
 if (!decomp) return { sessionId, goal, failed, note: 'The decompose agent gave no answer; nothing else was started.' }
 
-const stages = decomp.stages.filter(s => !resumeStages.includes(s.id))
+const stages = decomp.stages
 
 // ── Phase 2: Parallel investigation (cap 16 concurrent) ───────────────────────
 const stageResults = await parallel(
@@ -190,12 +191,6 @@ QUALITY GATE (schema-validated; findings that fail are DROPPED):
   )
 )
 
-// ── MID-EXECUTION CHECKPOINT: persist partial state before cross-validation ───────
-// After Phase 2 completes and BEFORE cross-validation runs, the orchestrating agent
-// must write per-stage markdown + a partial state.json (status: 'in_progress') so
-// a crash here leaves a resumable session. See 'Post-Pipeline Steps → Write Session State'
-// for the exact format; emit status:'in_progress' and omit verification/totalFindings fields.
-// ────────────────────────────────────────────────────────────────────────────────
 // ── Phase 3: Cross-validation (sequential, after all parallel) ────────────────
 const allFindings = stageResults.flatMap(r => (r && r.findings) || [])
 

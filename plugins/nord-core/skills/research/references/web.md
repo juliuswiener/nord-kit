@@ -83,7 +83,7 @@ LLM synthesis hallucinates URLs and misattributes quotes. Gate every citation ag
 against plausibility. You run the checks; no script runs them for you and no page is stored:
 
 1. **URL resolves** — each cited URL must return a non-error status. Verify by actually fetching it
-   (WebFetch / `curl -sI -o /dev/null -w '%{http_code}' <url>`); a URL that 404s/times out is dropped.
+   (WebFetch / `curl -sI -o /dev/null -w '%{http_code}' '<url>'`); a URL that 404s/times out is dropped.
 2. **Quote is real** — any quoted/paraphrased claim attributed to a source must appear in that source's
    fetched text (substring / near-substring match of the key phrase). You compare; no script does. If
    the phrase isn't in the page, the citation is hallucinated → drop the claim or re-fetch.

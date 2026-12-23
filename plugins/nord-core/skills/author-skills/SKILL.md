@@ -26,7 +26,7 @@ The basics this skill builds on (grafted so it stands alone):
   prompts don't mis-trigger it. A skill with no eval evidence is a hypothesis, not a validated tool.
 - **Plugin distribution**: a plugin's skills live in `<plugin>/skills/<name>/SKILL.md`, auto-discovered
   (no ZIP/packaging — scan for SKILL.md); add an optional `version:` frontmatter field for plugin skills;
-  test locally via `cc --plugin-dir /path/to/plugin`.
+  test locally via `claude --plugin-dir /path/to/plugin`.
 
 The five sections below fill gaps beyond the basics. These patterns are **not** adversarially eval-tested —
 treat as starting hypotheses; run baselines for anything you depend on.

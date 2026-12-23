@@ -41,7 +41,8 @@ These three hold for whatever cell you picked:
    (CRITICAL or HIGH at high or medium confidence) · COMMENT (only LOW/MEDIUM severity). A
    CRITICAL or HIGH at low confidence goes under **Open Questions** — surfaced, but a verdict never rests
    on it alone. The table lives in `references/diff.md`; every other cell uses it.
-3. **Read-only.** No cell edits, and none of them auto-fixes. Applying a finding is
+3. **Read-only.** No cell edits what it reviews, and none of them auto-fixes; the only files
+   a cell writes are its own report (`repo`, `repo --deep`, `claims`). Applying a finding is
    `implement` — a review that returns findings and then rewrites the code has no
    independent judge left.
 

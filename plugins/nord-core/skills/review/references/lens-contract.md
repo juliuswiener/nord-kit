@@ -17,12 +17,12 @@ into one of four classes, and the class decides who enforces it:
 | **judgment** | **this lens, at a boundary — nothing else can** |
 | identity | the prompt itself |
 
-21 of 59 rules are `judgment`. No hook can decide whether a simpler approach existed or
-whether every changed line traces back to the request — that needs reading the change
-against the intent. Until this lens runs them, those 21 are prompt text that nothing ever
-checks, and they decay with context length the way every unenforced rule does (measured
-twice on this machine: `report{}` 0 calls in 253 sessions, the confidence field 20 of 20
-wrong after a rewrite that forbade the exact failure in words).
+No hook can decide whether a simpler approach existed or whether every changed line traces
+back to the request — that needs reading the change against the intent. Until this lens
+runs them, the `judgment` rules are prompt text that nothing ever checks, and they decay
+with context length the way every unenforced rule does (measured twice on this machine:
+`report{}` 0 calls in 253 sessions, the confidence field 20 of 20 wrong after a rewrite
+that forbade the exact failure in words).
 
 ## Get the rules from the register, never from here
 
@@ -30,9 +30,10 @@ wrong after a rewrite that forbade the exact failure in words).
 python3 - <<'PY'
 import yaml, os
 p = os.path.expanduser("~/00_projects/vault/contract/rules.yaml")
-for r in yaml.safe_load(open(p))["rules"]:
-    if r["class"] == "judgment":
-        print(f"{r['id']}\n    {' '.join(r['text'].split())}\n")
+rules = [r for r in yaml.safe_load(open(p))["rules"] if r["class"] == "judgment"]
+for r in rules:
+    print(f"{r['id']} [scope: {r.get('scope', 'everywhere')}]\n    {' '.join(r['text'].split())}\n")
+print(len(rules), "judgment rules")
 PY
 ```
 
@@ -78,7 +79,7 @@ invalid JSON. Model judgment is advice. The deterministic gate decides done.
 - **Not restate the register.** Read it at runtime.
 - **Not invent rules.** A finding whose id is not in the register is out of scope — say
   what you saw and leave it unlabelled, or propose a new rule to the human.
-- **Not report a rule as satisfied.** Silence is the pass. A list of 21 green checks is
+- **Not report a rule as satisfied.** Silence is the pass. A list of green checks is
   noise that hides the two findings that matter.
 - **Not review process rules against a diff.** `plan.ask_when_unclear` and
   `plan.state_assumptions` happened in the conversation, not in the code. They are in the
@@ -90,7 +91,7 @@ invalid JSON. Model judgment is advice. The deterministic gate decides done.
 Findings, most severe first, then one line:
 
 ```
-21 judgment rules, N in scope for this repo, M skipped as not visible in a diff.
+<the number the command printed> judgment rules, N in scope for this repo, M skipped as not visible in a diff.
 ```
 
 That line is the honest part: it says what was not looked at, which a list of findings on

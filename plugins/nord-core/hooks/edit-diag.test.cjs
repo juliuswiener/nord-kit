@@ -77,6 +77,18 @@ async function main() {
   }
   process.umask(mask);
 
+  // 0b. A language server that dies on start: nothing was checked, and the hook says so.
+  // Several rounds: the hook's first write races the death of the server.
+  const crash = path.join(TMP, "crash");
+  fs.mkdirSync(crash);
+  fs.writeFileSync(path.join(crash, "vscode-json-language-server"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const said = [];
+  for (let i = 0; i < 4; i++) {
+    const f = path.join(TMP, `crash${i}.json`);
+    said.push(edit(f, "{}\n", "{\n", { ...ENV, PATH: `${crash}:${process.env.PATH}`, NORD_LSP_DAEMON: "0" }));
+  }
+  check("a crashed language server is reported as not checked", said.every((s) => /not checked/.test(s)), JSON.stringify(said));
+
   // 1. A new error is reported -- in-process, no socket anywhere.
   const p1 = project();
   const f1 = path.join(p1, "a.ts");

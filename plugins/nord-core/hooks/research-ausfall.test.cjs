@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// research-ausfall.test.cjs — does `research` (codebase) say which agent gave no answer, and keep the rest?
+// Run: node research-ausfall.test.cjs   (from plugins/nord-core/hooks, or by path)
+//
+// Ticket "skills-von-nord-core-verlieren-ergebnisse-still-...", audit r-kit-skills Nr. 4, 7, 10.
+// The real script block of skills/research/references/codebase/workflow-invocation.md under workflow-harness.cjs.
+//
+// ponytail: parallel() in workflow-harness.cjs is our reading of the Workflow reference, not the runtime.
+
+const fs = require("fs");
+const path = require("path");
+const { runScript } = require("./workflow-harness.cjs");
+
+const ROOT = path.resolve(__dirname, "..");
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+const INVOCATION = read("skills/research/references/codebase/workflow-invocation.md");
+const SRC = [...INVOCATION.matchAll(/```javascript\n([\s\S]*?)\n```/g)].map((m) => m[1]).find((b) => b.includes("export const meta")) || "";
+const DOC = read("skills/research/references/codebase.md");
+
+const STAGES = [1, 2, 3].map((id) => ({ id, name: `s${id}`, focus: "f", tier: "LOW", model: "haiku" }));
+
+// `dead` maps an agent label to "null" or "throws".
+async function go(dead = {}, args = {}) {
+  const labels = [];
+  const prompts = {};
+  const agent = async (prompt, opts) => {
+    const l = opts.label;
+    labels.push(l);
+    prompts[l] = prompt;
+    if (dead[l]) { if (dead[l] === "throws") throw new Error("agent died"); return null; }
+    if (l === "decompose") return { stages: STAGES };
+    if (l.startsWith("investigate:")) {
+      const id = Number(l.slice(-1));
+      return { stageId: id, findings: [{ id: `${id}-1`, title: "t", evidence: [{ file: "/abs/a.js" }], confidence: "HIGH" }] };
+    }
+    return { verdict: "VERIFIED", verifiedIds: [], droppedIds: [], gaps: [] };
+  };
+  try { return { ...(await runScript(SRC, { goal: "G", sessionId: "S", ...args }, agent)).out, labels, prompts, threw: null }; }
+  catch (e) { return { labels, prompts, threw: String(e && e.message || e) }; }
+}
+
+let red = 0;
+let total = 0;
+function kase(id, name, ok, detail = []) {
+  total++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${id} ${name}`);
+  if (!ok) { red++; for (const d of detail) console.log(`       ${d}`); }
+}
+const both = async (label) => ({ null: await go({ [label]: "null" }), throws: await go({ [label]: "throws" }) });
+const show = (o) => Object.entries(o).map(([k, r]) => `${k}: threw=${r.threw} failed=${JSON.stringify(r.failed) || "(missing)"} findings=${JSON.stringify((r.findings || []).map((f) => f.id))}`);
+const ids = (r) => (r.findings || []).map((f) => f.id).join();
+
+(async () => {
+  const clean = await go();
+  kase("R0", "control: the script runs (decompose, 3 stages, cross-validate) and returns 3 findings with an empty `failed`",
+    clean.labels.length === 5 && ids(clean) === "1-1,2-1,3-1" && Array.isArray(clean.failed) && clean.failed.length === 0, show({ clean }));
+
+  const st = await both("investigate:s2");
+  kase("R1", "a stage dead: the run ends with a result, the other findings are in it, `failed` names the stage",
+    Object.values(st).every((r) => !r.threw && ids(r) === "1-1,3-1" && Array.isArray(r.failed) && r.failed.join() === "investigate:s2"), show(st));
+  kase("R2", "a stage dead: the cross-validator is told it failed, not that it found 0",
+    Object.values(st).every((r) => /Stage 2 \(s2[^\n]*FAILED/.test(r.prompts["cross-validate"] || "")),
+    Object.entries(st).map(([k, r]) => `${k}: ${((r.prompts["cross-validate"] || "").match(/Stage 2[^\n]*/) || ["(no line)"])[0]}`));
+
+  const cv = await both("cross-validate");
+  kase("R3", "cross-validation dead: all findings come back, `verification` is null, `failed` names it",
+    Object.values(cv).every((r) => !r.threw && ids(r) === "1-1,2-1,3-1" && r.verification === null && Array.isArray(r.failed) && r.failed.join() === "cross-validate"), show(cv));
+
+  const dc = await both("decompose");
+  kase("R4", "decomposition dead: the run returns instead of throwing, starts no further agent, `failed` names it",
+    Object.values(dc).every((r) => !r.threw && r.labels.length === 1 && Array.isArray(r.failed) && r.failed.join() === "decompose"), show(dc));
+
+  kase("R5", "codebase.md says what to do with `failed` (and that findings without cross-validation are not VERIFIED)",
+    /`failed`/.test(DOC) && /NOT RUN/.test(DOC), []);
+
+  console.log(`${total} cases, ${red} red`);
+  process.exit(red ? 1 : 0);
+})().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

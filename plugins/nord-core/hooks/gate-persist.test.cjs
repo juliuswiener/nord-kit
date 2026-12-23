@@ -189,6 +189,23 @@ for (const [name, prdAgeH, want] of [["(g) state 3 h old, prd.json fresh -> bloc
   fs.rmSync(root, { recursive: true, force: true });
 }
 
+// (i)-(k) A session that waits for a running helper is paused, not done (d-1067): let it wait and do not
+// spend an iteration. A background shell or a helper that ended is no reason to stop early.
+for (const [name, task, want, iteration] of [
+  ["(i) subagent running -> allow, iteration not counted", { type: "subagent", status: "running" }, isAllow, 0],
+  ["(i) workflow running -> allow, iteration not counted", { type: "workflow", status: "running" }, isAllow, 0],
+  ["(j) shell running -> block", { type: "shell", status: "running" }, isBlock, 1],
+  ["(k) subagent no longer running -> block", { type: "subagent", status: "completed" }, isBlock, 1],
+]) {
+  const root = mkRepo();
+  writePrd(root, redStory);
+  writeState(root, "implement", { mode: "implement", active: true, session_id: "sess-i", iteration: 0, max: 8, startedAt: new Date().toISOString() });
+  const r = runHook(payload({ cwd: root, session_id: "sess-i", background_tasks: [{ id: "t1", description: "d", ...task }] }));
+  const after = JSON.parse(fs.readFileSync(path.join(root, ".nord", "state", "implement-state.json"), "utf8")).iteration;
+  check(name, r.status === 0 && want(r) && after === iteration, `exit=${r.status} iteration=${after} stdout=${JSON.stringify(r.stdout)}`);
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
 console.log(`gate-persist.test.cjs — hook under test: ${HOOK}\n`);
 let failed = 0;
 for (const { name, pass, detail } of results) {

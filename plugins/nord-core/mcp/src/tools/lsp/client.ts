@@ -1040,8 +1040,9 @@ export class LspClient {
         }
       });
       this.openDocuments.set(hostUri, content);
-    } else if (sent !== content || (othersChanged && !this.usesPull)) {
-      // A push server says something about an unchanged file only when it is sent again.
+    } else if (!this.usesPull && (sent !== content || othersChanged)) {
+      seq = await this.reopenDocument(filePath, content);
+    } else if (sent !== content) {
       this.forgetVerdict(hostUri);
       seq = this.changeDocument(filePath, content);
     } else {
@@ -1050,6 +1051,28 @@ export class LspClient {
 
     // Wait a bit for the server to process the document
     await new Promise(resolve => setTimeout(resolve, 100));
+    return seq;
+  }
+
+  /**
+   * A push server answers a fresh open, but not always a change:
+   * typescript-language-server says nothing when a clean file stays clean, and
+   * never anything about text it already has. Returns the publish count the
+   * answer to this open has to pass.
+   */
+  private async reopenDocument(filePath: string, content: string): Promise<number> {
+    const hostUri = fileUri(filePath);
+    this.closeDocument(filePath);
+    // Closing publishes an empty list; that one must not count as the answer.
+    await this.awaitPublish(hostUri, 1000);
+    this.forgetVerdict(hostUri);
+    const seq = this.diagnosticsSeq.get(hostUri) ?? 0;
+    const version = (this.documentVersions.get(hostUri) ?? 1) + 1;
+    this.notify('textDocument/didOpen', {
+      textDocument: { uri: this.toServerUri(hostUri), languageId: this.getLanguageId(filePath), version, text: content }
+    });
+    this.documentVersions.set(hostUri, version);
+    this.openDocuments.set(hostUri, content);
     return seq;
   }
 

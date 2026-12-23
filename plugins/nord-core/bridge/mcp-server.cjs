@@ -20166,13 +20166,35 @@ ${content}`;
         }
       });
       this.openDocuments.set(hostUri, content);
-    } else if (sent !== content || othersChanged && !this.usesPull) {
+    } else if (!this.usesPull && (sent !== content || othersChanged)) {
+      seq = await this.reopenDocument(filePath, content);
+    } else if (sent !== content) {
       this.forgetVerdict(hostUri);
       seq = this.changeDocument(filePath, content);
     } else {
       return seq;
     }
     await new Promise((resolve7) => setTimeout(resolve7, 100));
+    return seq;
+  }
+  /**
+   * A push server answers a fresh open, but not always a change:
+   * typescript-language-server says nothing when a clean file stays clean, and
+   * never anything about text it already has. Returns the publish count the
+   * answer to this open has to pass.
+   */
+  async reopenDocument(filePath, content) {
+    const hostUri = fileUri(filePath);
+    this.closeDocument(filePath);
+    await this.awaitPublish(hostUri, 1e3);
+    this.forgetVerdict(hostUri);
+    const seq = this.diagnosticsSeq.get(hostUri) ?? 0;
+    const version2 = (this.documentVersions.get(hostUri) ?? 1) + 1;
+    this.notify("textDocument/didOpen", {
+      textDocument: { uri: this.toServerUri(hostUri), languageId: this.getLanguageId(filePath), version: version2, text: content }
+    });
+    this.documentVersions.set(hostUri, version2);
+    this.openDocuments.set(hostUri, content);
     return seq;
   }
   /**

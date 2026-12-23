@@ -431,7 +431,9 @@ export const bashTool: ToolDefinition<{
       if (!args?.cwd && !result.timedOut && !extra?.signal?.aborted && result.reportedCwd) {
         try {
           const resolved = resolveUnderRoot(root, result.reportedCwd);
-          if (resolved !== (sessionCwd ?? root)) {
+          // Against where this call started, not where the session stands now: a parallel call
+          // may have moved on, and a command that did not cd must not move it back.
+          if (resolved !== cwd) {
             sessionCwd = resolved;
             cwdChanged = resolved;
           }

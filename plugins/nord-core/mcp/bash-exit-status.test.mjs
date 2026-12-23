@@ -294,6 +294,17 @@ try {
       check(`${name} leaves the background job alone`, !!job.jobId && existsSync(join(root, 'survivor')), job.text);
     });
   }
+
+  // ── 7: a parallel call does not undo another call's cd ────────────────────────────────────────
+  await withServer(async ({ root, bash }) => {
+    const long = bash('sleep 2; pwd');
+    await sleep(500);
+    await bash('cd sub');
+    const l = await long;
+    const next = await bash('pwd');
+    check('7a the cd of a parallel call survives a longer call', ran(next, join(root, 'sub')), l.text + next.text);
+    check('7b the longer call claims no directory change', !l.text.includes('[cwd:'), l.text);
+  });
 } catch (e) {
   console.error(`bash-exit-status: could not run: ${e?.stack ?? e}`);
   process.exit(2);

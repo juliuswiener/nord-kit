@@ -276,6 +276,12 @@ try {
     check('6a a cancelled command is ended', existsSync(join(root, 'started')) && !existsSync(join(root, 'marker')), 'marker written');
     const next = await bash('echo next');
     check('6b the server answers the next call', ran(next, 'next'), next.text);
+    const moving = start('Bash', { command: 'cd sub && echo up > ../moved && sleep 3' });
+    await until(join(root, 'moved'));
+    send({ method: 'notifications/cancelled', params: { requestId: moving.id, reason: 'test' } });
+    await sleep(500);
+    const where = await bash('pwd');
+    check('6g a cancelled cd does not move the session', ran(where, root), where.text);
   });
   for (const [name, stop] of [
     ['6c closing stdin', (child) => child.stdin.end()],

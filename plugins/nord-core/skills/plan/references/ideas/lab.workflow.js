@@ -176,19 +176,27 @@ const j = (label, x, n = 7000) => {
   }
   return s.slice(0, n)
 }
+// every agent goes through ask(): a dead one (null, or a throw) ends no run, it is named in the result's `failed`
+const failed = []
+const ask = async (prompt, opts) => {
+  const r = await agent(prompt, opts).catch(() => null)
+  if (!r) failed.push(opts.label)
+  return r
+}
 function ideaKey(i) {
   return String(i.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
 // ========================= PHASE 1: FRAME =========================
 phase('Frame')
-const frame = await agent(
+const frame = await ask(
   `You are opening a generative ideation lab. The goal is to EXPLORE and GENERATE ideas together, not to plan or filter.\n` +
     `Topic: ${topic}\n` +
     (context ? `Background the panel should know: ${j('context → frame', context, 4000)}\n` : '') +
     `Write an inviting brief, list 3-6 distinct directions worth exploring (invitations, not walls), say what a good idea looks like here, and give seed questions to spark the first discussion and first research. Stay open — do not converge yet.`,
   { label: 'frame', phase: 'Frame', schema: FRAME_SCHEMA },
 )
+if (!frame) return { topic, failed, note: 'The frame agent gave no answer; nothing else was started.' }
 log(`Framed. Directions: ${(frame.directions || []).length}, seed questions: ${(frame.seed_questions || []).length}`)
 
 // ---------- shared evolving state ----------
@@ -205,7 +213,7 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
   const isFirst = round === 1
   const contributions = await parallel(
     chosen.map((t) => () =>
-      agent(
+      ask(
         `You are the "${t.name}" thinker at a collaborative ideation roundtable (round ${round}/${DISCUSS_ROUNDS}).\n` +
           `Spirit: YES-AND. Build on what is on the board, combine ideas, push them further, and add new ones. Do NOT criticize or filter — that is a later, separate job.\n` +
           `Your lens: ${t.brief}\n\n` +
@@ -224,7 +232,7 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
   const valid = contributions.filter(Boolean)
 
   // ----- WEAVE (curator integrates the round into the board) -----
-  const curated = await agent(
+  const curated = await ask(
     `You are the curator of a collaborative ideation roundtable, integrating round ${round}.\n` +
       `Frame (JSON): ${j('frame → curator', frame, 3000)}\n` +
       `Board BEFORE this round (JSON): ${board.length ? j('board → curator', board, BOARD_CAP) : '(empty)'}\n` +
@@ -237,13 +245,21 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
   // the curator's answer replaces the board, so a card it was not shown whole is put back
   // ponytail: a card cut in the middle and returned under the same title keeps the curator's text, not the old one
   const unseen = board.filter((_, i) => JSON.stringify(board.slice(0, i + 1)).length - 1 > BOARD_CAP)
-  if (curated.board) {
+  if (curated?.board) {
     const kept = new Set(curated.board.map(ideaKey))
     board = [...curated.board, ...unseen.filter((c) => !kept.has(ideaKey(c)))]
+  } else if (!curated) {
+    // no curator: this round's ideas and builds go on the board as they are, or they would be lost
+    const lineage = `uncurated: round ${round}, curator gave no answer`
+    board = [
+      ...board,
+      ...valid.flatMap((c) => c.new_ideas || []).map((i) => ({ ...i, lineage })),
+      ...valid.flatMap((c) => c.builds || []).map((b) => ({ title: `Build on ${b.on}`, summary: b.extension, lineage })),
+    ]
   }
-  questions = curated.questions || questions
-  if (curated.round_note) roundNotes.push(`R${round}: ${curated.round_note}`)
-  log(`Round ${round} discuss: board=${board.length} ideas, ${questions.length} open questions${curated.round_note ? ' — ' + curated.round_note : ''}`)
+  questions = curated?.questions || questions
+  if (curated?.round_note) roundNotes.push(`R${round}: ${curated.round_note}`)
+  log(`Round ${round} discuss: board=${board.length} ideas, ${questions.length} open questions${curated?.round_note ? ' — ' + curated.round_note : ''}`)
 
   // ----- RESEARCH (between discuss rounds, not after the last) -----
   if (!noResearch && round < DISCUSS_ROUNDS) {
@@ -252,7 +268,7 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
     if (toChase.length) {
       const findings = await parallel(
         toChase.map((q, i) => () =>
-          agent(
+          ask(
             `You are a research agent for an ideation lab. Investigate this question with ONLINE research.\n` +
               `Use your available web search and fetch tools (search the web, then read the most relevant sources) — load them via tool search if needed. Prefer concrete prior art, real products, papers, and patterns over generic advice.\n\n` +
               `Topic context: ${topic}\n` +
@@ -263,15 +279,16 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
           ),
         ),
       )
-      researchDigest = findings.filter(Boolean)
-      log(`Round ${round} research: ${researchDigest.length} questions investigated online`)
+      const answered = findings.filter(Boolean)
+      if (answered.length) researchDigest = answered // a round without any answer keeps the earlier findings
+      log(`Round ${round} research: ${answered.length} questions investigated online`)
     }
   }
 }
 
 // ========================= SYNTHESIZE =========================
 phase('Synthesize')
-const synthesis = await agent(
+const synthesis = await ask(
   `You are closing a generative ideation lab. Curate the final landscape — do not invent a plan, and do not throw ideas away; organize and illuminate them.\n` +
     `Frame (JSON): ${j('frame → synthesis', frame, 3000)}\n` +
     `Final idea board (JSON): ${j('board → synthesis', board, 16000)}\n` +
@@ -288,12 +305,13 @@ return {
   rounds: { discuss: DISCUSS_ROUNDS, research: noResearch ? 0 : DISCUSS_ROUNDS - 1, thinkers: chosen.length },
   round_notes: roundNotes,
   coverage: { complete: cuts.size === 0, cuts: [...cuts.values()] }, // every block j() cut: what the agents saw, of how much
+  failed,
   board,
   research: researchDigest,
-  themes: synthesis.themes || [],
-  most_promising: synthesis.most_promising || [],
-  most_novel: synthesis.most_novel || [],
-  tensions: synthesis.tensions || [],
-  decisions_needed: synthesis.decisions_needed || [],
-  plan_brief: synthesis.plan_brief || '',
+  themes: synthesis?.themes || [],
+  most_promising: synthesis?.most_promising || [],
+  most_novel: synthesis?.most_novel || [],
+  tensions: synthesis?.tensions || [],
+  decisions_needed: synthesis?.decisions_needed || [],
+  plan_brief: synthesis?.plan_brief || '',
 }

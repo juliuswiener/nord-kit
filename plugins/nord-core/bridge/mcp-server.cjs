@@ -25589,10 +25589,16 @@ async function editDiagnostics(req) {
 function diagSocketDir() {
   return (0, import_path14.join)((0, import_os4.tmpdir)(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
 }
+function isPrivate(dir) {
+  if (!process.getuid) return true;
+  const st = (0, import_fs12.lstatSync)(dir);
+  return st.isDirectory() && st.uid === process.getuid() && (st.mode & 18) === 0;
+}
 function startDiagSocket() {
   try {
     const dir = diagSocketDir();
     (0, import_fs12.mkdirSync)(dir, { recursive: true, mode: 448 });
+    if (!isPrivate(dir)) return;
     const path6 = (0, import_path14.join)(dir, `${process.ppid}-${process.pid}.sock`);
     if ((0, import_fs12.existsSync)(path6)) (0, import_fs12.unlinkSync)(path6);
     const server2 = (0, import_net.createServer)((conn) => {

@@ -64,6 +64,7 @@ async function hookAgainst(name, make, { uid = UID } = {}) {
   fs.writeFileSync(file, '{"secret":1}\n');
   const said = hook("edit-diag-report.cjs", { hook_event_name: "PostToolBatch", tool_calls: [{ ...call, tool_use_id: "t", tool_response: "ok" }] });
   listener.kill("SIGKILL");
+  fs.chmodSync(dir, 0o700);   // so that the cleanup can read it
   return { said, got: fs.existsSync(got) ? fs.readFileSync(got, "utf8") : "" };
 }
 
@@ -77,6 +78,7 @@ async function serverListens(make, { uid = UID } = {}) {
   const up = path.join(tmp, "up");
   const server = spawn("node", ["-e", `require(${JSON.stringify(DIST)}).startDiagSocket(); setTimeout(() => require("fs").writeFileSync(${JSON.stringify(up)}, ""), 300); setInterval(() => {}, 1e6);`], { env, stdio: "ignore" });
   await until(() => fs.existsSync(up));
+  if (fs.existsSync(dir)) fs.chmodSync(dir, 0o700);
   const listens = fs.existsSync(dir) && fs.readdirSync(dir).some((f) => f.endsWith(".sock"));
   server.kill("SIGKILL");
   return listens;
@@ -95,6 +97,7 @@ async function main() {
   for (const [name, make, opt] of [
     ["writable for everyone", open(0o777)],
     ["writable for the group", open(0o770)],
+    ["writable for everyone, readable for nobody", open(0o333)],
     ["of another account", own, { uid: UID + 1 }],
     ["behind a link", link],
   ]) {

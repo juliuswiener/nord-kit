@@ -24,7 +24,7 @@
  */
 
 import { createServer, createConnection } from 'net';
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'fs';
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { LspPoolFullError } from './client.js';
@@ -35,11 +35,22 @@ export function diagSocketDir(): string {
   return join(tmpdir(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
 }
 
+/**
+ * Whether nobody else can put a socket into the directory. Its name is predictable and /tmp is
+ * open to all: whoever made it first would be sent the whole text of every edited file.
+ */
+function isPrivate(dir: string): boolean {
+  if (!process.getuid) return true;
+  const st = lstatSync(dir);
+  return st.isDirectory() && st.uid === process.getuid() && (st.mode & 0o022) === 0;
+}
+
 /** Start answering. Never throws: a diagnostics nicety must not break the MCP server. */
 export function startDiagSocket(): void {
   try {
     const dir = diagSocketDir();
     mkdirSync(dir, { recursive: true, mode: 0o700 });
+    if (!isPrivate(dir)) return;
     const path = join(dir, `${process.ppid}-${process.pid}.sock`);
     if (existsSync(path)) unlinkSync(path);
 
@@ -99,6 +110,8 @@ export function ancestors(): number[] {
   return out;
 }
 
+const NO_ANSWER: EditDiagnosticsResult = { before: [], after: [], answered: false, indexState: 'unknown' };
+
 function ask(path: string, req: EditDiagnosticsRequest, timeoutMs: number): Promise<EditDiagnosticsResult | null> {
   return new Promise((resolve) => {
     let buf = '';
@@ -114,7 +127,7 @@ function ask(path: string, req: EditDiagnosticsRequest, timeoutMs: number): Prom
       try {
         const r = JSON.parse(buf.slice(0, nl));
         if (r && typeof r.refused === 'string') {
-          finish({ before: [], after: [], answered: false, indexState: 'unknown', refused: r.refused });
+          finish({ ...NO_ANSWER, refused: r.refused });
           return;
         }
         finish(r && Array.isArray(r.after) ? r as EditDiagnosticsResult : null);
@@ -130,7 +143,8 @@ function ask(path: string, req: EditDiagnosticsRequest, timeoutMs: number): Prom
  * computes in-process. Sockets of dead processes are removed on the way, those
  * of live servers of other sessions are left alone and never asked. A refusal
  * (result.refused) is an answer: it ends the search, because an in-process run
- * would start one more language server.
+ * would start one more language server. A directory that is not ours alone
+ * is refused too: nothing is sent, and the caller says so.
  */
 export async function requestEditDiagnostics(
   req: EditDiagnosticsRequest,
@@ -138,7 +152,12 @@ export async function requestEditDiagnostics(
 ): Promise<EditDiagnosticsResult | null> {
   const dir = diagSocketDir();
   let names: string[];
-  try { names = readdirSync(dir); } catch { return null; }
+  try {
+    if (!isPrivate(dir)) {
+      return { ...NO_ANSWER, refused: `${dir} belongs to another account or others can write to it; remove it` };
+    }
+    names = readdirSync(dir);
+  } catch { return null; }   // no directory: no server of this session
   const mine = ancestors();
   const own: { path: string; rank: number }[] = [];
   for (const name of names) {

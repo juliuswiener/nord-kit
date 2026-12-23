@@ -2398,10 +2398,16 @@ var import_path5 = require("path");
 function diagSocketDir() {
   return (0, import_path5.join)((0, import_os.tmpdir)(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
 }
+function isPrivate(dir) {
+  if (!process.getuid) return true;
+  const st = (0, import_fs4.lstatSync)(dir);
+  return st.isDirectory() && st.uid === process.getuid() && (st.mode & 18) === 0;
+}
 function startDiagSocket() {
   try {
     const dir = diagSocketDir();
     (0, import_fs4.mkdirSync)(dir, { recursive: true, mode: 448 });
+    if (!isPrivate(dir)) return;
     const path = (0, import_path5.join)(dir, `${process.ppid}-${process.pid}.sock`);
     if ((0, import_fs4.existsSync)(path)) (0, import_fs4.unlinkSync)(path);
     const server = (0, import_net.createServer)((conn) => {
@@ -2465,6 +2471,7 @@ function ancestors() {
   }
   return out;
 }
+var NO_ANSWER = { before: [], after: [], answered: false, indexState: "unknown" };
 function ask(path, req, timeoutMs) {
   return new Promise((resolve4) => {
     let buf = "";
@@ -2486,7 +2493,7 @@ function ask(path, req, timeoutMs) {
       try {
         const r = JSON.parse(buf.slice(0, nl));
         if (r && typeof r.refused === "string") {
-          finish({ before: [], after: [], answered: false, indexState: "unknown", refused: r.refused });
+          finish({ ...NO_ANSWER, refused: r.refused });
           return;
         }
         finish(r && Array.isArray(r.after) ? r : null);
@@ -2502,6 +2509,9 @@ async function requestEditDiagnostics(req, timeoutMs) {
   const dir = diagSocketDir();
   let names;
   try {
+    if (!isPrivate(dir)) {
+      return { ...NO_ANSWER, refused: `${dir} belongs to another account or others can write to it; remove it` };
+    }
     names = (0, import_fs4.readdirSync)(dir);
   } catch {
     return null;

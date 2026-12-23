@@ -334,7 +334,11 @@ async function diagnose(lsp, input, file, stash, calls, state, overTime) {
     // The servers it starts stay up for the batch's other files; main() stops them.
     via = "in-process";
     state.inProcess = true;
-    r = await lsp.editDiagnostics(req);
+    try {
+      r = await lsp.editDiagnostics(req);
+    } catch (e) {
+      return unchecked(input, file, `${serverConfig.name} failed: ${String((e && e.message) || e).split("\n")[0]}`);
+    }
   }
   // Refused: the MCP server is at NORD_LSP_MAX_SERVERS and every server of this
   // kind is busy. Say so. A run in this process would start one more language

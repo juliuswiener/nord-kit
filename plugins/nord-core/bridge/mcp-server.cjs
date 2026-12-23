@@ -19681,6 +19681,9 @@ Install with: ${this.serverConfig.installHint}`
       this.process.on("error", (error2) => {
         reject(new Error(`Failed to start LSP server: ${error2.message}`));
       });
+      this.process.stdin?.on("error", (error2) => {
+        console.error(`LSP stdin: ${error2.message}`);
+      });
       this.process.on("exit", (code) => {
         this.process = null;
         this.initialized = false;

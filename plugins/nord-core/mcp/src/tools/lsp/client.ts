@@ -441,6 +441,13 @@ export class LspClient {
         reject(new Error(`Failed to start LSP server: ${error.message}`));
       });
 
+      // Writing to a server that just died is an 'error' event on its stdin (EPIPE). Unhandled it
+      // ends this whole process, and with it every tool of the session. 'exit' below rejects the
+      // pending requests, so nothing is lost here.
+      this.process.stdin?.on('error', (error) => {
+        console.error(`LSP stdin: ${error.message}`);
+      });
+
       this.process.on('exit', (code) => {
         this.process = null;
         this.initialized = false;

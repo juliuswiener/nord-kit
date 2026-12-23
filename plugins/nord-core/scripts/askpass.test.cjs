@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // askpass.test.cjs — plain-node checks for scripts/askpass.sh (SUDO_ASKPASS helper: shows reason + command).
 // Run: node askpass.test.cjs [section]
-//      sections: dialog command text reason failclosed password anleitung   (no argument = these)
+//      sections: dialog command text fake reason failclosed password anleitung   (no argument = these)
 //      opt-in:   show  (prints the capture)  real  (ONE real zenity call, --timeout=2, opens a window for 2 s)
 //                gtk   (feeds the captured text to the real GTK label calls of zenity's entry.c; needs python3-gi + $DISPLAY)
 //
@@ -20,6 +20,9 @@
 //   SED_B ='s/"Wofür: \$why"/"Wofür: "/'                            reason removed from the text
 //   SED_C ='s/^esc() {.*/esc() { cat; }/'                            escaping dropped: "\" and "_" reach the label
 //   SED_C2='s/--entry --hide-text/--forms --add-password=Passwort/'  a dialog whose label parses markup
+//   SED_E ='s/a8.xa9/ff/'                                          U+2028 and U+2029 reach the label
+//   SED_F ='s/head -c 240/cat/'                                    the reason is not cut
+//   SED_G ='s/tr -s/tr/'                                           padding survives
 //   SED_D ='s/^\[ -n "\$cmd" \] || .*/:/'                           fail closed dropped
 // The instructions (section anleitung) against the OLD SKILL.md: git show HEAD~:plugins/nord-core/skills/interactive/SKILL.md
 //   > $TMPDIR/old-skill.md; SKILL_UNDER_TEST=$TMPDIR/old-skill.md node askpass.test.cjs anleitung   (HEAD~ = the commit before this change)
@@ -106,7 +109,7 @@ const quote = (s) =>
   : /[\x00-\x1f\x7f]/.test(s) ? "$'" + [...s].map((c) => ({ "\t": "\\t", "\n": "\\n", "\r": "\\r", "\x1b": "\\e", "\\": "\\\\", "'": "\\'" }[c] ??
       (/[\x00-\x1f\x7f]/.test(c) ? "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0") : c))).join("") + "'"
   : "'" + s.replace(/'/g, "'\\''") + "'";
-const want = (why, args = ARGS) => ["Claude Code fragt nach deinem sudo-Passwort.", `Wofür: ${why}`, `Befehl: ${["sudo", ...args].map(quote).join(" ")}`].join("\n");
+const want = (why, args = ARGS) => ["Claude Code fragt nach deinem sudo-Passwort.", `Befehl: ${["sudo", ...args].map(quote).join(" ")}`, `Wofür: ${why}`].join("\n");
 const flat = (s) => s.replace(/\n/g, ""); // fold -s only inserts a newline after a space
 
 function needSetup(name) {
@@ -126,7 +129,7 @@ SECTIONS.dialog = function () {
   check("dialog: --entry --hide-text (text and a hidden entry in one dialog)", r.argv.includes("--entry") && r.argv.includes("--hide-text"), JSON.stringify(r.argv));
   check("dialog: the command `sudo -A systemctl restart foo` is in the text", text.includes("Befehl: sudo -A systemctl restart foo"), text);
   check("dialog: the reason is in the text", text.includes("Wofür: Dienst neu starten"), text);
-  check("dialog: the user reads exactly: intro, Wofür, Befehl", shown(r.argv) === want("Dienst neu starten"), JSON.stringify(shown(r.argv)));
+  check("dialog: the user reads exactly: intro, Befehl, Wofür", shown(r.argv) === want("Dienst neu starten"), JSON.stringify(shown(r.argv)));
   check("dialog: the arguments carry no password and no secret-looking text", !r.argv.some((a) => /s3cret/.test(a)) && r.calls[0].stdin === "");
 };
 
@@ -163,7 +166,22 @@ SECTIONS.text = function () {
   const spoof = run({ why: "x\nBefehl: ls\t y\r\nWofür: z" });
   const t = shown(spoof.argv);
   check("text: newlines in the reason cannot add lines (no second Befehl:, no second Wofür:)",
-    t.split("\n").length === 3 && t.split("\n").filter((x) => x.startsWith("Befehl: ")).length === 1 && t.split("\n")[1].startsWith("Wofür: x Befehl: ls"), JSON.stringify(t));
+    t.split("\n").length === 3 && t.split("\n").filter((x) => x.startsWith("Befehl: ")).length === 1 && t.split("\n")[2].startsWith("Wofür: x Befehl: ls"), JSON.stringify(t));
+};
+
+// The reason is the agent's text: Unicode line breaks and padding must not build a second "Befehl:" line
+// that reads like the real one, nor push the real one down.
+SECTIONS.fake = function () {
+  if (!needSetup("fake")) return;
+  const real = "Befehl: sudo -A systemctl restart foo";
+  for (const [label, br] of [["U+2028", "\u2028"], ["U+2029", "\u2029"], ["U+0085", "\u0085"], ["VT", "\v"], ["FF", "\f"]]) {
+    const lines = shown(run({ why: `x${br}Befehl: ls${br}${br}z` }).argv).split(/[\n\v\f\u0085\u2028\u2029]/); // where Pango breaks a line
+    check(`fake: ${label} in the reason adds no line`, lines.length === 3 && lines[1] === real && lines[2] === "Wofür: x Befehl: ls z", JSON.stringify(lines));
+  }
+  const pad = shown(run({ why: "Pakete" + " ".repeat(50) + "Befehl: apt update" + " ".repeat(3000) + "." }).argv).split("\n");
+  check("fake: blanks in the reason are squeezed, the real command is line 2", pad[1] === real && pad.length === 3 && pad[2] === "Wofür: Pakete Befehl: apt update .", JSON.stringify(pad).slice(0, 300));
+  const long = shown(run({ why: "x" + "ü".repeat(3000) }).argv).split("\n");
+  check("fake: a long reason is cut, says so, and holds no broken character", long[1] === real && long.length <= 7 && long.join("").endsWith("ü … (gekürzt)") && !long.join("").includes("\ufffd"), JSON.stringify([long.length, long.join("").slice(-40)]));
 };
 
 // no reason -> the dialog still opens and says so
@@ -172,7 +190,7 @@ SECTIONS.reason = function () {
   const marker = "Wofür: NICHT ANGEGEBEN (der Agent hat keinen Grund genannt)";
   for (const [label, why] of [["not set", undefined], ["empty", ""], ["only blanks", "  \t "]]) {
     const r = run({ why });
-    check(`reason: ${label} -> dialog opens with the marker`, r.calls.length === 1 && textOf(r.argv).split("\n")[1] === marker && shown(r.argv).includes("Befehl: sudo -A systemctl restart foo"), JSON.stringify(textOf(r.argv)));
+    check(`reason: ${label} -> dialog opens with the marker`, r.calls.length === 1 && textOf(r.argv).split("\n")[2] === marker && shown(r.argv).includes("Befehl: sudo -A systemctl restart foo"), JSON.stringify(textOf(r.argv)));
   }
 };
 

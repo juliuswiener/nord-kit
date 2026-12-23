@@ -110,8 +110,16 @@ const VERIFY_SCHEMA = {
   required: ['verdict', 'verifiedIds'],
 }
 
+// every agent goes through ask(): a dead one (null, or a throw) ends no run, it is named in the result's `failed`
+const failed = []
+const ask = async (prompt, opts) => {
+  const r = await agent(prompt, opts).catch(() => null)
+  if (!r) failed.push(opts.label)
+  return r
+}
+
 // ── Phase 1: Decomposition (blocking) ────────────────────────────────────────
-const decomp = await agent(
+const decomp = await ask(
   `CODEBASE INVESTIGATION PLANNER — local analysis only, NO web search.
 
 Research goal: "${goal}"
@@ -134,12 +142,14 @@ Output structured JSON with exactly the stages array.`,
   { label: 'decompose', phase: 'Decompose', model: 'sonnet', schema: STAGES_SCHEMA }
 )
 
+if (!decomp) return { sessionId, goal, failed, note: 'The decompose agent gave no answer; nothing else was started.' }
+
 const stages = decomp.stages.filter(s => !resumeStages.includes(s.id))
 
 // ── Phase 2: Parallel investigation (cap 16 concurrent) ───────────────────────
 const stageResults = await parallel(
   stages.slice(0, 16).map(s => () => // 16 deliberate (resource budget)
-    agent(
+    ask(
       `[RESEARCH_STAGE:${s.id}] CODEBASE INVESTIGATION — local analysis only, NO web search.
 Use Read, Bash (grep, find, git log, wc), and file analysis. Never fetch URLs.
 
@@ -176,7 +186,7 @@ QUALITY GATE (schema-validated; findings that fail are DROPPED):
   - Every finding must have confidence: HIGH | MEDIUM | LOW
   - No speculative findings without direct code evidence`,
       { label: `investigate:${s.name}`, phase: 'Investigate', model: (cheapGather && s.model !== 'opus') ? 'worker' : s.model, schema: FINDING_SCHEMA }
-    ).then(r => ({ ...(r || { stageId: s.id, findings: [] }), stageName: s.name, stageTier: s.tier, stageModel: s.model }))
+    ).then(r => r && ({ ...r, stageName: s.name, stageTier: s.tier, stageModel: s.model }))
   )
 )
 
@@ -189,11 +199,12 @@ QUALITY GATE (schema-validated; findings that fail are DROPPED):
 // ── Phase 3: Cross-validation (sequential, after all parallel) ────────────────
 const allFindings = stageResults.flatMap(r => (r && r.findings) || [])
 
-const stageSummaries = stageResults.map((r, i) =>
-  `Stage ${stages[i] ? stages[i].id : i+1} (${r.stageName || '?'}, ${r.stageTier || '?'}): ${(r.findings || []).length} raw findings`
+const stageSummaries = stageResults.map((r, i) => r
+  ? `Stage ${stages[i].id} (${r.stageName}, ${r.stageTier}): ${(r.findings || []).length} raw findings`
+  : `Stage ${stages[i].id} (${stages[i].name}, ${stages[i].tier}): FAILED, no answer — not investigated`
 ).join('\n')
 
-const validation = await agent(
+const validation = await ask(
   `[CROSS_VALIDATION] Verify consistency across all codebase investigation findings.
 
 Goal: "${goal}"
@@ -227,7 +238,7 @@ Output [VERIFIED] if no significant contradictions, [CONFLICTS:<list of finding 
 )
 
 // ── Quality gate: filter findings ─────────────────────────────────────────────
-const dropped = new Set(validation.droppedIds || [])
+const dropped = new Set(validation?.droppedIds || [])
 const qualityFindings = allFindings.filter(f =>
   !dropped.has(f.id) &&
   Array.isArray(f.evidence) && f.evidence.length > 0 &&
@@ -244,9 +255,10 @@ return {
   totalFindings:    qualityFindings.length,
   droppedFindings:  allFindings.length - qualityFindings.length,
   findings:         qualityFindings,
-  verification:     validation,
-  coverageGaps:     validation.gaps     || [],
-  conflicts:        validation.conflicts || [],
+  failed,
+  verification:     validation, // null = cross-validation gave no answer: the findings are unchecked
+  coverageGaps:     validation?.gaps      || [],
+  conflicts:        validation?.conflicts || [],
 }
 ```
 

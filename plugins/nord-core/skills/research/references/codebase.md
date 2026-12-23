@@ -146,12 +146,14 @@ for each stage result: write ".nord/research/$SESSION_ID/stages/stage-<id>.md"
 
 ### 2. Present Findings
 
+If the result's `failed` is not empty, say so first: it names every agent that gave no answer. A stage named there was not investigated (status `failed` in state.json), which is not the same as 0 findings. With `verification: null` no cross-validation ran: write `Verification: NOT RUN`, never `VERIFIED`.
+
 Group quality-gated findings by confidence (HIGH → MEDIUM → LOW):
 
 ```
 ## Research Findings — <goal>
 Session: <sessionId> | Stages: N | Findings: M (dropped: K)
-Verification: VERIFIED | CONFLICTS: [...]
+Verification: VERIFIED | CONFLICTS: [...] | NOT RUN
 
 ### HIGH Confidence
 [FINDING:1-1] <title>

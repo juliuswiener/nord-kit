@@ -73,6 +73,16 @@ const ids = (r) => (r.findings || []).map((f) => f.id).join();
   kase("R5", "codebase.md says what to do with `failed` (and that findings without cross-validation are not VERIFIED)",
     /`failed`/.test(DOC) && /NOT RUN/.test(DOC), []);
 
+  // ---- Nr. 7: the only way to continue a run is the Workflow tool's resumeFromRunId ----
+  // A resume decomposes again and numbers the new stages 1..n, so skipping by old ids dropped new hypotheses.
+  const old = await go({}, { resumeStages: [1] });
+  kase("R6", "no stage is skipped by id: an arg `resumeStages` from an old session drops nothing",
+    ids(old) === "1-1,2-1,3-1", show({ "resumeStages [1]": old }));
+  const all = [INVOCATION, DOC, read("skills/research/references/codebase/troubleshooting.md")].join("\n");
+  kase("R7", "the research texts name no way that does not exist: no `resumeStages`, no partial state written before cross-validation; they name resumeFromRunId and that it works in the same session only",
+    !/resumeStages/.test(all) && !/Mid-Pipeline Checkpoint|MID-EXECUTION CHECKPOINT|BEFORE cross-validation/i.test(all) && /resumeFromRunId/.test(DOC) && /same session/i.test(DOC),
+    [`resumeStages: ${/resumeStages/.test(all)}; checkpoint: ${/checkpoint/i.test(all)}; resumeFromRunId in codebase.md: ${/resumeFromRunId/.test(DOC)}`]);
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

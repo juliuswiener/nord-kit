@@ -1,8 +1,7 @@
 # NORD WORKERS — cheap-worker substrate (claude_bridge)
 
 The shared substrate that nord's cheap-worker seams (`implement`, and the gather lanes of
-review/audit/research) assume. Bench-verified — see
-`/home/julius/00_projects/local-llm-harness-research/BENCH-FINDINGS.md`.
+review/audit/research) assume. Bench-verified; the findings file is archived outside this repo.
 
 ## How it works
 Claude Code forwards a subagent's (or Workflow `agent({model})`'s) **`model:` id verbatim** to
@@ -58,8 +57,8 @@ active-tools rule: they surface to the model as **ToolSearch-DEFERRED** (e.g.
 and loaded. The rule is about *active* tools per task.
 
 There is no MCP entrance to `.nord/state` or to skill loading, and none is needed: the skills and
-the `gate-persist` hook read and write `.nord/state/*.json` directly, and
-`scripts/skill-injector.mjs` loads skills from the prompt hook.
+the `gate-persist` hook read and write `.nord/state/*.json` directly, and Claude Code loads skills
+itself through its `Skill` tool.
 
 - **Env-slim is available.** `NORD_DISABLE_TOOLS` is wired (`disable-tools.ts`); measured,
   `=custom` removes exactly `{Bash, BashOutput, KillShell}` and `=python` exactly `{python_repl}`.

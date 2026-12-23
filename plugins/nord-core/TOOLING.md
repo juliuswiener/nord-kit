@@ -77,8 +77,9 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
   bare form. A consumer that guesses wrong emits an allow-list entry matching nothing — and an
   allow-list that matches nothing fails silently, in the direction of no capability at all.
 - **Frontmatter `tools:` is an ALLOWLIST, not an addition.** Removing a tool without adding its
-  replacement leaves that agent with nothing. 11 agents pin native `Bash`. Agents with no `tools:`
-  line inherit everything, which is a different rule — check which kind you are editing.
+  replacement leaves that agent with nothing. All 5 agents pin `mcp__plugin_nord-core_t__Bash` in
+  `tools:`; none pins native `Bash` (measured 2026-12-23: `grep '^tools:' agents/*.md`). Agents with no
+  `tools:` line inherit everything, which is a different rule — check which kind you are editing.
 - **Disabling a native tool disables everything keyed to its NAME.** Enumerate before flipping:
   hook matchers, `permissions.deny` patterns, env skip-lists. Measured here with an isolated
   project-level hook:
@@ -145,4 +146,4 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
   none. Probe from `/tmp` with `NODE_PATH=$(npm root -g)`, or against the cache bundle.
 - Do NOT read "0 calls" as "not wanted". Measured 2026-08-10: 7 calls to the structural search tools
   across 11,243 sessions — and both implementations were simply broken. Call the tool before you cut
-  it. See `docs/TOOL-MAP.md`.
+  it.

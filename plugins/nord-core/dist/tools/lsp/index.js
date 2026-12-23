@@ -414,6 +414,9 @@ function resolveDevContainerContext(workspaceRoot) {
   if (overrideContainerId) {
     return buildContextFromContainer(overrideContainerId, hostWorkspaceRoot, configFilePath, config);
   }
+  if (!configFilePath) {
+    return null;
+  }
   const containerIds = listRunningContainerIds();
   if (containerIds.length === 0) {
     return null;
@@ -610,24 +613,18 @@ function deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot, workspaceFolde
 function scoreContainerMatch(inspect, hostWorkspaceRoot, configFilePath) {
   const labels = inspect.Config?.Labels ?? {};
   let score = 0;
-  let hasDevContainerLabelMatch = false;
-  const expectedLocalFolder = configFilePath ? deriveHostDevContainerRoot(configFilePath) : (0, import_path2.resolve)(hostWorkspaceRoot);
+  const expectedLocalFolder = deriveHostDevContainerRoot(configFilePath);
   for (const label of DEVCONTAINER_LOCAL_FOLDER_LABELS) {
     if (labels[label] && (0, import_path2.resolve)(labels[label]) === expectedLocalFolder) {
       score += 4;
-      hasDevContainerLabelMatch = true;
     }
   }
-  if (configFilePath) {
-    for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
-      if (labels[label] && (0, import_path2.resolve)(labels[label]) === configFilePath) {
-        score += 3;
-        hasDevContainerLabelMatch = true;
-      }
+  for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
+    if (labels[label] && (0, import_path2.resolve)(labels[label]) === configFilePath) {
+      score += 3;
     }
   }
-  const mappedWorkspaceRoot = deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot);
-  if (mappedWorkspaceRoot && (Boolean(configFilePath) || hasDevContainerLabelMatch)) {
+  if (deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot)) {
     score += 1;
   }
   return score;

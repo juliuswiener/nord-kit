@@ -66,6 +66,8 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
   npm install -g @ast-grep/napi@0.31.1
   ```
 
+- **The LSP tools ask docker only in a project with a `devcontainer.json`.** A container started
+  without one (`--override-config`) is not found by its label: name it in `NORD_LSP_CONTAINER_ID`.
 - **Two name forms, one per path. Never write both in one file.**
 
   | path | form | appears in |

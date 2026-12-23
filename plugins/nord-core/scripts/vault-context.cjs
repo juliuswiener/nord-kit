@@ -64,7 +64,8 @@ function globToRegExp(glob) {
   let re = "";
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
-    if (c === "*" && glob[i + 1] === "*") { re += ".*"; i++; if (glob[i + 1] === "/") i++; }
+    if (c === "*" && glob[i + 1] === "*" && glob[i + 2] === "/") { re += "(?:.*/)?"; i += 2; } // whole folders, or none
+    else if (c === "*" && glob[i + 1] === "*") { re += ".*"; i++; }
     else if (c === "*") re += "[^/]*";
     else if ("+.^${}()|[]\\".includes(c)) re += "\\" + c;
     else re += c;

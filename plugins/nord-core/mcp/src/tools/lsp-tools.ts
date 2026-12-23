@@ -320,9 +320,7 @@ export const lspDiagnosticsTool: ToolDefinition<{
   handler: async (args) => {
     const { file, severity } = args;
     return withLspClient(file, 'diagnostics', async (client) => {
-      const since = await client!.openDocument(file);
-
-      let diagnostics = await client!.collectDiagnostics(file, 30_000, since);
+      let { diagnostics, unchecked } = await client!.diagnose(file);
 
       if (severity) {
         const severityMap: Record<string, number> = {
@@ -336,6 +334,7 @@ export const lspDiagnosticsTool: ToolDefinition<{
       }
 
       if (diagnostics.length === 0) {
+        if (unchecked) throw new Error(`not checked: ${unchecked}. Do not read this as clean.`);
         return severity
           ? `No ${severity} diagnostics in ${file}`
           : `No diagnostics in ${file}`;

@@ -373,6 +373,9 @@ function scanSources(root: string, extensions: string[]): SourceScan {
   return { files, capped: false };
 }
 
+/** Longest wait for a push server to say something about a file. */
+const PUSH_WAIT_MS = 2 * DEFAULT_LSP_REQUEST_TIMEOUT_MS;
+
 /**
  * LSP Client class
  */
@@ -508,6 +511,7 @@ export class LspClient {
         }
         // Reject all pending requests to avoid unresolved promises
         this.rejectPendingRequests(new Error(`LSP server exited (code ${code})`));
+        this.wakeWaiters();
       });
 
       // Send initialize request
@@ -550,12 +554,24 @@ export class LspClient {
       }
       this.process = null;
       this.initialized = false;
-      // Wake diagnostic waiters to prevent resource leaks
-      for (const waiters of this.diagnosticWaiters.values()) {
-        for (const wake of waiters) wake();
-      }
-      this.diagnosticWaiters.clear();
+      this.wakeWaiters();
     }
+  }
+
+  /** Nothing more will arrive: end every wait for a publish or a flycheck. */
+  private wakeWaiters(): void {
+    for (const waiters of this.diagnosticWaiters.values()) {
+      for (const wake of waiters) wake();
+    }
+    this.diagnosticWaiters.clear();
+    const flycheck = this.flycheckWaiters;
+    this.flycheckWaiters = [];
+    for (const wake of flycheck) wake();
+  }
+
+  /** False once the server process is gone: a client like that answers nothing. */
+  get alive(): boolean {
+    return this.process !== null;
   }
 
   /**
@@ -581,10 +597,7 @@ export class LspClient {
       this.openDocuments.clear();
       this.diagnostics.clear();
       // Wake all diagnostic waiters so their setTimeout closures can be GC'd
-      for (const waiters of this.diagnosticWaiters.values()) {
-        for (const wake of waiters) wake();
-      }
-      this.diagnosticWaiters.clear();
+      this.wakeWaiters();
     }
   }
 
@@ -1315,7 +1328,7 @@ export class LspClient {
    * -32601 is treated this way — a timeout or ContentModified is a real failure
    * and must not be silently downgraded into "the server had nothing to say".
    */
-  async collectDiagnostics(filePath: string, pushWaitMs = 30_000, publishedAfterSeq = -1): Promise<Diagnostic[]> {
+  async collectDiagnostics(filePath: string, pushWaitMs = PUSH_WAIT_MS, publishedAfterSeq = -1): Promise<Diagnostic[]> {
     if (this.usesPull) {
       try {
         const pulled = await this.pullDiagnostics(filePath);
@@ -1332,10 +1345,29 @@ export class LspClient {
     }
 
     await this.waitForDiagnosticsSettled(filePath, pushWaitMs, DIAGNOSTICS_SETTLE_MS, publishedAfterSeq);
+    if (!this.process) {
+      throw new Error(`LSP server exited while checking ${filePath}; nothing was checked`);
+    }
     if (this.diagnosticsUpdatedAt.has(fileUri(filePath))) {
       this.diagnosticsAnsweredFor.add(fileUri(filePath));
     }
     return this.getDiagnostics(filePath);
+  }
+
+  /**
+   * Diagnostics of the file as it is on disk now, for a caller that would read an
+   * empty list as "clean". `unchecked` names why it must not: the server gave no
+   * verdict, or gave it while it was still loading.
+   */
+  async diagnose(filePath: string, waitMs = PUSH_WAIT_MS): Promise<{ diagnostics: Diagnostic[]; unchecked?: string }> {
+    const since = await this.openDocument(filePath);
+    const loaded = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
+    while (this.indexState === 'indexing' && Date.now() < loaded) await sleep(100);
+    const diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
+    const unchecked = !this.diagnosticsAnswered(filePath)
+      ? `${this.serverName} has not answered for this file`
+      : this.indexState === 'indexing' ? `${this.serverName} is still loading the workspace, ask again` : undefined;
+    return { diagnostics, unchecked };
   }
 
   /**
@@ -1370,11 +1402,11 @@ export class LspClient {
 
     // A publish counted before `publishedAfterSeq` describes content the server
     // has since been told to replace, so it does not count as an answer here.
-    while ((this.diagnosticsSeq.get(uri) ?? 0) <= publishedAfterSeq && Date.now() < deadline) {
+    while (this.process && (this.diagnosticsSeq.get(uri) ?? 0) <= publishedAfterSeq && Date.now() < deadline) {
       await this.awaitPublish(uri, deadline - Date.now());
     }
 
-    if (!this.diagnostics.has(uri)) {
+    if (this.process && !this.diagnostics.has(uri)) {
       await this.waitForDiagnostics(filePath, Math.max(0, deadline - Date.now()));
     }
 
@@ -1499,6 +1531,7 @@ export class LspClient {
     let done = false;
     let resent = false;
     for (;;) {
+      if (!this.process) break;
       const began = this.flycheckBegins > beginsAtSave;
       if (began && this.flycheckActive.size === 0) { done = true; break; }
       // A server still loading its workspace has not started any flycheck YET
@@ -1928,9 +1961,11 @@ export class LspClientManager {
   private async clientFor(target: PoolTarget): Promise<LspClient> {
     const { key } = target;
     const pooled = this.clients.get(key);
-    if (pooled) {
+    if (pooled?.alive) {
       return pooled;
     }
+    // Its server died since: a dead client swallows every message, so start anew.
+    this.clients.delete(key);
 
     const running = this.connecting.get(key);
     if (running) {

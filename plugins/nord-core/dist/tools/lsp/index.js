@@ -738,6 +738,7 @@ function scanSources(root, extensions) {
   }
   return { files, capped: false };
 }
+var PUSH_WAIT_MS = 2 * DEFAULT_LSP_REQUEST_TIMEOUT_MS;
 var LspClient = class _LspClient {
   static MAX_BUFFER_SIZE = 50 * 1024 * 1024;
   // 50MB
@@ -843,6 +844,7 @@ Install with: ${this.serverConfig.installHint}`
           console.error(`LSP server exited with code ${code}`);
         }
         this.rejectPendingRequests(new Error(`LSP server exited (code ${code})`));
+        this.wakeWaiters();
       });
       this.initialize().then(() => {
         this.initialized = true;
@@ -877,11 +879,22 @@ Install with: ${this.serverConfig.installHint}`
       }
       this.process = null;
       this.initialized = false;
-      for (const waiters of this.diagnosticWaiters.values()) {
-        for (const wake of waiters) wake();
-      }
-      this.diagnosticWaiters.clear();
+      this.wakeWaiters();
     }
+  }
+  /** Nothing more will arrive: end every wait for a publish or a flycheck. */
+  wakeWaiters() {
+    for (const waiters of this.diagnosticWaiters.values()) {
+      for (const wake of waiters) wake();
+    }
+    this.diagnosticWaiters.clear();
+    const flycheck = this.flycheckWaiters;
+    this.flycheckWaiters = [];
+    for (const wake of flycheck) wake();
+  }
+  /** False once the server process is gone: a client like that answers nothing. */
+  get alive() {
+    return this.process !== null;
   }
   /**
    * Disconnect from the LSP server
@@ -901,10 +914,7 @@ Install with: ${this.serverConfig.installHint}`
       this.rejectPendingRequests(new Error("Client disconnected"));
       this.openDocuments.clear();
       this.diagnostics.clear();
-      for (const waiters of this.diagnosticWaiters.values()) {
-        for (const wake of waiters) wake();
-      }
-      this.diagnosticWaiters.clear();
+      this.wakeWaiters();
     }
   }
   /**
@@ -1520,7 +1530,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * -32601 is treated this way — a timeout or ContentModified is a real failure
    * and must not be silently downgraded into "the server had nothing to say".
    */
-  async collectDiagnostics(filePath, pushWaitMs = 3e4, publishedAfterSeq = -1) {
+  async collectDiagnostics(filePath, pushWaitMs = PUSH_WAIT_MS, publishedAfterSeq = -1) {
     if (this.usesPull) {
       try {
         const pulled = await this.pullDiagnostics(filePath);
@@ -1535,10 +1545,26 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
       }
     }
     await this.waitForDiagnosticsSettled(filePath, pushWaitMs, DIAGNOSTICS_SETTLE_MS, publishedAfterSeq);
+    if (!this.process) {
+      throw new Error(`LSP server exited while checking ${filePath}; nothing was checked`);
+    }
     if (this.diagnosticsUpdatedAt.has(fileUri(filePath))) {
       this.diagnosticsAnsweredFor.add(fileUri(filePath));
     }
     return this.getDiagnostics(filePath);
+  }
+  /**
+   * Diagnostics of the file as it is on disk now, for a caller that would read an
+   * empty list as "clean". `unchecked` names why it must not: the server gave no
+   * verdict, or gave it while it was still loading.
+   */
+  async diagnose(filePath, waitMs = PUSH_WAIT_MS) {
+    const since = await this.openDocument(filePath);
+    const loaded = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
+    while (this.indexState === "indexing" && Date.now() < loaded) await sleep(100);
+    const diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
+    const unchecked = !this.diagnosticsAnswered(filePath) ? `${this.serverName} has not answered for this file` : this.indexState === "indexing" ? `${this.serverName} is still loading the workspace, ask again` : void 0;
+    return { diagnostics, unchecked };
   }
   /**
    * Whether the server has actually said anything about this file — a pull
@@ -1563,10 +1589,10 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
   async waitForDiagnosticsSettled(filePath, timeoutMs = 3e4, settleMs = DIAGNOSTICS_SETTLE_MS, publishedAfterSeq = -1) {
     const uri = fileUri(filePath);
     const deadline = Date.now() + timeoutMs;
-    while ((this.diagnosticsSeq.get(uri) ?? 0) <= publishedAfterSeq && Date.now() < deadline) {
+    while (this.process && (this.diagnosticsSeq.get(uri) ?? 0) <= publishedAfterSeq && Date.now() < deadline) {
       await this.awaitPublish(uri, deadline - Date.now());
     }
-    if (!this.diagnostics.has(uri)) {
+    if (this.process && !this.diagnostics.has(uri)) {
       await this.waitForDiagnostics(filePath, Math.max(0, deadline - Date.now()));
     }
     if (!this.diagnosticsUpdatedAt.has(uri)) {
@@ -1659,6 +1685,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
     let done = false;
     let resent = false;
     for (; ; ) {
+      if (!this.process) break;
       const began = this.flycheckBegins > beginsAtSave;
       if (began && this.flycheckActive.size === 0) {
         done = true;
@@ -2010,9 +2037,10 @@ var LspClientManager = class {
   async clientFor(target) {
     const { key } = target;
     const pooled = this.clients.get(key);
-    if (pooled) {
+    if (pooled?.alive) {
       return pooled;
     }
+    this.clients.delete(key);
     const running = this.connecting.get(key);
     if (running) {
       await running.ready;

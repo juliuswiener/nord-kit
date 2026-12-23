@@ -643,6 +643,35 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
   const gProse = flat(section(read("skills/review/references/diff-deep.md"), "After the workflow returns", "```javascript"));
   kase("G4", "diff-deep.md prose: says that a dimension in `failed` was not reviewed", /`failed`/.test(gProse) && /not reviewed/i.test(gProse), [`paragraph: ${gProse.slice(0, 500)}`]);
 
+  // ---- E1..E3: lens-a11y.md, a dead verifier; E4..E5: a dead reviewer; G5: diff-deep.md names a dead verifier too ----
+  // `answers` maps a label to what that agent gives (a function = a dead agent). One finding, from `perceivable`.
+  const eRun = async (answers) => {
+    const agent = async (prompt, opts) => {
+      if (opts.label in answers) return typeof answers[opts.label] === "function" ? answers[opts.label]() : answers[opts.label];
+      if (opts.label === "review:perceivable") return { findings: [{ title: "t", detail: "d", where: "a.html:1", severity: "high", confidence: "high" }] };
+      if (opts.label.startsWith("review:")) return { findings: [] };
+      return { isReal: true, reason: "r", checked: "na" };
+    };
+    try { return (await runScript(A11Y, { target: "x" }, agent)).out; } catch (e) { return { threw: String(e && e.message || e) }; }
+  };
+  const eShow = (o) => Object.entries(o).map(([k, r]) => `${k}: count=${r.count} checked=${(r.findings || []).map((f) => f.verdict.checked)} failed=${JSON.stringify(r.failed) || "(missing)"}`).join(" | ");
+  const e1 = { "dies": await eRun({ "verify:perceivable": gDie }), "returns null": await eRun({ "verify:perceivable": null }) };
+  kase("E1", "lens-a11y.md: a verifier that dies (throws) keeps the finding with verdict.checked 'unverified', like one that returns null",
+    Object.values(e1).every((o) => o.count === 1 && o.findings[0].verdict.checked === "unverified"), [eShow(e1)]);
+  kase("E2", "lens-a11y.md: a verifier without an answer is named in `failed` (verify:<dimension>: <title>)",
+    Object.values(e1).every((o) => Array.isArray(o.failed) && o.failed.join() === "verify:perceivable: t"), [eShow(e1)]);
+  const e3 = await eRun({});
+  kase("E3", "control: a clean a11y run has an empty `failed` and keeps the confirmed finding", Array.isArray(e3.failed) && e3.failed.length === 0 && e3.count === 1, [eShow({ clean: e3 })]);
+  const e4 = { "returns null": await eRun({ "review:robust": null }), "dies": await eRun({ "review:robust": gDie }), "has no findings list": await eRun({ "review:robust": {} }) };
+  kase("E4", "lens-a11y.md: a dimension reviewer without an answer (null, a dead agent, no findings list) is named in `failed`; the other findings stay",
+    Object.values(e4).every((o) => Array.isArray(o.failed) && o.failed.join() === "review:robust" && o.count === 1), [eShow(e4)]);
+  const eProse = flat(section(read("skills/review/references/lens-a11y.md"), "## After the workflow returns", "## Confidence"));
+  kase("E5", "lens-a11y.md prose: says that a dimension in `failed` was not reviewed", /`failed`/.test(eProse) && /not reviewed/i.test(eProse), [`section: ${eProse.slice(0, 300)}`]);
+  const g5 = { "dies": await gRun({ "verify:a.js": gDie }), "returns null": await gRun({ "verify:a.js": null }) };
+  kase("G5", "diff-deep.md: a verifier without an answer is named in `failed` (verify:<file>: <title>), and the prose says what a `verify:` entry is",
+    Object.values(g5).every((o) => Array.isArray(o.failed) && o.failed.join() === "verify:a.js: t") && /`verify:`/.test(gProse),
+    [`${Object.entries(g5).map(([k, o]) => `${k}: failed=${JSON.stringify(o.failed)}`).join(" | ")} ; prose names verify: ${/`verify:`/.test(gProse)}`]);
+
   // ---- W0..W9: the words the scripts hand to the agents and to the progress display ----
   // One run of audit.workflow.js shows what the lanes and the synthesis are told: a high finding (verified), a medium one (passes
   // the threshold unverified) and a tool finding with its command (skips the verifier); the verifier approves what it is shown.

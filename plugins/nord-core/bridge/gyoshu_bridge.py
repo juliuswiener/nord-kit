@@ -492,6 +492,22 @@ def get_sandbox_namespace() -> Dict[str, Any]:
     return {"__builtins__": get_safe_builtins()}
 
 
+# Frame and code objects lead from a user's generator to the bridge's own globals, and those hold os
+# (`g.gi_frame.f_back.f_globals["os"]`). No calculation needs them.
+FRAME_ATTRIBUTES = re.compile(r"(?:gi|cr|ag)_(?:frame|code|yieldfrom|await|origin)|f_(?:back|builtins|code|globals|locals|trace)|tb_(?:frame|next)|co_\w+")
+
+
+def _reject_attribute(name: str) -> None:
+    if name.startswith("__"):
+        raise GyoshuSecurityError(
+            "Dunder attribute access is not available in the Gyoshu bridge execution namespace"
+        )
+    if FRAME_ATTRIBUTES.fullmatch(name):
+        raise GyoshuSecurityError(
+            f"Frame attribute '{name}' is not available in the Gyoshu bridge execution namespace"
+        )
+
+
 def validate_user_code_ast(tree: ast.AST) -> None:
     """Reject syntax that can reach ambient process state or dynamic code exec."""
     for node in ast.walk(tree):
@@ -499,10 +515,11 @@ def validate_user_code_ast(tree: ast.AST) -> None:
             raise GyoshuSecurityError(
                 "Import statements are not available in the Gyoshu bridge execution namespace"
             )
-        if isinstance(node, ast.Attribute) and node.attr.startswith("__"):
-            raise GyoshuSecurityError(
-                "Dunder attribute access is not available in the Gyoshu bridge execution namespace"
-            )
+        if isinstance(node, ast.Attribute):
+            _reject_attribute(node.attr)
+        # `case object(gi_frame=x)` reads the attribute without an ast.Attribute node (Python 3.10+)
+        for name in getattr(node, "kwd_attrs", ()):
+            _reject_attribute(name)
         if (
             isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)

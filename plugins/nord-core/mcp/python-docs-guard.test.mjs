@@ -54,9 +54,9 @@ check('2 import is refused (control)', refused(t), t);
 // Out of the sandbox over the frames of a generator: the bridge's own globals hold os.
 t = await py('def gen():\n    yield g.gi_frame.f_back\ng = gen()\nf = next(g)\nwhile "os" not in f.f_globals:\n    f = f.f_back\nprint(f.f_globals["os"].popen("echo LEAKED").read())');
 check('3 frames of a generator are refused', refused(t), t);
-t = await py('def gen():\n    match g:\n        case object(gi_frame=x):\n            print("LEAKED", x)\n    yield 1\ng = gen()\nnext(g)');
+t = await py('def gen():\n    match g:\n        case int(gi_frame=x):\n            print("LEAKED", x)\n    yield 1\ng = gen()\nnext(g)');
 check('4 the same attribute in a match pattern is refused', refused(t), t);
-t = await py('match 1:\n    case object(__class__=c):\n        print("LEAKED", c)');
+t = await py('match 1:\n    case int(__class__=c):\n        print("LEAKED", c)');
 check('5 a dunder attribute in a match pattern is refused', refused(t), t);
 
 t = await tool('python_repl', { action: 'execute', researchSessionID: `${session}-b`, code: '1', projectDir: join(dir, 'gone') });

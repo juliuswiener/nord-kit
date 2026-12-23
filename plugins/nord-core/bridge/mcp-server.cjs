@@ -18790,8 +18790,17 @@ async function spawnBridgeServer(sessionId, projectDir) {
   proc.on("exit", (code) => {
     procExitCode = code ?? 1;
   });
+  let spawnError = null;
+  proc.on("error", (error2) => {
+    spawnError = error2;
+  });
   const startTime = Date.now();
   while (!isBridgeReady(socketPath, sessionId)) {
+    if (spawnError) {
+      throw new Error(
+        fs3.existsSync(effectiveProjectDir) ? `Bridge could not start: ${spawnError.message}` : `Bridge could not start: the project directory ${effectiveProjectDir} does not exist`
+      );
+    }
     if (procExitCode !== null) {
       if (!USE_TCP_FALLBACK && fs3.existsSync(socketPath) && !isSocket(socketPath)) {
         safeUnlinkSocket(socketPath);
@@ -25064,6 +25073,12 @@ var docsChatTool = {
       "--mcp-config",
       configPath,
       "--strict-mcp-config",
+      // It reads foreign documentation. --allowedTools only adds: without these two it kept every built-in
+      // tool (Write, WebFetch, ...) and the user's own permission mode, bypassPermissions included.
+      "--tools",
+      "",
+      "--permission-mode",
+      "dontAsk",
       "--allowedTools",
       CHILD_TOOLS.join(","),
       "--append-system-prompt",

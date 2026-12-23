@@ -12,6 +12,21 @@ narrow lenses add to it and are worth naming explicitly, because a review asked 
 Severity discipline — self-audit, realist check, escalation — is in `review --scope plan` and
 applies here unchanged. This file is the checklists.
 
+## Target
+
+Unless the user named files or a PR, this prints what is under review:
+
+```bash
+base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo main)   # or the branch it merges into
+git status --porcelain -uall | grep . || git diff --name-status "$base"...HEAD
+```
+
+- **Uncommitted work** → review `git diff HEAD` plus every `??` file: a new file is in no diff, read it whole.
+- **Clean tree** → the change is committed: review `git diff <base>...HEAD`.
+- **No output** → say "nothing to review" and stop. An empty target is not a clean review.
+
+Name the target you reviewed in the report.
+
 ## General pass
 
 **Security**

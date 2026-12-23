@@ -7,8 +7,8 @@ description: "Multi-dimension adversarial code review: parallel reviewers (corre
 # review --scope diff --deep — multi-agent adversarial review
 
 Invoking this skill IS opt-in to multi-agent orchestration. Run the Workflow tool with the
-script below. First, inline, establish the review target (default: `git diff HEAD`; or the
-files/PR the user named) and pass it as `args.target`.
+script below. First, inline, establish the review target (`diff.md`, section Target) and pass it as
+`args.target`: the diff command, plus the path of every new file. Nothing to review → do not launch.
 
 Needs the Workflow tool in your tool list. If it is not there, do not retry: say in your report that
 this mode could not run and why (in orch only the instructor and the qualifier hold Workflow).
@@ -81,7 +81,8 @@ export const meta = {
     { title: 'Verify', detail: 'reproducer-gate (run a failing test) else adversarial refute' },
   ],
 }
-const target = (args && args.target) || 'the current git diff (run: git diff HEAD)'
+const target = String((args && args.target) || '').trim()
+if (!target) throw new Error('nothing to review: pass args.target (the diff command plus every new file, see diff.md, Target)')
 // EXPERIMENTAL (default OFF): args.cheapGather pins the GATHER lane (per-dimension review) to a $0
 // bridge worker; adversarial Verify stays on the frontier. No-runtime-gate skill → confident-wrong
 // floor applies (see ../../implement/references/gate-pattern.md). Keep OFF until a no-regression A/B.

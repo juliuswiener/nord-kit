@@ -65,6 +65,8 @@ try { files = fs.readdirSync(stateDir).filter((f) => f.endsWith("-state.json"));
 
 // load PRD stories once (SSOT). Fallback to embedded st.stories only if prd.json missing.
 let prdStories = null;
+let prdAt = 0; // last write of prd.json: a running loop records every gate result there
+try { prdAt = fs.statSync(prdPath).mtimeMs; } catch {}
 try { const prd = JSON.parse(fs.readFileSync(prdPath, "utf8")); if (Array.isArray(prd.stories)) prdStories = prd.stories; } catch {}
 
 for (const f of files) {
@@ -85,7 +87,7 @@ for (const f of files) {
   if (!st || !st.active) continue;                                   // skill marked done/cancelled
   if (!st.session_id) continue;                                      // no session_id -> not this session's loop
   if (sid && st.session_id !== sid) continue;                        // another session's loop
-  const ts = Date.parse(st.updatedAt || st.startedAt || "") || 0;
+  const ts = Math.max(Date.parse(st.updatedAt || st.startedAt || "") || 0, prdAt);
   if (ts && Date.now() - ts > STALE_MS) continue;                    // stale -> allow stop
   const iter = Number(st.iteration || 0);
   const max = Math.min(Number(st.max || HARD_MAX), HARD_MAX);        // clamp -> CC overrides past 8 anyway

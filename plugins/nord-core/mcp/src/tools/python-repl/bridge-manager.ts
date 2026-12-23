@@ -747,7 +747,11 @@ export async function cleanupBridgeSessions(
 export async function cleanupOwnedBridgeSessions(): Promise<BridgeSessionCleanupResult> {
   const ownedSessions = [...ownedBridgeSessionIds];
   ownedBridgeSessionIds.clear();
-  return cleanupBridgeSessions(ownedSessions);
+  // All at once and quickly: the server force-exits 5 s after it is told to stop,
+  // and code that is still running ignores SIGINT and SIGTERM.
+  return cleanupBridgeSessions(ownedSessions, {
+    parallel: true, gracePeriodMs: 1000, sigtermGraceMs: 500, finalWaitMs: 500,
+  });
 }
 
 /**

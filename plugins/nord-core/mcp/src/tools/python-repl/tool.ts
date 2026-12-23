@@ -22,11 +22,13 @@ import type {
   StateResult,
   ResetResult,
   InterruptResult,
+  BridgeMeta,
 } from './types.js';
-import { validatePathSegment } from './paths.js';
+import { getBridgeMetaPath, validatePathSegment } from './paths.js';
+import { safeReadJson } from '../../lib/atomic-write.js';
 import { SessionLock, LockTimeoutError } from './session-lock.js';
 import { sendSocketRequest, SocketConnectionError, SocketTimeoutError, JsonRpcError } from './socket-client.js';
-import { ensureBridge, killBridgeWithEscalation, spawnBridgeServer } from './bridge-manager.js';
+import { ensureBridge, killBridgeWithEscalation, spawnBridgeServer, verifyProcessIdentity } from './bridge-manager.js';
 
 // =============================================================================
 // CONSTANTS
@@ -275,9 +277,6 @@ function formatInterruptResult(
   if (result.terminationTimeMs !== undefined) {
     lines.push(`Termination Time: ${result.terminationTimeMs}ms`);
   }
-  lines.push('');
-
-  lines.push('=== Execution Interrupted ===');
 
   return lines.join('\n');
 }
@@ -461,44 +460,44 @@ async function handleGetState(sessionId: string, socketPath: string): Promise<st
   }
 }
 
+/** How long running code may take to end after the interrupt signal. */
+const INTERRUPT_WAIT_MS = 3000;
+
 /**
- * Handle the 'interrupt' action - stop running code with signal escalation.
+ * Handle the 'interrupt' action.
+ *
+ * Takes no session lock first: the running call holds it, and the bridge reads
+ * no request while code runs. So the lock only tells whether something runs,
+ * and the stop is a signal; code that swallows it takes the bridge down.
  */
-async function handleInterrupt(
-  sessionId: string,
-  socketPath: string,
-  gracePeriodMs: number = 5000
-): Promise<string> {
-  // First try graceful interrupt via socket
-  try {
-    const result = await sendSocketRequest<InterruptResult>(
-      socketPath,
-      'interrupt',
-      {},
-      Math.min(gracePeriodMs, 5000)
-    );
-
-    return formatInterruptResult(
-      {
-        ...result,
-        status: result.status || 'interrupted',
-        terminatedBy: 'graceful',
-      },
-      sessionId
-    );
-  } catch {
-    // Graceful interrupt failed - escalate with signals
-    const escalationResult = await killBridgeWithEscalation(sessionId, { gracePeriodMs });
-
-    return formatInterruptResult(
-      {
-        status: 'force_killed',
-        terminatedBy: escalationResult.terminatedBy,
-        terminationTimeMs: escalationResult.terminationTimeMs,
-      },
-      sessionId
-    );
+async function handleInterrupt(sessionId: string): Promise<string> {
+  const lock = new SessionLock(sessionId);
+  if ((await lock.tryAcquire()).acquired) {
+    await lock.release();
+    return formatInterruptResult({ status: 'idle: nothing is running' }, sessionId);
   }
+
+  const meta = await safeReadJson<BridgeMeta>(getBridgeMetaPath(sessionId));
+  if (meta && process.platform !== 'win32' && (await verifyProcessIdentity(meta))) {
+    try {
+      process.kill(meta.pid, 'SIGUSR1');
+      await lock.acquire(INTERRUPT_WAIT_MS);
+      await lock.release();
+      return formatInterruptResult({ status: 'interrupted', terminatedBy: 'graceful' }, sessionId);
+    } catch {
+      // Still running (or the process is just gone): kill it below.
+    }
+  }
+
+  const escalation = await killBridgeWithEscalation(sessionId, { gracePeriodMs: 500, sigtermGraceMs: 500 });
+  return formatInterruptResult(
+    {
+      status: 'force_killed (the variables of this session are lost)',
+      terminatedBy: escalation.terminatedBy,
+      terminationTimeMs: escalation.terminationTimeMs,
+    },
+    sessionId
+  );
 }
 
 // =============================================================================
@@ -586,6 +585,10 @@ async function runReplAction(input: PythonReplInput, key: string): Promise<strin
   }
 
   const sessionId = key;
+  if (action === 'interrupt') {
+    return handleInterrupt(sessionId);
+  }
+
   // Step 4: Acquire session lock
   const lock = new SessionLock(sessionId);
   try {
@@ -662,9 +665,6 @@ async function runReplAction(input: PythonReplInput, key: string): Promise<strin
           }
           return formatGeneralError(error as Error, sessionId, action);
         }
-
-      case 'interrupt':
-        return await handleInterrupt(sessionId, meta.socketPath);
 
       default:
         return [

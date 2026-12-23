@@ -620,6 +620,19 @@ class ExecutionTimeoutError(Exception):
     pass
 
 
+# True while user code runs: only then does an interrupt have something to stop.
+_executing = False
+
+
+def _interrupt_handler(signum, frame):
+    """SIGUSR1: stop the running code and keep the bridge and its namespace.
+
+    It has to be a signal: this process reads no request while code runs.
+    """
+    if _executing:
+        raise KeyboardInterrupt
+
+
 def _timeout_handler(signum, frame):
     """Signal handler for execution timeout."""
     raise ExecutionTimeoutError("Code execution timed out")
@@ -677,7 +690,12 @@ def execute_code(
             compiled = compile(tree, "<gyoshu>", "exec")
 
             # Execute in provided namespace
-            exec(compiled, namespace)
+            global _executing
+            _executing = True
+            try:
+                exec(compiled, namespace)
+            finally:
+                _executing = False
 
         result["success"] = True
 
@@ -1079,6 +1097,8 @@ def run_socket_server(socket_path: str) -> None:
 
     signal.signal(signal.SIGTERM, shutdown_handler)
     signal.signal(signal.SIGINT, shutdown_handler)
+    if hasattr(signal, "SIGUSR1"):
+        signal.signal(signal.SIGUSR1, _interrupt_handler)
 
     if expected_parent_pid is not None:
 
@@ -1089,6 +1109,10 @@ def run_socket_server(socket_path: str) -> None:
                     request_shutdown(
                         "[gyoshu_bridge] Parent process exited; shutting down bridge"
                     )
+                    # Running code keeps the main thread from ever seeing that.
+                    time.sleep(PARENT_WATCH_INTERVAL_S)
+                    if _executing:
+                        os._exit(1)
                     return
 
         parent_watch = threading.Thread(target=watch_parent, daemon=True)

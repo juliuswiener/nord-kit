@@ -18991,7 +18991,12 @@ async function cleanupBridgeSessions(sessionIds, options = {}) {
 async function cleanupOwnedBridgeSessions() {
   const ownedSessions = [...ownedBridgeSessionIds];
   ownedBridgeSessionIds.clear();
-  return cleanupBridgeSessions(ownedSessions);
+  return cleanupBridgeSessions(ownedSessions, {
+    parallel: true,
+    gracePeriodMs: 1e3,
+    sigtermGraceMs: 500,
+    finalWaitMs: 500
+  });
 }
 async function deleteBridgeMeta(sessionId) {
   const metaPath = getBridgeMetaPath(sessionId);
@@ -23637,8 +23642,6 @@ function formatInterruptResult(result, sessionId) {
   if (result.terminationTimeMs !== void 0) {
     lines.push(`Termination Time: ${result.terminationTimeMs}ms`);
   }
-  lines.push("");
-  lines.push("=== Execution Interrupted ===");
   return lines.join("\n");
 }
 function formatLockTimeoutError(error2, sessionId) {
@@ -23763,33 +23766,32 @@ async function handleGetState(sessionId, socketPath) {
     throw error2;
   }
 }
-async function handleInterrupt(sessionId, socketPath, gracePeriodMs = 5e3) {
-  try {
-    const result = await sendSocketRequest(
-      socketPath,
-      "interrupt",
-      {},
-      Math.min(gracePeriodMs, 5e3)
-    );
-    return formatInterruptResult(
-      {
-        ...result,
-        status: result.status || "interrupted",
-        terminatedBy: "graceful"
-      },
-      sessionId
-    );
-  } catch {
-    const escalationResult = await killBridgeWithEscalation(sessionId, { gracePeriodMs });
-    return formatInterruptResult(
-      {
-        status: "force_killed",
-        terminatedBy: escalationResult.terminatedBy,
-        terminationTimeMs: escalationResult.terminationTimeMs
-      },
-      sessionId
-    );
+var INTERRUPT_WAIT_MS = 3e3;
+async function handleInterrupt(sessionId) {
+  const lock = new SessionLock(sessionId);
+  if ((await lock.tryAcquire()).acquired) {
+    await lock.release();
+    return formatInterruptResult({ status: "idle: nothing is running" }, sessionId);
   }
+  const meta = await safeReadJson(getBridgeMetaPath(sessionId));
+  if (meta && process.platform !== "win32" && await verifyProcessIdentity(meta)) {
+    try {
+      process.kill(meta.pid, "SIGUSR1");
+      await lock.acquire(INTERRUPT_WAIT_MS);
+      await lock.release();
+      return formatInterruptResult({ status: "interrupted", terminatedBy: "graceful" }, sessionId);
+    } catch {
+    }
+  }
+  const escalation = await killBridgeWithEscalation(sessionId, { gracePeriodMs: 500, sigtermGraceMs: 500 });
+  return formatInterruptResult(
+    {
+      status: "force_killed (the variables of this session are lost)",
+      terminatedBy: escalation.terminatedBy,
+      terminationTimeMs: escalation.terminationTimeMs
+    },
+    sessionId
+  );
 }
 async function pythonReplHandler(input) {
   const key = sessionKey(input.researchSessionID, input.projectDir);
@@ -23847,6 +23849,9 @@ async function runReplAction(input, key) {
     ].join("\n");
   }
   const sessionId = key;
+  if (action === "interrupt") {
+    return handleInterrupt(sessionId);
+  }
   const lock = new SessionLock(sessionId);
   try {
     await lock.acquire(queueTimeout);
@@ -23913,8 +23918,6 @@ async function runReplAction(input, key) {
           }
           return formatGeneralError(error2, sessionId, action);
         }
-      case "interrupt":
-        return await handleInterrupt(sessionId, meta.socketPath);
       default:
         return [
           "=== Unknown Action ===",

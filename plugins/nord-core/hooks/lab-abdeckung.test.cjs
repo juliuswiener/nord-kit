@@ -205,6 +205,33 @@ const blocks = (r) => keys(r.cut.map((s) => s.block));
   kase("F6", "control: a clean run has an empty `failed` and only curated cards", Array.isArray(clean.failed) && clean.failed.length === 0 && clean.board.length === 1, fshow({ clean }));
   kase("F7", "ideas.md: the 'After the workflow returns' steps name `failed`", /`failed`/.test(after), []);
 
+  // ---- A*: the research of every round stays, in the result and in the synthesis ----
+  // 3 rounds = 2 research rounds, 1 question each; `len` pads each finding.
+  async function researched(len) {
+    let synth = "";
+    const agent = async (prompt, opts) => {
+      const l = opts.label;
+      if (l === "frame") return { brief: "b", directions: [], seed_questions: ["q?"] };
+      if (l.startsWith("discuss-")) return { new_ideas: [], builds: [], research_requests: [] };
+      if (l.startsWith("weave-")) return { board: [], questions: ["q?"] };
+      if (l.startsWith("research-")) return { question: "q?", summary: `finding-${l.slice(9, 11)} `.padEnd(len, ".") };
+      synth = prompt;
+      return { themes: [] };
+    };
+    const r = await runScript(SRC, { topic: "T", rounds: 3, thinkers: 2, researchers: 1 }, agent);
+    return { ...r.out, synth };
+  }
+  const two = await researched(20);
+  const rounds = (xs) => (xs || []).map((f) => f.summary.slice(0, 10)).join();
+  kase("A1", "the result holds the findings of every research round, oldest first", rounds(two.research) === "finding-r1,finding-r2", [`research=${rounds(two.research)}`]);
+  kase("A2", "the synthesis reads the findings of every research round", two.synth.includes("finding-r1") && two.synth.includes("finding-r2"),
+    [`r1: ${two.synth.includes("finding-r1")} r2: ${two.synth.includes("finding-r2")}`]);
+  const long = await researched(9000);
+  const cut = (long.coverage.cuts || []).find((c) => c.block === "research → synthesis");
+  kase("A3", "research too long for the synthesis: the cut falls on the older round, not on the newest, and `coverage` reports it against all rounds",
+    long.synth.includes("finding-r2") && Boolean(cut) && cut.of > 18000 && long.coverage.complete === false,
+    [`newest round reaches the synthesis: ${long.synth.includes("finding-r2")} ; cut=${JSON.stringify(cut)}`]);
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

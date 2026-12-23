@@ -68,7 +68,7 @@ of an argument alone caps at `medium`.
 
 ---
 
-After the workflow returns, present `findings` grouped by severity (critical→low) as
+After the workflow returns: if `failed` is not empty, say first that those dimensions were not reviewed (their reviewer gave no answer), and do not give an approving verdict on them. Then present `findings` grouped by severity (critical→low) as
 `path:line — title. fix.`; a finding whose verdict reads `reproduced:unverified` (the verifier returned no verdict, or one whose `isReal` is neither true nor false) stays in the list, marked `(unverified: no verifier verdict)`, and is not counted as having survived the refute; if `--fix` was requested, apply the confirmed findings and leave the unverified ones.
 
 ```javascript
@@ -101,10 +101,13 @@ const VERDICT_SCHEMA = { type:'object', properties:{ isReal:{type:'boolean'}, co
 
 const ran = v => typeof v?.reproCmd === 'string' && v.reproCmd.trim() !== ''
 const reproduced = v => ran(v) && (v.reproduced === 'confirmed' || v.reproduced === 'refuted')
+const failed = [] // dimension reviewers without a findings list: not reviewed, which is not the same as 0 findings
 const results = await pipeline(
   DIMENSIONS,
   d => agent(`Review ${target} for ${d.key} issues. ${d.prompt} Report concrete findings with exact file:line and a one-line fix. Annotate each finding with severity (critical/high/medium/low) AND confidence (high/medium/low). No praise, no nits.`,
-        { label:`review:${d.key}`, phase:'Review', schema:FINDINGS_SCHEMA, ...(cheapGather ? { model:'worker' } : {}) }),
+        { label:`review:${d.key}`, phase:'Review', schema:FINDINGS_SCHEMA, ...(cheapGather ? { model:'worker' } : {}) })
+        .catch(() => null)
+        .then(r => { if (!Array.isArray(r?.findings)) failed.push(`review:${d.key}`); return r }),
   (review, d) => parallel(((review && review.findings) || []).map(f => () =>
     agent(`Verify this ${d.key} finding. PREFER a DETERMINISTIC reproducer over opinion:\n` +
           `1. If the finding is reproducible (most correctness/security bugs are), WRITE a minimal failing test or repro command that would pass iff the bug exists, and RUN it. Bug reproduces → reproduced="confirmed". Repro does NOT trigger → reproduced="refuted". Put the exact command in reproCmd: the report counts only with it (the workflow does not rerun it); without reproCmd your isReal decides.\n` +
@@ -125,7 +128,7 @@ const confirmed = results.flat().filter(Boolean).filter(f => {
   return !!v.isReal
 })
 confirmed.sort((a,b) => (order[a.severity]??9) - (order[b.severity]??9))
-return { count: confirmed.length, findings: confirmed }
+return { count: confirmed.length, findings: confirmed, failed }
 ```
 
 ---

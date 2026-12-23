@@ -42,7 +42,7 @@ setTimeout(() => process.exit(0), 60000).unref();
 // `docker exec -i -w <dir> <id> gopls serve` runs the fake gopls here, on the host.
 const FAKE_DOCKER = `#!/bin/sh
 echo "$*" >> "$DOCKER_LOG"
-[ "$1" = "$DOCKER_HANGS_AT" ] && exec sleep 60
+[ "$1" = "$DOCKER_HANGS_AT" ] && trap '' TERM && exec sleep 60
 case "$1" in
   ps) echo c0ffee ;;
   inspect) cat "$DOCKER_INSPECT" ;;

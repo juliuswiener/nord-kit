@@ -73,9 +73,15 @@ if (has("command -v pytest")) {
   check("python: kaputtes kopiertes Atom ist rot", a.rc !== 0, a.out);
   write(dir, "atoms/text/count/main.py", atom);
 
+  const models = read(dir, "features/zaehlen/models.py");
   write(dir, "features/zaehlen/models.py", "class (:\n");
   const f = run(dir, "pytest -q -p no:cacheprovider");
   check("python: kaputtes kopiertes Feature ist rot", f.rc !== 0, f.out);
+  write(dir, "features/zaehlen/models.py", models);
+
+  write(dir, "commands/cli_test.py", "def test_cli():\n    assert False\n");
+  const c = run(dir, "pytest -q -p no:cacheprovider");
+  check("python: ein roter Test unter commands/ ist rot", c.rc !== 0, c.out);
 } else {
   skipped.push("python: pytest fehlt");
 }

@@ -83,7 +83,8 @@ try {
   const br = execSync('git rev-parse --abbrev-ref HEAD', { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   if (br) {
     let dirty = '';
-    try { dirty = execSync('git status --porcelain', { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() ? '*' : ''; } catch {}
+    // --no-optional-locks: a plain status holds index.lock, and a commit running at that moment fails.
+    try { dirty = execSync('git --no-optional-locks status --porcelain', { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() ? '*' : ''; } catch {}
     parts.push(c(180, '⎇ ' + br + dirty));
   }
 } catch {}

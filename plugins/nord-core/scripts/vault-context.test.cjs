@@ -95,6 +95,16 @@ const SECTIONS = {
       tiny.notes[0] && tiny.notes[0].path === normal.notes[0].path);
   },
 
+  // Review b1-5 Nr. 8: `**/` means "any folders, or none" — never a piece of a name.
+  glob() {
+    const { matchesAny } = require(VC);
+    for (const [glob, file, want] of [
+      ["**/main.go", "main.go", true], ["**/main.go", "cmd/x/main.go", true], ["**/main.go", "pkg/domain.go", false],
+      ["rust/**/tests/*.rs", "rust/tests/a.rs", true], ["rust/**/tests/*.rs", "rust/x/y/tests/a.rs", true],
+      ["rust/**/tests/*.rs", "rust/x/contests/a.rs", false], ["plugins/**", "plugins/a/b.js", true], ["a/**.md", "a/b/c.md", true],
+    ]) check(`glob: ${glob} ${want ? "matches" : "does not match"} ${file}`, matchesAny([glob], [file]) === want);
+  },
+
   // decisions/stop-heisst-geleert.md and decisions/schreibgrenze-folgt-tmpdir-aus-einer-quelle.md
   // both carry internal/router/router.go in applies_to for orch_tui — one of 14 decisions
   // that do, so the budget is opened wide here; the default-budget drop is groesse's job.

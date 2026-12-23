@@ -226,6 +226,42 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   s.stop();
 }
 
+// --- AK4: the directory check without tsconfig -------------------------------------------
+{
+  const s = server(fakeEnv);
+  const ask = (d) => s.call('lsp_diagnostics_directory', { directory: d });
+  const passed = (t) => /check passed|No diagnostics found/.test(t);
+  const bare = join(dir, 'bare');
+  write('bare/a.ts', 'export const x: number = "a";\n');
+  write('bare/m.mts', 'export const y: number = "a";\n');
+  execFileSync('git', ['init', '-q', bare]);
+  let t = await s.call('lsp_diagnostics', { file: join(bare, 'a.ts') });
+  check('4a single file has the error (control)', /2322/.test(t), t);
+  t = await ask(bare);
+  check('4b the directory check finds it too, .mts included', /2 errors/.test(t) && /a\.ts/.test(t) && /m\.mts/.test(t), t);
+  write('bare/a.ts', 'export const x: number = 1;\n');
+  write('bare/m.mts', 'export const y: number = 1;\n');
+  t = await ask(bare);
+  check('4c and passes when both are right', passed(t) && /2 files/.test(t), t);
+  t = await ask(join(dir, 'gone'));
+  check('4d a missing directory is an error', !passed(t) && /isError/.test(t) && /gone/.test(t), t);
+  write('only-py/a.py', 'def f(:\n');
+  t = await ask(join(dir, 'only-py'));
+  check('4e no file checked is "nothing checked"', !passed(t) && /nothing checked/i.test(t), t);
+  s.stop();
+
+  // Without a tsc on PATH the classic push server is used; this one may stay silent.
+  const bin = join(dir, 'classic');
+  mkdirSync(bin);
+  for (const c of ['node', 'git', 'sh']) symlinkSync(execFileSync('sh', ['-c', `command -v ${c}`]).toString().trim(), join(bin, c));
+  writeFileSync(join(bin, 'typescript-language-server'), FAKE, { mode: 0o755 });
+  const n = server({ PATH: bin });
+  write('quiet/a.ts', '// SILENT\n');
+  execFileSync('git', ['init', '-q', join(dir, 'quiet')]);
+  t = await n.call('lsp_diagnostics_directory', { directory: join(dir, 'quiet') });
+  check('4f a file the server never answered for is not counted as checked', !passed(t) && /incomplete|nothing checked/i.test(t) && /has not answered/.test(t), t);
+  n.stop();
+}
 // The edit hook asks the same clients through dist/.
 const hook = await import(DIST);
 const edit = (file, beforeText, afterText, budgetMs = 20000) => hook.editDiagnostics({ file, beforeText, afterText, budgetMs, waitReadyMs: 0 });

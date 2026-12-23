@@ -31,7 +31,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, realpathSync, rmSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '../../tools/types.js';
@@ -46,6 +46,7 @@ import {
 import {
   countRunningJobs,
   createJobDir,
+  jobDir,
   jobExitPath,
   isValidJobId,
   newShellJobId,
@@ -54,6 +55,7 @@ import {
   readJobRecord,
   readNewOutput,
   reconcileJob,
+  watchJobLogs,
   writeJobRecord,
   type ShellJobRecord,
 } from '../../lib/shell-jobs.js';
@@ -119,24 +121,52 @@ class OutsideRootError extends Error {
   }
 }
 
+/** Exit code of a command that never started (bash: "cannot execute"). Never 0. */
+const START_FAILED_EXIT = 126;
+
+/** False for a directory that is gone or cannot be entered: a spawn there fails. */
+function canEnter(dir: string): boolean {
+  try {
+    accessSync(dir, constants.X_OK);
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Prelude prepended to every command.
+ * Prelude prepended to every foreground command.
  *
  * Prepended, never appended: an appended trailer would land inside a trailing
  * heredoc or line continuation and break the user's command. The cost is that
  * bash's own `line N:` diagnostics are offset by two lines.
- *
- * The EXIT trap fires on normal termination and on an explicit `exit N`, which
- * is what makes the background exit code survive without a parent. It does NOT
- * fire under SIGKILL — and that asymmetry is exactly what lets a missing exit
- * file mean "killed" rather than "still running".
  */
 function foregroundPrelude(): string {
   return `__nord_r() { printf '%s' "$PWD" >&3 2>/dev/null; }\ntrap __nord_r EXIT\n`;
 }
 
-function backgroundPrelude(exitPath: string): string {
-  return `__nord_r() { __rc=$?; printf '%s' "$__rc" > ${shq(exitPath)} 2>/dev/null; }\ntrap __nord_r EXIT\n`;
+/**
+ * The shell around a background command, which arrives as `$1` and runs in a shell of its own.
+ *
+ * Two shells, because the exit status has to be written by a process the command cannot take over:
+ * an own `trap … EXIT` replaced a prelude trap and `exec` skipped it (both read as 'killed'). The
+ * signal traps matter as much — without them a shell stopped by SIGTERM (KillShell, the memory
+ * limit's scope stop) ran its EXIT trap with the status of the last finished command, mostly 0.
+ * Nothing runs under SIGKILL, so a missing exit file still means "killed".
+ *
+ * The outer shell's stderr goes nowhere: it would only add bash's "Terminated …" job messages.
+ */
+function backgroundScript(exitPath: string): string {
+  return [
+    `__nord_r() { __rc=$?; printf '%s' "$__rc" > ${shq(exitPath)} 2>/dev/null; }`,
+    'trap __nord_r EXIT',
+    "trap 'exit 129' HUP",
+    "trap 'exit 130' INT",
+    "trap 'exit 143' TERM",
+    'exec 3>&2 2>/dev/null',
+    '/bin/bash -c -- "$1" 2>&3 3>&-',
+    'exit $?',
+  ].join('\n');
 }
 
 
@@ -156,13 +186,13 @@ function scopeArgs(): string[] {
 }
 
 /** The command in its scope, or as before (plus one notice per server) when a scope cannot start. */
-function shellInvocation(script: string): { file: string; args: string[]; notice: string | null } {
+function shellInvocation(...bashArgs: string[]): { file: string; args: string[]; notice: string | null } {
   // ponytail: one probe process per call (4 to 5 ms); remember the result per server if the cost ever shows up.
   const probe = spawnSync('systemd-run', [...scopeArgs(), 'true'], { stdio: 'ignore', timeout: 5000 });
-  if (probe.status === 0) return { file: 'systemd-run', args: [...scopeArgs(), '/bin/bash', '-c', script], notice: null };
+  if (probe.status === 0) return { file: 'systemd-run', args: [...scopeArgs(), '/bin/bash', '-c', ...bashArgs], notice: null };
   const notice = limitNoticeShown ? null : '[memory limit: off — systemd-run --user does not start a scope here; commands run without a limit]';
   limitNoticeShown = true;
-  return { file: '/bin/bash', args: ['-c', script], notice };
+  return { file: '/bin/bash', args: ['-c', ...bashArgs], notice };
 }
 
 interface ForegroundResult {
@@ -172,10 +202,19 @@ interface ForegroundResult {
   stderr: ReturnType<ReturnType<typeof createStreamCollector>['result']>;
   reportedCwd: string | null;
   timedOut: boolean;
+  startFailed: boolean;
   memNotice: string | null;
 }
 
-function runForeground(command: string, cwd: string, timeoutMs: number): Promise<ForegroundResult> {
+/** Process groups of foreground commands that are still running. Background jobs are not listed. */
+const foreground = new Set<number>();
+
+/** For a server that ends: a foreground command has nobody left to answer to, or to time it out. */
+export async function killForegroundCommands(): Promise<void> {
+  await Promise.all([...foreground].map((pid) => gracefulKill(pid, 2000)));
+}
+
+function runForeground(command: string, cwd: string, timeoutMs: number, signal?: AbortSignal): Promise<ForegroundResult> {
   return new Promise((resolveRun) => {
     const inv = IS_WINDOWS ? null : shellInvocation(foregroundPrelude() + command);
     const child = IS_WINDOWS
@@ -194,6 +233,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
     const stderr = createStreamCollector({ maxBytes: DEFAULT_STDERR_MAX_BYTES });
     const cwdChunks: Buffer[] = [];
     let timedOut = false;
+    let startFailed = false;
     let settled = false;
 
     child.stdout?.on('data', (b: Buffer) => stdout.push(b));
@@ -203,26 +243,45 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
       (side as NodeJS.ReadableStream).on('data', (b: Buffer) => cwdChunks.push(b));
     }
 
-    const finish = (code: number | null, signal: NodeJS.Signals | null): void => {
+    const pid = child.pid;
+    if (pid) foreground.add(pid);
+    let killing = false;
+    // The pid stays listed until the kill is through: the leader can be gone before its group is.
+    const kill = (): void => {
+      if (!pid) return;
+      killing = true;
+      void gracefulKill(pid, 2000).finally(() => foreground.delete(pid));
+    };
+    if (signal?.aborted) kill();
+    else signal?.addEventListener('abort', kill, { once: true });
+    /** The command is over: a later cancel or shutdown leaves what it backgrounded alone. */
+    const release = (): void => {
+      signal?.removeEventListener('abort', kill);
+      if (pid && !killing) foreground.delete(pid);
+    };
+
+    const finish = (code: number | null, exitSignal: NodeJS.Signals | null): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       clearTimeout(drainTimer);
+      release();
       const reported = Buffer.concat(cwdChunks).toString('utf8').trim();
       resolveRun({
         code,
-        signal,
+        signal: exitSignal,
         stdout: stdout.result(),
         stderr: stderr.result(),
         reportedCwd: reported || null,
         timedOut,
+        startFailed,
         memNotice: inv?.notice ?? null,
       });
     };
 
     const timer = setTimeout(() => {
       timedOut = true;
-      if (child.pid) void gracefulKill(child.pid, 2000);
+      kill();
     }, timeoutMs);
 
     // 'close' waits for every stdio pipe to drain, which is what we want — but a
@@ -230,12 +289,16 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
     // exit code a short while after 'exit' rather than hanging past our timeout.
     let drainTimer: NodeJS.Timeout = setTimeout(() => undefined, 0);
     child.on('exit', (code, signal) => {
+      // The command is over; only its output is still being drained, and that is no timeout.
+      clearTimeout(timer);
       clearTimeout(drainTimer);
+      release();
       drainTimer = setTimeout(() => finish(code, signal), 2000);
     });
     child.on('close', (code, signal) => finish(code, signal));
     child.on('error', (err) => {
       stderr.push(Buffer.from(`failed to start command: ${err.message}\n`));
+      startFailed = true;
       finish(null, null);
     });
   });
@@ -251,7 +314,9 @@ function renderForeground(
   const lines: string[] = [];
   if (warning) lines.push(`[safety] ${warning}`);
 
-  const exitCode = result.timedOut ? 124 : (result.code ?? (result.signal ? 137 : 0));
+  const exitCode = result.startFailed
+    ? START_FAILED_EXIT
+    : result.timedOut ? 124 : (result.code ?? (result.signal ? 137 : 0));
   // Literal form matches /exit code: [1-9]/i in src/openclaw/signal.ts, so a
   // failing command is classified as failed there without extra plumbing.
   lines.push(`Exit code: ${exitCode}`);
@@ -304,7 +369,7 @@ export const bashTool: ToolDefinition<{
       .optional(),
   },
 
-  async handler(args): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> {
+  async handler(args, extra): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> {
     const command = String(args?.command ?? '').trim();
     if (!command) return text('command is required.', true);
 
@@ -331,6 +396,24 @@ export const bashTool: ToolDefinition<{
       return text(error instanceof Error ? error.message : String(error), true);
     }
 
+    // The remembered directory can vanish under us. Running the command somewhere else would be
+    // worse than not running it, so say so once and fall back to the root.
+    if (!args?.cwd && sessionCwd && !canEnter(sessionCwd)) {
+      const lost = sessionCwd;
+      sessionCwd = null;
+      return text(
+        [
+          `Exit code: ${START_FAILED_EXIT}`,
+          `[cwd: ${root}]`,
+          '--- stdout ---',
+          '(empty)',
+          '--- stderr ---',
+          `failed to start command: the working directory ${lost} is gone or cannot be entered. The command was not run; the next call starts in ${root}.`,
+        ].join('\n'),
+        true,
+      );
+    }
+
     const timeoutMs = _clampTimeout(args?.timeout);
 
     if (args?.run_in_background === true) {
@@ -338,17 +421,20 @@ export const bashTool: ToolDefinition<{
     }
 
     try {
-      const result = await runForeground(command, cwd, timeoutMs);
+      const result = await runForeground(command, cwd, timeoutMs, extra?.signal);
 
       // An explicit `cwd` argument scopes the whole call, so the reported $PWD
       // must not leak into the persisted session directory — otherwise a
       // one-off `cwd:"other"` silently relocates every later call.
       let cwdChanged: string | null = null;
       let cwdDiscarded: string | null = null;
-      if (!args?.cwd && !result.timedOut && result.reportedCwd) {
+      // Nor does a cancelled call move it: the caller never sees the answer that would say so.
+      if (!args?.cwd && !result.timedOut && !extra?.signal?.aborted && result.reportedCwd) {
         try {
           const resolved = resolveUnderRoot(root, result.reportedCwd);
-          if (resolved !== (sessionCwd ?? root)) {
+          // Against where this call started, not where the session stands now: a parallel call
+          // may have moved on, and a command that did not cd must not move it back.
+          if (resolved !== cwd) {
             sessionCwd = resolved;
             cwdChanged = resolved;
           }
@@ -385,7 +471,7 @@ async function startBackground(
 
   pruneShellJobs(root);
   const limit = Number(process.env.NORD_MAX_BACKGROUND_TASKS) || DEFAULT_MAX_BACKGROUND_JOBS;
-  const running = countRunningJobs(root);
+  const running = await countRunningJobs(root);
   if (running >= limit) {
     return text(`Background limit reached (${running}/${limit}). Stop one with KillShell or wait.`, true);
   }
@@ -396,7 +482,7 @@ async function startBackground(
   const logFd = openJobLog(jobId, root);
 
   try {
-    const inv = shellInvocation(backgroundPrelude(exitPath) + command);
+    const inv = shellInvocation(backgroundScript(exitPath), 'bash', command);
     const child = spawn(inv.file, inv.args, {
       cwd,
       windowsHide: true,
@@ -405,10 +491,16 @@ async function startBackground(
       stdio: ['ignore', logFd, logFd],
       detached: true,
     });
+    // Without a listener a failed spawn is an unhandled 'error' event and ends the whole server.
+    const spawnError = new Promise<Error>((report) => child.on('error', report));
     child.unref();
 
     const pid = child.pid ?? 0;
-    if (!pid) return text('Could not start the background command.', true);
+    if (!pid) {
+      const error = await spawnError;
+      rmSync(jobDir(jobId, root), { recursive: true, force: true });
+      return text(`Could not start the background command: ${error.message}`, true);
+    }
 
     const record: ShellJobRecord = {
       jobId,
@@ -421,6 +513,7 @@ async function startBackground(
       status: 'running',
     };
     writeJobRecord(record, root);
+    watchJobLogs(root);
 
     const lines = [];
     if (warning) lines.push(`[safety] ${warning}`);
@@ -450,6 +543,8 @@ export const bashOutputTool: ToolDefinition<{ bash_id: z.ZodString }> = {
     const record = readJobRecord(bashId, root);
     if (!record) return text(`No such background job: ${bashId}`, true);
 
+    // A restarted server has no timer yet for the jobs it inherited.
+    watchJobLogs(root);
     const reconciled = await reconcileJob(record, root);
     const { chunk, nextOffset, capped } = readNewOutput(reconciled, { maxBytes: DEFAULT_STDOUT_MAX_BYTES }, root);
     writeJobRecord({ ...reconciled, readOffset: nextOffset }, root);

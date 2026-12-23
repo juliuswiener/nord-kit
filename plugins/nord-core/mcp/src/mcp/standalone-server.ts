@@ -20,9 +20,11 @@ import { cleanupOwnedBridgeSessions } from '../tools/python-repl/bridge-manager.
 import { buildListToolsResponse, getEnabledTools } from './tool-registry.js';
 import { disconnectAll as disconnectAllLsp } from '../tools/lsp/index.js';
 import { startDiagSocket } from '../tools/lsp/diag-socket.js';
+import { killForegroundCommands } from '../custom/tools/bash-tool.js';
 
 type StandaloneCallToolHandler = (
   request: CallToolRequest,
+  extra: { signal: AbortSignal },
 ) => Promise<CallToolResult>;
 
 type StandaloneCallToolRequestRegistrar = (
@@ -51,7 +53,7 @@ const getStandaloneTools = () => getEnabledTools();
 const setStandaloneCallToolRequestHandler =
   (server.setRequestHandler as unknown as StandaloneCallToolRequestRegistrar).bind(server);
 
-setStandaloneCallToolRequestHandler(CallToolRequestSchema, async (request) => {
+setStandaloneCallToolRequestHandler(CallToolRequestSchema, async (request, extra) => {
   const { name, arguments: args } = request.params;
 
   const tool = getStandaloneTools().find(t => t.name === name);
@@ -63,7 +65,7 @@ setStandaloneCallToolRequestHandler(CallToolRequestSchema, async (request) => {
   }
 
   try {
-    const result = await tool.handler((args ?? {}) as unknown);
+    const result = await tool.handler((args ?? {}) as unknown, { signal: extra.signal });
     return {
       content: result.content,
       isError: result.isError ?? false,
@@ -87,6 +89,9 @@ async function gracefulShutdown(signal: string): Promise<void> {
 
   console.error(`NORD MCP Server: received ${signal}, disconnecting LSP servers...`);
 
+  // Started first so that slow cleanup below cannot eat into the kill's grace period.
+  const commandsEnded = killForegroundCommands().catch(() => undefined);
+
   try {
     await cleanupOwnedBridgeSessions();
   } catch {
@@ -102,6 +107,7 @@ async function gracefulShutdown(signal: string): Promise<void> {
   } catch {
     // Best-effort — MCP transport cleanup
   }
+  await commandsEnded;
   process.exit(0);
 }
 

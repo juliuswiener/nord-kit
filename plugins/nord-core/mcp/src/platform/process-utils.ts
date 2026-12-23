@@ -228,26 +228,42 @@ async function getProcessStartTimeLinux(pid: number, deadlineAt?: number): Promi
 }
 
 /**
+ * True while the process, or on Unix any member of the group it leads, is alive. The leader alone
+ * says nothing: a child that ignores SIGTERM outlives it.
+ */
+function isProcessTreeAlive(pid: number): boolean {
+  if (process.platform !== 'win32' && Number.isInteger(pid) && pid > 0) {
+    try {
+      process.kill(-pid, 0);
+      return true;
+    } catch (e: unknown) {
+      if ((e as NodeJS.ErrnoException).code === 'EPERM') return true;
+    }
+  }
+  return isProcessAlive(pid);
+}
+
+/**
  * Gracefully terminate a process with escalation.
  */
 export async function gracefulKill(
   pid: number,
   gracePeriodMs: number = 5000
 ): Promise<'graceful' | 'forced' | 'failed'> {
-  if (!isProcessAlive(pid)) return 'graceful';
+  if (!isProcessTreeAlive(pid)) return 'graceful';
 
   await killProcessTree(pid, 'SIGTERM');
 
   const deadline = Date.now() + gracePeriodMs;
   while (Date.now() < deadline) {
-    if (!isProcessAlive(pid)) return 'graceful';
+    if (!isProcessTreeAlive(pid)) return 'graceful';
     await new Promise(r => setTimeout(r, 100));
   }
 
   await killProcessTree(pid, 'SIGKILL');
 
   await new Promise(r => setTimeout(r, 1000));
-  return isProcessAlive(pid) ? 'failed' : 'forced';
+  return isProcessTreeAlive(pid) ? 'failed' : 'forced';
 }
 
 /** Stable PID-reuse identity suitable for a durable worker manifest. */

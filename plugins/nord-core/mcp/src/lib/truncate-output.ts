@@ -59,17 +59,37 @@ function splitBudget(limits: HeadTailLimits): { headBytes: number; tailBytes: nu
 
 /**
  * Move the cut to a line boundary so the rendered halves start and end on whole
- * lines. This also removes any UTF-8 sequence split by the byte-level cut, so
- * no separate multi-byte handling is needed.
+ * lines — but only while that is cheap. With one very long line the nearest
+ * boundary can be almost a whole half away, and snapping to it throws the budget
+ * out. Then the cut stays inside the line and only a UTF-8 character split by it
+ * is removed.
  */
+const MAX_SNAP_LOSS = 0.25;
+
 function snapHeadToLine(head: Buffer): Buffer {
   const idx = head.lastIndexOf(0x0a); // '\n'
-  return idx > 0 ? head.subarray(0, idx) : head;
+  return idx > 0 && head.length - idx <= head.length * MAX_SNAP_LOSS ? head.subarray(0, idx) : trimSplitEnd(head);
 }
 
 function snapTailToLine(tail: Buffer): Buffer {
   const idx = tail.indexOf(0x0a);
-  return idx >= 0 && idx < tail.length - 1 ? tail.subarray(idx + 1) : tail;
+  return idx >= 0 && idx < tail.length - 1 && idx + 1 <= tail.length * MAX_SNAP_LOSS
+    ? tail.subarray(idx + 1)
+    : trimSplitStart(tail);
+}
+
+function trimSplitEnd(buf: Buffer): Buffer {
+  let i = buf.length - 1;
+  while (i >= 0 && buf.length - i < 4 && (buf[i] & 0xc0) === 0x80) i--;
+  if (i < 0) return buf;
+  const size = buf[i] >= 0xf0 ? 4 : buf[i] >= 0xe0 ? 3 : buf[i] >= 0xc0 ? 2 : 1;
+  return buf.length - i < size ? buf.subarray(0, i) : buf;
+}
+
+function trimSplitStart(buf: Buffer): Buffer {
+  let i = 0;
+  while (i < 3 && i < buf.length && (buf[i] & 0xc0) === 0x80) i++;
+  return buf.subarray(i);
 }
 
 function render(
@@ -87,11 +107,13 @@ function render(
     };
   }
 
-  const headText = snapHeadToLine(head).toString('utf8');
-  const tailText = snapTailToLine(tail).toString('utf8');
-  const marker = `\n... [${omittedBytes} bytes elided of ${totalBytes} total] ...\n`;
+  const headKept = snapHeadToLine(head);
+  const tailKept = snapTailToLine(tail);
+  // What the reader does not get, including what the snapping above took off the two halves.
+  const elided = totalBytes - headKept.length - tailKept.length;
+  const marker = `\n... [${elided} bytes elided of ${totalBytes} total] ...\n`;
 
-  return { text: headText + marker + tailText, totalBytes, omittedBytes, truncated: true };
+  return { text: headKept.toString('utf8') + marker + tailKept.toString('utf8'), totalBytes, omittedBytes: elided, truncated: true };
 }
 
 /**

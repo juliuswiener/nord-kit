@@ -613,16 +613,34 @@ SECTIONS.anleitung = function () {
   check("anleitung: manage-skills: remove command under 'remove', write command under 'edit', sync points at the write",
     !!mr && !!mw && region(MS, "remove").includes(mr) && region(MS, "edit").includes(mw) && /locked/i.test(region(MS, "sync")) && /write/.test(region(MS, "sync")));
 
-  // AK5 of the hidden-Unicode entry: what to do when `write` refuses (exit 1, hidden characters). Wording only: no test
-  // can show that an agent follows it. One line per SKILL.md carries the rule, so a wrapped sentence cannot dodge the check.
-  const refuseLine = (text) => text.split("\n").filter((l) => /exits? 1/i.test(l) && /hidden|invisible/i.test(l)).join(" ");
-  const isR = refuseLine(IS), ssR = refuseLine(SS), msR = refuseLine(region(MS, "edit"));
-  check("anleitung: install-skill says what to do on exit 1 of write: delete the folder with the file tools (not rm), show the findings, report 'not installed'",
-    /delet/i.test(isR) && /file tools/i.test(isR) && /not `?rm|rather than `?rm/i.test(isR) && /findings/i.test(isR) && /not installed/i.test(isR), isR || "no line names exit 1 and hidden characters");
-  check("anleitung: search-skills says what to do on exit 1 of write: delete the folder with the file tools (not rm), show the findings, report 'not installed'",
-    /delet/i.test(ssR) && /file tools/i.test(ssR) && /not `?rm|rather than `?rm/i.test(ssR) && /findings/i.test(ssR) && /not installed/i.test(ssR), ssR || "no line names exit 1 and hidden characters");
-  check("anleitung: manage-skills (edit) says what to do on exit 1 of write: do not lock it again, show the findings",
-    /do not lock/i.test(msR) && /findings/i.test(msR), msR || "no line names exit 1 and hidden characters");
+  // What to do when `write` refuses (exit 1). It has two causes, and only one of them is a reason to delete. The texts tell
+  // them apart by the phrase `write` prints, so the phrases are taken from a real run of both. That an agent follows the
+  // step no test can show. `rm -r -- <typed path>`: no file tool can delete a folder, and guard-rm.py lets this form pass.
+  const h0 = fx(), hid = mkSkill(h0, "hid", { ...BASE, "SKILL.md": `# x ${cpStr(0x202e)}\n` }), lnk = mkSkill(h0, "lnk");
+  fs.writeFileSync(path.join(h0, "outside.md"), "x\n");
+  fs.symlinkSync(path.join(h0, "outside.md"), path.join(lnk, "extra.md"));
+  const HIDDEN = "unsichtbare Zeichen der Klasse SPERRE", LINK = "Link zeigt aus dem Skill-Ordner";
+  const rh = cli(["write", hid, "--source", "t"], { home: h0 }), rl = cli(["write", lnk, "--source", "t"], { home: h0 });
+  check("anleitung: write exits 1 for hidden characters and for a link out of the folder, each with its own phrase",
+    rh.code === 1 && rh.out.includes(HIDDEN) && !rh.out.includes(LINK) && rl.code === 1 && rl.out.includes(LINK) && !rl.out.includes(HIDDEN), JSON.stringify([rh, rl]));
+  // From "exits 1" to the end of the step; `cause` = the part that belongs to one phrase.
+  const refusal = (text, end) => { const i = text.indexOf("exits 1"); return i < 0 ? "" : text.slice(i, end ? text.indexOf(end, i) : undefined); };
+  const cause = (t, p) => { const i = t.indexOf(p), o = t.indexOf(p === LINK ? HIDDEN : LINK); return i < 0 ? "" : t.slice(i, o > i ? o : undefined).replace(/\s+/g, " "); };
+  const refusals = { "install-skill": refusal(IS, "\n5. **Verify**"), "search-skills": refusal(SS, "\n## "), "manage-skills (edit)": refusal(region(MS, "edit")) };
+  for (const [name, t] of Object.entries(refusals)) {
+    check(`anleitung: ${name} names both causes of exit 1 with the phrase write prints`, t.includes(HIDDEN) && t.includes(LINK), t || "no 'exits 1'");
+    check(`anleitung: ${name}: a link out of the folder is shown and asked about, nothing is deleted`,
+      /delete nothing/i.test(cause(t, LINK)) && /ask/i.test(cause(t, LINK)) && !/rm -r/.test(cause(t, LINK)), cause(t, LINK));
+  }
+  for (const name of ["install-skill", "search-skills"]) {
+    const h = cause(refusals[name], HIDDEN);
+    check(`anleitung: ${name}: hidden characters: delete with \`rm -r -- <typed path>\`, show the findings, report 'not installed'`,
+      /`rm -r -- [^`$]+`/.test(h) && /findings/i.test(h) && /not installed/i.test(h), h);
+  }
+  check("anleitung: manage-skills (edit): hidden characters: do not lock it again, show the findings",
+    /do not lock/i.test(cause(refusals["manage-skills (edit)"], HIDDEN)) && /findings/i.test(cause(refusals["manage-skills (edit)"], HIDDEN)));
+  for (const [name, t] of Object.entries({ "install-skill": IS, "search-skills": SS, "manage-skills": MS, abort: skillText("abort") }))
+    check(`anleitung: ${name} does not tell the agent to delete with the file tools (they cannot)`, !/file\s+tools/i.test(t));
   if (!needLib("anleitung")) return;
 
   // AK9 run: write -> entry in the lock, verify -> 0; changed file -> 1.

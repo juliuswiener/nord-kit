@@ -5,8 +5,11 @@
 - Ein einzelner: `cargo test atoms::<kategorie>::<name>`
 - Vor der Uebergabe: `cargo clippy -- -D warnings && cargo fmt --check && cargo test`
 
-Ein neues Atom: `cp src/atoms/vorlage/example.rs src/atoms/<kategorie>/<name>.rs`,
-dann `pub mod <name>;` in `src/atoms/<kategorie>.rs` ergaenzen.
+Ein neues Atom: `mkdir -p src/atoms/<kategorie>`, dann
+`cp src/atoms/vorlage/example.rs src/atoms/<kategorie>/<name>.rs`, dann `pub mod <name>;`
+in `src/atoms/<kategorie>.rs` ergaenzen (die Datei notfalls anlegen). Bei einer neuen
+Kategorie ausserdem `pub mod <kategorie>;` in `src/atoms.rs` ergaenzen — ohne diese Zeile
+baut Cargo das Atom nie, und sein Test ist nie rot.
 
 Drei Abweichungen, alle von Cargo erzwungen:
 

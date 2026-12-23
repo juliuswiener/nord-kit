@@ -13,9 +13,15 @@
  * Group D: root and home deletes, refused by the other rules of the validator.
  *
  * Cases are plain commands handed to the pure functions; nothing is executed here.
- * Needs Node >= 22.18 (runs the .ts source directly).
+ * The .ts source goes through esbuild (a devDependency here), so a Node that cannot load .ts runs it too.
  */
-import { checkProtectedPaths, validateShellCommand } from './src/lib/shell-safety.ts';
+import { buildSync } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+
+const [bundle] = buildSync({ entryPoints: [fileURLToPath(new URL('./src/lib/shell-safety.ts', import.meta.url))],
+  bundle: true, format: 'esm', platform: 'node', write: false }).outputFiles;
+const { checkProtectedPaths, validateShellCommand } =
+  await import(`data:text/javascript;base64,${Buffer.from(bundle.contents).toString('base64')}`);
 
 let cases = 0;
 let red = 0;

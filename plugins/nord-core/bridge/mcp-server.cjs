@@ -21423,8 +21423,9 @@ function runTscDiagnostics(directory) {
       warningCount: 0
     };
   }
+  const args = hasReferences(tsconfigPath) ? ["--build", "--noEmit", "--pretty", "false"] : ["--noEmit", "--pretty", "false"];
   try {
-    (0, import_child_process7.execFileSync)("tsc", ["--noEmit", "--pretty", "false"], {
+    (0, import_child_process7.execFileSync)("tsc", args, {
       cwd: directory,
       encoding: "utf-8",
       stdio: "pipe"
@@ -21436,12 +21437,30 @@ function runTscDiagnostics(directory) {
       warningCount: 0
     };
   } catch (error2) {
-    const output = error2.stdout || error2.stderr || "";
-    return parseTscOutput(output);
+    const output = `${error2.stdout || ""}${error2.stderr || ""}`;
+    const result = parseTscOutput(output);
+    if (result.errorCount === 0) {
+      throw new Error(`not checked: tsc failed without a readable error: ${output.trim().slice(0, 2e3) || error2.message}`);
+    }
+    return result;
   }
+}
+function hasReferences(tsconfigPath) {
+  const json = (0, import_fs7.readFileSync)(tsconfigPath, "utf-8").replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_match, text3) => text3 ?? "");
+  return /"references"\s*:\s*\[\s*\{/.test(json);
 }
 function parseTscOutput(output) {
   const diagnostics = [];
+  for (const match2 of output.matchAll(/^(error|warning)\s+(TS\d+):\s+(.+)$/gm)) {
+    diagnostics.push({
+      file: "(project)",
+      line: 0,
+      column: 0,
+      severity: match2[1],
+      code: match2[2],
+      message: match2[3]
+    });
+  }
   const regex = /^(.+)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.+)$/gm;
   let match;
   while ((match = regex.exec(output)) !== null) {

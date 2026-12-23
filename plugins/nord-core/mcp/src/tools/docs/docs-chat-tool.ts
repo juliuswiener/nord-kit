@@ -253,6 +253,12 @@ export const docsChatTool: ToolDefinition<{
       '--mcp-config',
       configPath,
       '--strict-mcp-config',
+      // It reads foreign documentation. --allowedTools only adds: without these two it kept every built-in
+      // tool (Write, WebFetch, ...) and the user's own permission mode, bypassPermissions included.
+      '--tools',
+      '',
+      '--permission-mode',
+      'dontAsk',
       '--allowedTools',
       CHILD_TOOLS.join(','),
       '--append-system-prompt',

@@ -429,10 +429,23 @@ export async function spawnBridgeServer(
   proc.on('exit', (code) => {
     procExitCode = code ?? 1;
   });
+  // A spawn that fails (no such projectDir, no python) is an 'error' event and no 'exit'. Unhandled it
+  // ends this whole process, and with it every tool of the session.
+  let spawnError: Error | null = null;
+  proc.on('error', (error) => {
+    spawnError = error;
+  });
 
   // Wait for socket (Unix) or port file (Windows) to appear
   const startTime = Date.now();
   while (!isBridgeReady(socketPath, sessionId)) {
+    if (spawnError) {
+      throw new Error(
+        fs.existsSync(effectiveProjectDir)
+          ? `Bridge could not start: ${(spawnError as Error).message}`
+          : `Bridge could not start: the project directory ${effectiveProjectDir} does not exist`
+      );
+    }
     // Short-circuit: process exited before creating the socket/port file
     if (procExitCode !== null) {
       // Clean up any non-socket file that might exist (poisoning attempt)

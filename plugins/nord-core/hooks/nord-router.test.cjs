@@ -63,6 +63,17 @@ check("fallback (no ROUTING.md): the hook emits its inline routing", fallback.in
 const fallbackShort = SKILLS.filter((s) => !new RegExp(`nord-core:${s}(?![\\w-])`).test(fallback));
 check(`fallback: names all ${SKILLS.length} skills nord-core:<name>${fallbackShort.length ? ` (missing: ${fallbackShort.join(", ")})` : ""}`, fallbackShort.length === 0);
 
+// Plan and Research fan out into many agents: both sources of the router text name the token cost.
+const COST = /15-fach|15×|15x|15 times/;
+for (const [role, text] of [["worker", worker], ["instructor", instructor]]) {
+  const rows = text.split("\n");
+  const free = ["Plan", "Research"].filter((t) => !rows.some((l) => l.startsWith(`| **${t}**`) && COST.test(l)));
+  check(`${role}: the Plan and Research rows name the token cost${free.length ? ` (missing: ${free.join(", ")})` : ""}`, free.length === 0);
+}
+for (const tag of ["PLAN", "RESEARCH"]) {
+  check(`fallback: the ${tag} line names the token cost`, fallback.split("\n").some((l) => l.startsWith(`${tag}:`) && COST.test(l)));
+}
+
 // A fork replays its parent's transcript, which already holds the router: say nothing twice.
 check("fork start: no output", render({}, { source: "fork" }) === "");
 for (const source of ["startup", "resume", "clear", "compact"]) {

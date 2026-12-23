@@ -865,7 +865,7 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
   // Review r-kit-hooks Nr. 4: prd.json and the state file are flat per checkout, a second loop ends the first one.
   const b0 = flat(section(read("skills/implement/SKILL.md"), "## B0. Decompose", "## B0b."));
   const guard = section(b0, "**Another session's loop first.**", "Split the goal");
-  kase("W1", "implement/SKILL.md B0: before prd.json is written, a fresh active state of another session (2 h, like gate-persist STALE_MS) stops the start, and abort is no way past it",
+  kase("P1", "implement/SKILL.md B0: before prd.json is written, a fresh active state of another session (2 h, like gate-persist STALE_MS) stops the start, and abort is no way past it",
     /\.nord\/state\/\*-state\.json/.test(guard) && /session_id/.test(guard) && /updatedAt/.test(guard) && /mtime of `\.nord\/prd\.json`/.test(guard)
       && /younger than 2 h/.test(guard) && /do not start/i.test(guard) && /Do not run `abort`/.test(guard)
       && /STALE_MS = 2 \* 60 \* 60 \* 1000/.test(read("hooks/gate-persist.cjs")),

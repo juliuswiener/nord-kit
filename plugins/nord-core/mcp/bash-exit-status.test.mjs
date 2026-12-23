@@ -300,6 +300,16 @@ try {
       check(`${name} leaves the background job alone`, !!job.jobId && existsSync(join(root, 'survivor')), job.text);
     });
   }
+  // Closing the server aborts its open calls, which already sends SIGTERM. Only a server that waits
+  // for the SIGKILL too ends a command that ignores it.
+  await withServer(async ({ root, child, exited, start }) => {
+    start('Bash', { command: `trap '' TERM; ${slow}` });
+    await until(join(root, 'started'));
+    child.stdin.end();
+    await exited;
+    await sleep(4000);
+    check('6h a server that ends kills a command that ignores SIGTERM', existsSync(join(root, 'started')) && !existsSync(join(root, 'marker')), 'marker written');
+  });
 
   // ── 7: a parallel call does not undo another call's cd ────────────────────────────────────────
   await withServer(async ({ root, bash }) => {

@@ -310,9 +310,10 @@ function update(repo, opts = {}) {
 
   const { now, halfLifeDays, maxSymbols, minCount } = resolvedOpts(opts);
   const head = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const commits = { ...existing.commits };
+  // Only what history still holds: a commit an amend or rebase replaced would count beside its successor.
+  const commits = {};
   for (const sha of listCommits(repo)) {
-    if (sha in commits) continue;
+    if (existing.commits && sha in existing.commits) { commits[sha] = existing.commits[sha]; continue; }
     commits[sha] = commitEntry(repo, sha);
     if (typeof opts.onCommit === "function") opts.onCommit(sha);
   }

@@ -190,6 +190,15 @@ keep the flat `.nord/state/<mode>-state.json` path.
 
 ## B0. Decompose
 
+**Another session's loop first.** prd.json and the state file are flat per checkout: a
+second loop overwrites both, and the first session may then stop with red stories, without
+a word. Before you write either, read `.nord/state/*-state.json`. When one has
+`active: true` and a `session_id` other than `${CLAUDE_SESSION_ID}`, and it is fresh — its
+`updatedAt` (else `startedAt`) or the mtime of `.nord/prd.json` is younger than 2 h — do
+not start: name that session and say that this checkout is taken (a second `git worktree`
+is free). Do not run `abort` to get past it: abort ends the other session's loop too. A
+file with `expires_at` or `requested_at` is a signal, not a loop.
+
 Split the goal into stories and write `<repo>/.nord/prd.json`:
 
 ```json

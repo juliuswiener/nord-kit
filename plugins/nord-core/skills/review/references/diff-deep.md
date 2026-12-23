@@ -111,6 +111,7 @@ const results = await pipeline(
           `2. Only if it genuinely cannot be reduced to a runnable check (e.g. a design/perf judgement), set reproduced="na" and fall back to adversarially REFUTING it — default isReal=false if uncertain.\n` +
           `Finding: "${f.title}" at ${f.file}:${f.line||'?'} — ${f.detail}`,
           { label:`verify:${f.file}`, phase:'Verify', schema:VERDICT_SCHEMA })
+      .catch(() => null) // a dead verifier is no verdict: without this its thunk goes null and the finding vanishes
       // a verifier that returns null, or a verdict whose isReal is no boolean and that carries no reproduction, left no verdict: the finding stays, labelled reproduced:'unverified' (this script's own label, not in the verifier's enum)
       .then(v => ({ ...f, dimension:d.key, verdict: typeof v?.isReal === 'boolean' || reproduced(v) ? v : { isReal:true, reproduced:'unverified', reason:'the verifier returned no verdict; kept, unverified' } }))))
 )

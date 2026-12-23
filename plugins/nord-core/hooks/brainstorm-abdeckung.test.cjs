@@ -1,0 +1,106 @@
+#!/usr/bin/env node
+// brainstorm-abdeckung.test.cjs — does `plan --stage shortlist` say what it cut and what failed?
+// Run: node brainstorm-abdeckung.test.cjs   (from plugins/nord-core/hooks, or by path)
+//
+// Ticket "skills-von-nord-core-verlieren-ergebnisse-still-...", audit r-kit-skills Nr. 2, 3, 9.
+// Same pattern as lab-abdeckung.test.cjs: the real script under workflow-harness.cjs with a stub agent().
+// C*: input cuts. The test does not know the caps; it measures what reached each prompt (the oracle).
+//
+// ponytail: parallel()/pipeline() in workflow-harness.cjs are our reading of the Workflow reference, not the runtime.
+
+const fs = require("fs");
+const path = require("path");
+const { runScript } = require("./workflow-harness.cjs");
+
+const ROOT = path.resolve(__dirname, "..");
+const SRC = fs.readFileSync(path.join(ROOT, "skills/plan/references/shortlist/brainstorm.workflow.js"), "utf8");
+const DOC = fs.readFileSync(path.join(ROOT, "skills/plan/references/shortlist.md"), "utf8");
+const AFTER = (DOC.split(/^## After the workflow returns\s*$/m)[1] || "").split(/^## /m)[0];
+
+const BIG = 1_000_000;
+const SMALL = 40;
+const PROBE = 24;
+const PERSONA = "first-principles"; // the first persona: the only one that has ideas unless a case says otherwise
+
+// One run. `answer(label, opts)` may return {value} to replace the stub's answer (or throw: a dead agent).
+async function go({ len = SMALL, answer = () => undefined, args = {} } = {}) {
+  const pad = (tag) => tag + ".".repeat(len);
+  const frame = { restated_problem: pad("FRAME "), success_criteria: [], constraints: [], non_goals: [] };
+  const prompts = [];
+  const labels = [];
+  const agent = async (prompt, opts) => {
+    const l = opts.label;
+    prompts.push(prompt);
+    labels.push(l);
+    const own = answer(l, opts);
+    if (own) return own.value;
+    if (l === "frame") return frame;
+    if (l.startsWith("ideate:")) return { ideas: l === `ideate:${PERSONA}` ? [{ title: "Alpha", pitch: pad("PITCH "), mechanism: "m" }] : [] };
+    if (l.startsWith("attack:")) return { kill: false, reason: "fine", severity: "low" };
+    if (l.startsWith("defend:")) return { strengthened_pitch: pad("STRONG "), rebuttal: "r", first_test: "t" };
+    if (l === "synthesize") return { shortlist: [{ title: "Alpha" }], recommendation: "REC" };
+    throw new Error(`unexpected agent label ${l}`);
+  };
+  let r;
+  let threw = null;
+  try { r = await runScript(SRC, { topic: "T", personas: 2, critics: 3, ...args }, agent); }
+  catch (e) { threw = String(e && e.message || e); r = { out: {}, logs: [] }; }
+  return { ...r, threw, frame, prompts, labels };
+}
+
+let red = 0;
+let total = 0;
+function kase(id, name, ok, detail = []) {
+  total++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${id} ${name}`);
+  if (!ok) { red++; for (const d of detail) console.log(`       ${d}`); }
+}
+const keys = (xs) => [...new Set(xs)].sort();
+
+// how much of each block did each prompt really get?
+function observe(run) {
+  const data = { frame: JSON.stringify(run.frame), survivors: JSON.stringify(run.out.survivors) };
+  const seen = [];
+  for (const p of run.prompts) {
+    for (const [block, d] of Object.entries(data)) {
+      const i = p.indexOf(d.slice(0, PROBE));
+      if (i < 0) continue;
+      let k = PROBE;
+      while (k < d.length && p[i + k] === d[k]) k++;
+      seen.push({ block, kept: k, of: d.length });
+    }
+  }
+  return { seen, cut: seen.filter((s) => s.kept < s.of) };
+}
+
+(async () => {
+  // ---- C*: cuts (Nr. 2) ----
+  const small = await go();
+  const big = await go({ len: BIG });
+  const so = observe(small);
+  const bo = observe(big);
+  kase("C0", "control: the script runs (frame, 2 ideators, 3 critics, champion, synthesis); short inputs reach the prompts whole, long ones are cut in both blocks",
+    small.prompts.length === 8 && small.out.recommendation === "REC" && keys(so.seen.map((s) => s.block)).join() === "frame,survivors" && so.cut.length === 0
+      && keys(bo.cut.map((s) => s.block)).join() === "frame,survivors",
+    [`prompts=${small.prompts.length} threw=${small.threw} cut blocks: ${keys(bo.cut.map((s) => s.block))}`]);
+  const sc = small.out.coverage;
+  kase("C1", "short inputs: coverage.complete=true with no cuts",
+    Boolean(sc) && sc.complete === true && Array.isArray(sc.cuts) && sc.cuts.length === 0, [`coverage=${JSON.stringify(sc) || "(missing)"}`]);
+  const bc = big.out.coverage;
+  const entries = bc && Array.isArray(bc.cuts) ? bc.cuts : [];
+  const observed = keys(bo.cut.map((s) => `${s.kept}/${s.of}`));
+  const reported = keys(entries.map((c) => `${c.kept}/${c.of}`));
+  kase("C2", "long inputs: coverage.complete=false and the entries are exactly the cuts the prompts show, each with its block",
+    Boolean(bc) && bc.complete === false && entries.every((c) => typeof c.block === "string" && c.block) && observed.length > 0 && observed.join() === reported.join(),
+    [`prompts show: ${observed.join(" ")}`, `coverage lists: ${reported.join(" ") || "(none)"}`]);
+  const num = (n) => new RegExp(`(^|\\D)${n}(\\D|$)`);
+  const unlogged = observed.filter((o) => { const [k, f] = o.split("/"); return !big.logs.some((l) => num(k).test(l) && num(f).test(l)); });
+  kase("C3", "long inputs: every cut has a log() line with kept and of", observed.length > 0 && unlogged.length === 0, [`no log line for: ${unlogged.join(" ")}`]);
+  const allKilled = await go({ len: BIG, answer: (l) => l.startsWith("attack:") ? { value: { kill: true, reason: "no", severity: "high" } } : undefined });
+  kase("C4", "every idea killed: the early result still lists the cuts",
+    Boolean(allKilled.out.coverage) && allKilled.out.coverage.complete === false && allKilled.out.coverage.cuts.length > 0, [`coverage=${JSON.stringify(allKilled.out.coverage) || "(missing)"}`]);
+  kase("C5", "shortlist.md: the 'After the workflow returns' steps name `coverage`", /`coverage/.test(AFTER), [`section found: ${AFTER.length > 0}`]);
+
+  console.log(`${total} cases, ${red} red`);
+  process.exit(red ? 1 : 0);
+})().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

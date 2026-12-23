@@ -58,16 +58,19 @@ who does not has paid for it anyway.
 ## Run
 
 1. **Map the tree.** One `researcher` agent on haiku: *list all directories recursively,
-   excluding `node_modules`, `.git`, `dist`, `build`, `__pycache__`, `.venv`, `coverage`,
-   `.next`, `.nuxt`.*
+   excluding `node_modules`, `vendor`, `.git`, `dist`, `build`, `__pycache__`, `.venv`,
+   `coverage`, `.next`, `.nuxt`, and every directory below the root that is a checkout of
+   its own (submodule, worktree).*
 2. **Order by depth** — level 0 is the root, then level 1, and so on.
 3. **Generate parent levels before child levels.** A child's parent tag must point at a
    file that already exists.
 4. **Per directory**: read the files, then write AGENTS.md with the correct relative parent
    path. Same-level directories run in parallel, different levels never do. Batch small
    directories into one agent; give a large one its own.
-5. **Where a file already exists, merge**: keep everything below `<!-- MANUAL -->`
-   verbatim, refresh the generated sections above it, update the `Updated:` stamp.
+5. **Where a file already exists**: without a `<!-- Generated:` line somebody wrote it by
+   hand — leave it untouched and report it as skipped. With one, merge: keep everything
+   below `<!-- MANUAL` verbatim, refresh the generated sections above it, update the
+   `Updated:` stamp.
 6. **Validate** (below), then report how many files were written, updated and skipped.
 
 Delegate mapping and reading to `researcher`, the writes to `implementer`. nord-core
@@ -86,12 +89,15 @@ defines exactly five agents — `debugger`, `expert`, `implementer`, `researcher
 ## Validate before reporting
 
 ```bash
-find . -name AGENTS.md -type f | wc -l          # how many exist now
-grep -rL "<!-- Parent:" --include=AGENTS.md .   # files with no parent tag
+# the generated files, in the directories step 1 maps; then those of them with no parent tag
+ours() { grep -rlZ "<!-- Generated:" . --include=AGENTS.md --exclude-dir={node_modules,vendor,.git,dist,build,__pycache__,.venv,coverage,.next,.nuxt}; }
+ours | tr -cd '\0' | wc -c
+ours | xargs -0r grep -L "<!-- Parent:"
 ```
 
-The root AGENTS.md is the only legitimate hit in the second command; every other hit is a
-broken link. Then confirm each `<!-- Parent: -->` path actually resolves, that every
-non-excluded directory with content has a file, and that no AGENTS.md survives in a
-directory that no longer exists. Fix or delete what fails, and report anything you could
-not resolve rather than leaving it silent.
+The root AGENTS.md is the only legitimate hit in the second command (and the root of a
+nested checkout, which is not yours); every other hit is a broken link. Then confirm each
+`<!-- Parent: -->` path actually resolves, that every non-excluded directory with content
+has a file, and that no AGENTS.md survives in a directory that no longer exists. Fix what
+fails in a generated file, delete none without asking, and report anything you could not
+resolve rather than leaving it silent.

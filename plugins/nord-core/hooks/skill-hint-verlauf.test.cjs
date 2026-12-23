@@ -134,6 +134,15 @@ async function main() {
   r = await run(transcript(arbeit("All green, moving on.")), { session: "none" });
   check("none_of_these on top -> silent", r.out === "", r.out);
 
+  // --- a skill Claude may not call is offered to the user ----------------------------
+  reply = () => ({ status: 200, body: answer("find-deals", 0.9) });
+  r = await run(transcript(arbeit("Now to compare prices for the part.")), { session: "useronly" });
+  check("find-deals (disable-model-invocation): names what the user types, asks for no use",
+    /only the user can start/i.test(ctx(r) || "") && ctx(r).includes("/nord-core:find-deals") && !/use it if it fits/.test(ctx(r)), r.out);
+  reply = () => ({ status: 200, body: answer("diagnose", 0.9) });
+  r = await run(transcript(arbeit("It fails again.")), { session: "callable" });
+  check("a skill Claude may call keeps 'use it if it fits'", /use it if it fits/.test(ctx(r) || ""), r.out);
+
   // --- once per session and skill -------------------------------------------------
   reply = () => ({ status: 200, body: answer("verify", 0.9) });
   tp = transcript(arbeit("Done, that should work now."));

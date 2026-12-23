@@ -120,6 +120,25 @@ async function main() {
   r = await run({ session: "none" });
   check("none_of_these on top -> silent", r.out === "", r.out);
 
+  // --- a skill Claude may not call is offered to the user, not to the model --------
+  // Review r-kit-hooks Nr. 8: `disable-model-invocation: true` — Claude Code refuses the call.
+  const skills = path.join(__dirname, "..", "skills");
+  const userOnly = Object.keys(frage.criteria).filter((k) => {
+    try { return /^disable-model-invocation:\s*true\s*$/m.test(fs.readFileSync(path.join(skills, k, "SKILL.md"), "utf8")); }
+    catch { return false; }
+  });
+  check("there are user-only skills in the catalogue (else the next cases prove nothing)", userOnly.length > 0, "none");
+  for (const name of userOnly) {
+    reply = () => ({ status: 200, body: answer(name, 0.9) });
+    r = await run({ session: `useronly-${name}` });
+    const t = ctx(r) || "";
+    check(`${name}: the hint names what the user types and asks for no call`,
+      t.includes(`/nord-core:${name}`) && /only the user can start/i.test(t) && !/call it if it fits/.test(t), t);
+  }
+  reply = () => ({ status: 200, body: answer("diagnose", 0.83) });
+  r = await run({ session: "callable" });
+  check("a skill Claude may call keeps 'call it if it fits'", /call it if it fits/.test(ctx(r) || ""), r.out);
+
   // --- once per session and skill -----------------------------------------------
   reply = () => ({ status: 200, body: answer("research", 0.9) });
   const a = await run({ session: "dedupe" });

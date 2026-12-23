@@ -19,6 +19,7 @@ function server(project = 'a') {
   const waiting = new Map();
   p.stdin.on('error', () => {});
   p.on('exit', () => { for (const r of waiting.values()) r('MCP SERVER DIED'); waiting.clear(); });
+  p.stdout.setEncoding('utf8');
   p.stdout.on('data', (d) => {
     buf += d;
     for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) {

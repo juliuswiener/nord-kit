@@ -133,6 +133,31 @@ function observe(run) {
   kase("V4", "a missing critic is no objection: the champion reads no 'undefined'", champ !== "" && !champ.includes("undefined"), [`champion prompt: ${champ.slice(champ.indexOf("Surviving objections"), champ.indexOf("Surviving objections") + 120)}`]);
   kase("V5", "shortlist.md: the 'After the workflow returns' steps name `unchecked`", /`unchecked`/.test(AFTER), []);
 
+  // ---- F*: a null or thrown agent ends no run, what was gathered comes back, and `failed` names what died (Nr. 9) ----
+  const kill1 = (label, how) => go({ answer: (l) => l === label ? { get value() { if (how === "throws") dead(); return null; } } : undefined });
+  const failed = (r) => (Array.isArray(r.out.failed) ? r.out.failed.join(" | ") : "(missing)");
+  const fshow = (o) => Object.entries(o).map(([k, r]) => `${k}: threw=${r.threw} failed=${failed(r)} survivors=${JSON.stringify((r.out.survivors || []).map((x) => x.title))}`);
+  const both = async (label) => ({ null: await kill1(label, "null"), throws: await kill1(label, "throws") });
+  const has = (r, re) => !r.threw && Array.isArray(r.out.failed) && r.out.failed.length === 1 && re.test(r.out.failed[0]);
+
+  const syn = await both("synthesize");
+  kase("F1", "synthesis dead: frame and survivors come back, shortlist is empty, failed names synthesize",
+    Object.values(syn).every((r) => has(r, /^synthesize$/) && r.out.frame && r.out.survivors.length === 1 && Array.isArray(r.out.shortlist) && r.out.shortlist.length === 0), fshow(syn));
+  const ide = await both("ideate:contrarian");
+  kase("F2", "an ideator dead: the other ideas go on, failed names it", Object.values(ide).every((r) => has(r, /ideate:contrarian/) && r.out.survivors.length === 1), fshow(ide));
+  const def = await both("defend:Alpha");
+  kase("F3", "a champion dead: the survivor stays (with its own pitch), failed names it",
+    Object.values(def).every((r) => has(r, /defend:Alpha/) && r.out.survivors.length === 1 && String(r.out.survivors[0].pitch).startsWith("PITCH")), fshow(def));
+  const crit = await both("attack:risk");
+  kase("F4", "a critic dead: failed names the lens and the idea", Object.values(crit).every((r) => has(r, /attack:risk.*Alpha/)), fshow(crit));
+  const fr = await both("frame");
+  kase("F5", "frame dead: the run returns instead of throwing, starts no further agent, failed names frame",
+    Object.values(fr).every((r) => has(r, /^frame$/) && r.labels.length === 1), fshow(fr));
+  kase("F6", "control: a clean run has an empty `failed`", Array.isArray(small.out.failed) && small.out.failed.length === 0, [`failed=${failed(small)}`]);
+  const none = await go({ answer: (l) => l === "attack:risk" ? { value: null } : l.startsWith("attack:") ? { value: K } : undefined });
+  kase("F7", "no idea survives and a critic was dead: the early result carries `failed` too", /attack:risk/.test(failed(none)), [`failed=${failed(none)}`]);
+  kase("F8", "shortlist.md: the 'After the workflow returns' steps name `failed`", /`failed`/.test(AFTER), []);
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

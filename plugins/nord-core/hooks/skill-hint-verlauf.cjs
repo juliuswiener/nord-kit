@@ -24,6 +24,7 @@ const path = require("path");
 const os = require("os");
 const http = require("http");
 const https = require("https");
+const userOnly = require("./user-only-skill.cjs");
 
 const SWITCH_ENV = "NORD_SKILL_HINT_VERLAUF";
 // Verbatim copy of audits/skill-hinweis-verlauf/frage.json (Fassung 2); the test pins it.
@@ -229,8 +230,12 @@ async function main() {
           st.shown.push(best);
           hint = `Skill hint (nord-core/skill-hint-verlauf, Jev p=${p.toFixed(2)}): judging from the ` +
             `recent direction of the work, \`nord-core:${best}\` may improve the next steps — ` +
-            `${frage.criteria[best]} A suggestion, not an instruction: use it if it fits, ` +
-            `ignore it if not. Shown once per session.`;
+            `${frage.criteria[best]} ` +
+            (userOnly(best)
+              ? `Only the user can start this skill, you cannot: if it fits, say that they can type ` +
+                `/nord-core:${best}. A suggestion, not an instruction. `
+              : `A suggestion, not an instruction: use it if it fits, ignore it if not. `) +
+            `Shown once per session.`;
         }
       }
     }

@@ -22,6 +22,7 @@ const path = require("path");
 const os = require("os");
 const http = require("http");
 const https = require("https");
+const userOnly = require("./user-only-skill.cjs");
 
 // Consent, on top of everything else. ANTHROPIC_BASE_URL is set in every session here,
 // so keying off it alone would mean every prompt leaves the tailnet because an
@@ -136,7 +137,10 @@ async function main() {
       additionalContext:
         `Skill hint (nord-core/skill-hint, Jev p=${p.toFixed(2)}): ` +
         `\`nord-core:${best}\` may lift the quality here — ${frage.criteria[best]} ` +
-        `A suggestion, not an instruction: call it if it fits, ignore it if not. ` +
+        (userOnly(best)
+          ? `Only the user can start this skill, you cannot: if it fits, tell them they can type /nord-core:${best}. ` +
+            `A suggestion, not an instruction. `
+          : `A suggestion, not an instruction: call it if it fits, ignore it if not. `) +
         `Shown once per session.`,
     },
   }));

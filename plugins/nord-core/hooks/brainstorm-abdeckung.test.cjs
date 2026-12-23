@@ -132,6 +132,10 @@ function observe(run) {
   const champ = decided["keep, keep, null"].prompts[decided["keep, keep, null"].labels.findIndex((l) => l.startsWith("defend:"))] || "";
   kase("V4", "a missing critic is no objection: the champion reads no 'undefined'", champ !== "" && !champ.includes("undefined"), [`champion prompt: ${champ.slice(champ.indexOf("Surviving objections"), champ.indexOf("Surviving objections") + 120)}`]);
   kase("V5", "shortlist.md: the 'After the workflow returns' steps name `unchecked`", /`unchecked`/.test(AFTER), []);
+  // a kill threshold above the number of critics: the arithmetic alone would pass an idea nobody looked at
+  const unseen = await go({ args: { killThreshold: 4 }, answer: (l) => l.startsWith("attack:") ? { value: null } : undefined });
+  kase("V6", "no critic gave a verdict: the idea is unchecked even when the missing votes could not reach the kill threshold",
+    where(unseen).unchecked === "Alpha" && where(unseen).survived === "" && !where(unseen).champion, show({ "killThreshold 4, all null": unseen }));
 
   // ---- F*: a null or thrown agent ends no run, what was gathered comes back, and `failed` names what died (Nr. 9) ----
   const kill1 = (label, how) => go({ answer: (l) => l === label ? { get value() { if (how === "throws") dead(); return null; } } : undefined });

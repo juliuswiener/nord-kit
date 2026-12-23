@@ -5,7 +5,7 @@ debugger	Edit	allowed
 debugger	Glob	allowed
 debugger	Grep	allowed
 debugger	LS	allowed
-debugger	Monitor	allowed
+debugger	Monitor	denied
 debugger	MultiEdit	allowed
 debugger	NotebookEdit	denied
 debugger	NotebookRead	allowed
@@ -163,7 +163,7 @@ grants/with-shell	Edit	allowed
 grants/with-shell	Glob	allowed
 grants/with-shell	Grep	allowed
 grants/with-shell	LS	allowed
-grants/with-shell	Monitor	allowed
+grants/with-shell	Monitor	denied
 grants/with-shell	MultiEdit	allowed
 grants/with-shell	NotebookEdit	denied
 grants/with-shell	NotebookRead	allowed
@@ -321,7 +321,7 @@ implementer	Edit	allowed
 implementer	Glob	allowed
 implementer	Grep	allowed
 implementer	LS	allowed
-implementer	Monitor	allowed
+implementer	Monitor	denied
 implementer	MultiEdit	allowed
 implementer	NotebookEdit	denied
 implementer	NotebookRead	allowed
@@ -400,7 +400,7 @@ qualifier	Edit	allowed
 qualifier	Glob	allowed
 qualifier	Grep	allowed
 qualifier	LS	allowed
-qualifier	Monitor	allowed
+qualifier	Monitor	denied
 qualifier	MultiEdit	allowed
 qualifier	NotebookEdit	denied
 qualifier	NotebookRead	allowed

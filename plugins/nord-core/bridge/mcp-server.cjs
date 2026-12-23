@@ -420,11 +420,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants2) {
+      optimizeNames(names, constants3) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants2);
+          this.rhs = optimizeExpr(this.rhs, names, constants3);
         return this;
       }
       get names() {
@@ -441,10 +441,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants2) {
+      optimizeNames(names, constants3) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants2);
+        this.rhs = optimizeExpr(this.rhs, names, constants3);
         return this;
       }
       get names() {
@@ -505,8 +505,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants2) {
-        this.code = optimizeExpr(this.code, names, constants2);
+      optimizeNames(names, constants3) {
+        this.code = optimizeExpr(this.code, names, constants3);
         return this;
       }
       get names() {
@@ -535,12 +535,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants2) {
+      optimizeNames(names, constants3) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants2))
+          if (n.optimizeNames(names, constants3))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -593,12 +593,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants2) {
+      optimizeNames(names, constants3) {
         var _a;
-        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants2);
-        if (!(super.optimizeNames(names, constants2) || this.else))
+        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants3);
+        if (!(super.optimizeNames(names, constants3) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants2);
+        this.condition = optimizeExpr(this.condition, names, constants3);
         return this;
       }
       get names() {
@@ -621,10 +621,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants2) {
-        if (!super.optimizeNames(names, constants2))
+      optimizeNames(names, constants3) {
+        if (!super.optimizeNames(names, constants3))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants2);
+        this.iteration = optimizeExpr(this.iteration, names, constants3);
         return this;
       }
       get names() {
@@ -660,10 +660,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants2) {
-        if (!super.optimizeNames(names, constants2))
+      optimizeNames(names, constants3) {
+        if (!super.optimizeNames(names, constants3))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants2);
+        this.iterable = optimizeExpr(this.iterable, names, constants3);
         return this;
       }
       get names() {
@@ -705,11 +705,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants2) {
+      optimizeNames(names, constants3) {
         var _a, _b;
-        super.optimizeNames(names, constants2);
-        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants2);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants2);
+        super.optimizeNames(names, constants3);
+        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants3);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants3);
         return this;
       }
       get names() {
@@ -1010,7 +1010,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants2) {
+    function optimizeExpr(expr, names, constants3) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1025,14 +1025,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants2[n.str];
+        const c = constants3[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants2[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants3[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -18546,17 +18546,28 @@ async function getProcessStartTimeLinux(pid, deadlineAt) {
     return void 0;
   }
 }
+function isProcessTreeAlive(pid) {
+  if (process.platform !== "win32" && Number.isInteger(pid) && pid > 0) {
+    try {
+      process.kill(-pid, 0);
+      return true;
+    } catch (e) {
+      if (e.code === "EPERM") return true;
+    }
+  }
+  return isProcessAlive(pid);
+}
 async function gracefulKill(pid, gracePeriodMs = 5e3) {
-  if (!isProcessAlive(pid)) return "graceful";
+  if (!isProcessTreeAlive(pid)) return "graceful";
   await killProcessTree(pid, "SIGTERM");
   const deadline = Date.now() + gracePeriodMs;
   while (Date.now() < deadline) {
-    if (!isProcessAlive(pid)) return "graceful";
+    if (!isProcessTreeAlive(pid)) return "graceful";
     await new Promise((r) => setTimeout(r, 100));
   }
   await killProcessTree(pid, "SIGKILL");
   await new Promise((r) => setTimeout(r, 1e3));
-  return isProcessAlive(pid) ? "failed" : "forced";
+  return isProcessTreeAlive(pid) ? "failed" : "forced";
 }
 async function getProcessStartIdentity(pid, deadlineAt) {
   const startTime = await getProcessStartTime(pid, deadlineAt);
@@ -23844,13 +23855,26 @@ function splitBudget(limits) {
   const headBytes = Math.floor(maxBytes * fraction);
   return { headBytes, tailBytes: maxBytes - headBytes };
 }
+var MAX_SNAP_LOSS = 0.25;
 function snapHeadToLine(head) {
   const idx = head.lastIndexOf(10);
-  return idx > 0 ? head.subarray(0, idx) : head;
+  return idx > 0 && head.length - idx <= head.length * MAX_SNAP_LOSS ? head.subarray(0, idx) : trimSplitEnd(head);
 }
 function snapTailToLine(tail) {
   const idx = tail.indexOf(10);
-  return idx >= 0 && idx < tail.length - 1 ? tail.subarray(idx + 1) : tail;
+  return idx >= 0 && idx < tail.length - 1 && idx + 1 <= tail.length * MAX_SNAP_LOSS ? tail.subarray(idx + 1) : trimSplitStart(tail);
+}
+function trimSplitEnd(buf) {
+  let i = buf.length - 1;
+  while (i >= 0 && buf.length - i < 4 && (buf[i] & 192) === 128) i--;
+  if (i < 0) return buf;
+  const size = buf[i] >= 240 ? 4 : buf[i] >= 224 ? 3 : buf[i] >= 192 ? 2 : 1;
+  return buf.length - i < size ? buf.subarray(0, i) : buf;
+}
+function trimSplitStart(buf) {
+  let i = 0;
+  while (i < 3 && i < buf.length && (buf[i] & 192) === 128) i++;
+  return buf.subarray(i);
 }
 function render(head, tail, totalBytes, omittedBytes) {
   if (omittedBytes <= 0) {
@@ -23861,12 +23885,13 @@ function render(head, tail, totalBytes, omittedBytes) {
       truncated: false
     };
   }
-  const headText = snapHeadToLine(head).toString("utf8");
-  const tailText = snapTailToLine(tail).toString("utf8");
+  const headKept = snapHeadToLine(head);
+  const tailKept = snapTailToLine(tail);
+  const elided = totalBytes - headKept.length - tailKept.length;
   const marker = `
-... [${omittedBytes} bytes elided of ${totalBytes} total] ...
+... [${elided} bytes elided of ${totalBytes} total] ...
 `;
-  return { text: headText + marker + tailText, totalBytes, omittedBytes, truncated: true };
+  return { text: headKept.toString("utf8") + marker + tailKept.toString("utf8"), totalBytes, omittedBytes: elided, truncated: true };
 }
 function createStreamCollector(limits) {
   const { headBytes, tailBytes } = splitBudget(limits);
@@ -23966,12 +23991,22 @@ function listJobRecords(root) {
   }
   return records;
 }
-function countRunningJobs(root) {
-  return listJobRecords(root).filter((r) => r.status === "running").length;
+async function countRunningJobs(root) {
+  let running = 0;
+  for (const rec of listJobRecords(root)) {
+    if (rec.status !== "running") continue;
+    const now = await reconcileJob(rec, root);
+    if (now.status === "running") {
+      running++;
+      continue;
+    }
+    writeJobRecord({ ...now, readOffset: readJobRecord(rec.jobId, root)?.readOffset ?? now.readOffset }, root);
+  }
+  return running;
 }
 async function reconcileJob(rec, root) {
   if (rec.status !== "running") return rec;
-  const liveness = rec.startIdentity ? await isProcessIdentityLive(rec.pid, rec.startIdentity) : "unknown";
+  const liveness = rec.startIdentity ? await isProcessIdentityLive(rec.pid, rec.startIdentity) : isProcessAlive(rec.pid) ? "unknown" : "dead";
   if (liveness === "live") return rec;
   if (liveness === "unknown") return rec;
   if (liveness === "mismatch") {
@@ -23989,21 +24024,56 @@ async function reconcileJob(rec, root) {
   }
   return { ...rec, status: "killed", endedAt: (/* @__PURE__ */ new Date()).toISOString() };
 }
+var droppedPath = (jobId, root) => (0, import_node_path2.join)(jobDir(jobId, root), "dropped");
+function droppedBytes(jobId, root) {
+  try {
+    return Number((0, import_node_fs.readFileSync)(droppedPath(jobId, root), "utf8")) || 0;
+  } catch {
+    return 0;
+  }
+}
+function capJobLog(jobId, root) {
+  const logPath = jobLogPath(jobId, root);
+  try {
+    const size = (0, import_node_fs.statSync)(logPath).size;
+    if (size <= MAX_JOB_LOG_BYTES) return;
+    const newest = Buffer.alloc(MAX_JOB_LOG_BYTES / 2);
+    const fd = (0, import_node_fs.openSync)(logPath, "r");
+    let kept = 0;
+    try {
+      kept = (0, import_node_fs.readSync)(fd, newest, 0, newest.length, size - newest.length);
+    } finally {
+      (0, import_node_fs.closeSync)(fd);
+    }
+    (0, import_node_fs.truncateSync)(logPath, 0);
+    (0, import_node_fs.appendFileSync)(logPath, newest.subarray(0, kept));
+    (0, import_node_fs.writeFileSync)(droppedPath(jobId, root), String(droppedBytes(jobId, root) + size - kept));
+  } catch {
+  }
+}
+var logWatch;
+function watchJobLogs(root) {
+  logWatch ??= setInterval(() => {
+    for (const rec of listJobRecords(root)) capJobLog(rec.jobId, root);
+  }, 1e3).unref();
+}
 function readNewOutput(rec, limits = { maxBytes: DEFAULT_STDOUT_MAX_BYTES }, root) {
   const logPath = jobLogPath(rec.jobId, root);
   const collector = createStreamCollector(limits);
   if (!(0, import_node_fs.existsSync)(logPath)) {
     return { chunk: collector.result(), nextOffset: rec.readOffset, capped: false };
   }
+  capJobLog(rec.jobId, root);
+  const dropped = droppedBytes(rec.jobId, root);
+  const capped = dropped > 0;
   const size = (0, import_node_fs.statSync)(logPath).size;
-  const capped = size > MAX_JOB_LOG_BYTES;
-  const from = Math.min(rec.readOffset, size);
+  const from = Math.min(Math.max(rec.readOffset - dropped, 0), size);
   if (size <= from) {
-    return { chunk: collector.result(), nextOffset: from, capped };
+    return { chunk: collector.result(), nextOffset: dropped + from, capped };
   }
   const fullBuffer = (0, import_node_fs.readFileSync)(logPath);
   collector.push(fullBuffer.subarray(from, size));
-  return { chunk: collector.result(), nextOffset: size, capped };
+  return { chunk: collector.result(), nextOffset: dropped + size, capped };
 }
 function pruneShellJobs(root, maxAgeMs = DEFAULT_MAX_AGE_MS) {
   const terminal = listJobRecords(root).filter((r) => r.status !== "running").sort((a, b) => (b.endedAt ?? b.startedAt).localeCompare(a.endedAt ?? a.startedAt));
@@ -24051,15 +24121,31 @@ var OutsideRootError = class extends Error {
     this.target = target;
   }
 };
+var START_FAILED_EXIT = 126;
+function canEnter(dir) {
+  try {
+    (0, import_node_fs2.accessSync)(dir, import_node_fs2.constants.X_OK);
+    return (0, import_node_fs2.statSync)(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
 function foregroundPrelude() {
   return `__nord_r() { printf '%s' "$PWD" >&3 2>/dev/null; }
 trap __nord_r EXIT
 `;
 }
-function backgroundPrelude(exitPath) {
-  return `__nord_r() { __rc=$?; printf '%s' "$__rc" > ${shq(exitPath)} 2>/dev/null; }
-trap __nord_r EXIT
-`;
+function backgroundScript(exitPath) {
+  return [
+    `__nord_r() { __rc=$?; printf '%s' "$__rc" > ${shq(exitPath)} 2>/dev/null; }`,
+    "trap __nord_r EXIT",
+    "trap 'exit 129' HUP",
+    "trap 'exit 130' INT",
+    "trap 'exit 143' TERM",
+    "exec 3>&2 2>/dev/null",
+    '/bin/bash -c -- "$1" 2>&3 3>&-',
+    "exit $?"
+  ].join("\n");
 }
 var memoryMax = () => process.env.NORD_SHELL_MEMORY_MAX || "6G";
 var swapMax = () => process.env.NORD_SHELL_SWAP_MAX || "2G";
@@ -24067,14 +24153,18 @@ var limitNoticeShown = false;
 function scopeArgs() {
   return ["--user", "--scope", "--collect", "-q", "--expand-environment=no", "--description=nord shell (memory limit)", "-p", `MemoryMax=${memoryMax()}`, "-p", `MemorySwapMax=${swapMax()}`, "--"];
 }
-function shellInvocation(script) {
+function shellInvocation(...bashArgs) {
   const probe = (0, import_node_child_process.spawnSync)("systemd-run", [...scopeArgs(), "true"], { stdio: "ignore", timeout: 5e3 });
-  if (probe.status === 0) return { file: "systemd-run", args: [...scopeArgs(), "/bin/bash", "-c", script], notice: null };
+  if (probe.status === 0) return { file: "systemd-run", args: [...scopeArgs(), "/bin/bash", "-c", ...bashArgs], notice: null };
   const notice = limitNoticeShown ? null : "[memory limit: off \u2014 systemd-run --user does not start a scope here; commands run without a limit]";
   limitNoticeShown = true;
-  return { file: "/bin/bash", args: ["-c", script], notice };
+  return { file: "/bin/bash", args: ["-c", ...bashArgs], notice };
 }
-function runForeground(command, cwd, timeoutMs) {
+var foreground = /* @__PURE__ */ new Set();
+async function killForegroundCommands() {
+  await Promise.all([...foreground].map((pid) => gracefulKill(pid, 2e3)));
+}
+function runForeground(command, cwd, timeoutMs, signal) {
   return new Promise((resolveRun) => {
     const inv = IS_WINDOWS ? null : shellInvocation(foregroundPrelude() + command);
     const child = IS_WINDOWS ? (0, import_node_child_process.spawn)("cmd.exe", ["/c", command], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : (0, import_node_child_process.spawn)(inv.file, inv.args, {
@@ -24090,6 +24180,7 @@ function runForeground(command, cwd, timeoutMs) {
     const stderr = createStreamCollector({ maxBytes: DEFAULT_STDERR_MAX_BYTES });
     const cwdChunks = [];
     let timedOut = false;
+    let startFailed = false;
     let settled = false;
     child.stdout?.on("data", (b) => stdout.push(b));
     child.stderr?.on("data", (b) => stderr.push(b));
@@ -24097,35 +24188,54 @@ function runForeground(command, cwd, timeoutMs) {
     if (side && typeof side.on === "function") {
       side.on("data", (b) => cwdChunks.push(b));
     }
-    const finish = (code, signal) => {
+    const pid = child.pid;
+    if (pid) foreground.add(pid);
+    let killing = false;
+    const kill = () => {
+      if (!pid) return;
+      killing = true;
+      void gracefulKill(pid, 2e3).finally(() => foreground.delete(pid));
+    };
+    if (signal?.aborted) kill();
+    else signal?.addEventListener("abort", kill, { once: true });
+    const release = () => {
+      signal?.removeEventListener("abort", kill);
+      if (pid && !killing) foreground.delete(pid);
+    };
+    const finish = (code, exitSignal) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       clearTimeout(drainTimer);
+      release();
       const reported = Buffer.concat(cwdChunks).toString("utf8").trim();
       resolveRun({
         code,
-        signal,
+        signal: exitSignal,
         stdout: stdout.result(),
         stderr: stderr.result(),
         reportedCwd: reported || null,
         timedOut,
+        startFailed,
         memNotice: inv?.notice ?? null
       });
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      if (child.pid) void gracefulKill(child.pid, 2e3);
+      kill();
     }, timeoutMs);
     let drainTimer = setTimeout(() => void 0, 0);
-    child.on("exit", (code, signal) => {
+    child.on("exit", (code, signal2) => {
+      clearTimeout(timer);
       clearTimeout(drainTimer);
-      drainTimer = setTimeout(() => finish(code, signal), 2e3);
+      release();
+      drainTimer = setTimeout(() => finish(code, signal2), 2e3);
     });
-    child.on("close", (code, signal) => finish(code, signal));
+    child.on("close", (code, signal2) => finish(code, signal2));
     child.on("error", (err) => {
       stderr.push(Buffer.from(`failed to start command: ${err.message}
 `));
+      startFailed = true;
       finish(null, null);
     });
   });
@@ -24133,7 +24243,7 @@ function runForeground(command, cwd, timeoutMs) {
 function renderForeground(result, timeoutMs, warning, cwdChanged, cwdDiscarded) {
   const lines = [];
   if (warning) lines.push(`[safety] ${warning}`);
-  const exitCode = result.timedOut ? 124 : result.code ?? (result.signal ? 137 : 0);
+  const exitCode = result.startFailed ? START_FAILED_EXIT : result.timedOut ? 124 : result.code ?? (result.signal ? 137 : 0);
   lines.push(`Exit code: ${exitCode}`);
   if (result.timedOut) lines.push(`[timed out after ${timeoutMs} ms \u2014 process group killed]`);
   if (result.signal && !result.timedOut) lines.push(`[terminated by signal ${result.signal}]`);
@@ -24163,7 +24273,7 @@ var bashTool = {
     run_in_background: external_exports.boolean().describe("Run detached and return a bash_id immediately. Poll with BashOutput, stop with KillShell.").optional(),
     cwd: external_exports.string().describe("Directory for this call only. Otherwise the directory persists from the previous call, inside the worktree.").optional()
   },
-  async handler(args) {
+  async handler(args, extra) {
     const command = String(args?.command ?? "").trim();
     if (!command) return text("command is required.", true);
     const safety = validateShellCommand(command);
@@ -24188,18 +24298,33 @@ No command was executed.`,
     } catch (error2) {
       return text(error2 instanceof Error ? error2.message : String(error2), true);
     }
+    if (!args?.cwd && sessionCwd && !canEnter(sessionCwd)) {
+      const lost = sessionCwd;
+      sessionCwd = null;
+      return text(
+        [
+          `Exit code: ${START_FAILED_EXIT}`,
+          `[cwd: ${root}]`,
+          "--- stdout ---",
+          "(empty)",
+          "--- stderr ---",
+          `failed to start command: the working directory ${lost} is gone or cannot be entered. The command was not run; the next call starts in ${root}.`
+        ].join("\n"),
+        true
+      );
+    }
     const timeoutMs = _clampTimeout(args?.timeout);
     if (args?.run_in_background === true) {
       return startBackground(command, cwd, root, warning);
     }
     try {
-      const result = await runForeground(command, cwd, timeoutMs);
+      const result = await runForeground(command, cwd, timeoutMs, extra?.signal);
       let cwdChanged = null;
       let cwdDiscarded = null;
-      if (!args?.cwd && !result.timedOut && result.reportedCwd) {
+      if (!args?.cwd && !result.timedOut && !extra?.signal?.aborted && result.reportedCwd) {
         try {
           const resolved = resolveUnderRoot(root, result.reportedCwd);
-          if (resolved !== (sessionCwd ?? root)) {
+          if (resolved !== cwd) {
             sessionCwd = resolved;
             cwdChanged = resolved;
           }
@@ -24220,7 +24345,7 @@ async function startBackground(command, cwd, root, warning) {
   if (IS_WINDOWS) return text("run_in_background is not supported on Windows.", true);
   pruneShellJobs(root);
   const limit = Number(process.env.NORD_MAX_BACKGROUND_TASKS) || DEFAULT_MAX_BACKGROUND_JOBS;
-  const running = countRunningJobs(root);
+  const running = await countRunningJobs(root);
   if (running >= limit) {
     return text(`Background limit reached (${running}/${limit}). Stop one with KillShell or wait.`, true);
   }
@@ -24229,7 +24354,7 @@ async function startBackground(command, cwd, root, warning) {
   const exitPath = jobExitPath(jobId, root);
   const logFd = openJobLog(jobId, root);
   try {
-    const inv = shellInvocation(backgroundPrelude(exitPath) + command);
+    const inv = shellInvocation(backgroundScript(exitPath), "bash", command);
     const child = (0, import_node_child_process.spawn)(inv.file, inv.args, {
       cwd,
       windowsHide: true,
@@ -24238,9 +24363,14 @@ async function startBackground(command, cwd, root, warning) {
       stdio: ["ignore", logFd, logFd],
       detached: true
     });
+    const spawnError = new Promise((report) => child.on("error", report));
     child.unref();
     const pid = child.pid ?? 0;
-    if (!pid) return text("Could not start the background command.", true);
+    if (!pid) {
+      const error2 = await spawnError;
+      (0, import_node_fs2.rmSync)(jobDir(jobId, root), { recursive: true, force: true });
+      return text(`Could not start the background command: ${error2.message}`, true);
+    }
     const record2 = {
       jobId,
       command,
@@ -24252,6 +24382,7 @@ async function startBackground(command, cwd, root, warning) {
       status: "running"
     };
     writeJobRecord(record2, root);
+    watchJobLogs(root);
     const lines = [];
     if (warning) lines.push(`[safety] ${warning}`);
     if (inv.notice) lines.push(inv.notice);
@@ -24275,6 +24406,7 @@ var bashOutputTool = {
     if (!isValidJobId(bashId)) return text(`invalid job id: ${bashId}`, true);
     const record2 = readJobRecord(bashId, root);
     if (!record2) return text(`No such background job: ${bashId}`, true);
+    watchJobLogs(root);
     const reconciled = await reconcileJob(record2, root);
     const { chunk, nextOffset, capped } = readNewOutput(reconciled, { maxBytes: DEFAULT_STDOUT_MAX_BYTES }, root);
     writeJobRecord({ ...reconciled, readOffset: nextOffset }, root);
@@ -25227,7 +25359,7 @@ var server = new Server(
 server.setRequestHandler(ListToolsRequestSchema, async () => buildListToolsResponse());
 var getStandaloneTools = () => getEnabledTools();
 var setStandaloneCallToolRequestHandler = server.setRequestHandler.bind(server);
-setStandaloneCallToolRequestHandler(CallToolRequestSchema, async (request) => {
+setStandaloneCallToolRequestHandler(CallToolRequestSchema, async (request, extra) => {
   const { name, arguments: args } = request.params;
   const tool = getStandaloneTools().find((t) => t.name === name);
   if (!tool) {
@@ -25237,7 +25369,7 @@ setStandaloneCallToolRequestHandler(CallToolRequestSchema, async (request) => {
     };
   }
   try {
-    const result = await tool.handler(args ?? {});
+    const result = await tool.handler(args ?? {}, { signal: extra.signal });
     return {
       content: result.content,
       isError: result.isError ?? false
@@ -25254,6 +25386,7 @@ async function gracefulShutdown(signal) {
   const forceExitTimer = setTimeout(() => process.exit(1), 5e3);
   forceExitTimer.unref();
   console.error(`NORD MCP Server: received ${signal}, disconnecting LSP servers...`);
+  const commandsEnded = killForegroundCommands().catch(() => void 0);
   try {
     await cleanupOwnedBridgeSessions();
   } catch {
@@ -25266,6 +25399,7 @@ async function gracefulShutdown(signal) {
     await server.close();
   } catch {
   }
+  await commandsEnded;
   process.exit(0);
 }
 registerStandaloneShutdownHandlers({

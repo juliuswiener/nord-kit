@@ -3,7 +3,6 @@
 # die Projektwurzel auf sys.path. Im selben Ordner relativ (from .main import run), damit
 # eine Kopie sich selbst testet und nicht die Vorlage.
 pythonpath = ["."]
-testpaths = ["atoms", "features"]
 python_files = ["*_test.py"]
 
 # Jedes Atom hat sein main_test.py, jedes Feature sein handlers_test.py — die

@@ -79,6 +79,7 @@ Defaults ≈ 6 personas × 3 ideas → ~15–18 deduped ideas, each hit by 3 cri
 The script returns structured data — **you (the invoking agent) present it**. Do this:
 
 0. If `coverage.complete` is `false`, say so first: `coverage.cuts` lists every block the agents saw only in part (`kept` of `of` characters). The ranking is built on that part.
+   If `failed` is not empty, say so too: it names every agent that gave no answer. A run without `synthesize` has no ranking; present `survivors` instead.
 1. Lead with the **recommendation** and the **shortlist** (title · why · effort · risk · score · first test) as a compact table.
 2. Show the **hybrids** — these are often the best output, since they fuse complementary survivors.
 3. List **open_questions** — the things that most change the choice.

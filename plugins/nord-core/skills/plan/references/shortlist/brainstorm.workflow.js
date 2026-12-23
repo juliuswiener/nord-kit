@@ -154,13 +154,20 @@ const j = (label, x, n) => {
 }
 const coverage = () => ({ complete: cuts.size === 0, cuts: [...cuts.values()] })
 const frameJson = (to, f) => j(`frame → ${to}`, f, 6000)
+// every agent goes through ask(): a dead one (null, or a throw) ends no run, it is named in the result's `failed`
+const failed = []
+const ask = async (prompt, opts, what = opts.label) => {
+  const r = await agent(prompt, opts).catch(() => null)
+  if (!r) failed.push(what)
+  return r
+}
 function ideaKey(i) {
   return String(i.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 }
 
 // ========================= PHASE 1: FRAME =========================
 phase('Frame')
-const frame = await agent(
+const frame = await ask(
   `You are framing a brainstorming problem before a multi-agent ideation panel runs.\n` +
     `Topic: ${topic}\n` +
     (constraints ? `Caller-supplied hard constraints: ${JSON.stringify(constraints)}\n` : '') +
@@ -168,6 +175,7 @@ const frame = await agent(
     `Be concrete and opinionated; a vague frame produces vague ideas. Do not propose solutions yet.`,
   { label: 'frame', phase: 'Frame', schema: FRAME_SCHEMA },
 )
+if (!frame) return { topic, failed, note: 'The frame agent gave no answer; nothing else was started.' }
 log(`Framed: "${frame.restated_problem}"`)
 
 // ========================= PHASE 2: DIVERGE =========================
@@ -175,7 +183,7 @@ phase('Diverge')
 const chosen = PERSONAS.slice(0, N_PERSONAS)
 const ideaBatches = await parallel(
   chosen.map((p) => () =>
-    agent(
+    ask(
       `You are the "${p.name}" ideator on a brainstorming panel.\n` +
         `Your lens: ${p.brief}\n\n` +
         `Problem frame (JSON): ${frameJson('ideators', frame)}\n\n` +
@@ -183,7 +191,7 @@ const ideaBatches = await parallel(
         `Each idea: a distinctive title, a 2-4 sentence pitch, and the core mechanism. ` +
         `Be bold and specific — overlap with conventional approaches is wasted output. No hedging, no lists of generic best practices.`,
       { label: `ideate:${p.name}`, phase: 'Diverge', schema: IDEAS_SCHEMA },
-    ).then((r) => (r.ideas || []).map((i) => ({ ...i, persona: p.name }))),
+    ).then((r) => (r?.ideas || []).map((i) => ({ ...i, persona: p.name }))),
   ),
 )
 // flatten + dedup by normalized title
@@ -206,7 +214,7 @@ const judged = await pipeline(
   (idea) =>
     parallel(
       critics.map((c) => () =>
-        agent(
+        ask(
           `You are a RED-TEAM critic on the "${c.lens}" lens. Your job is to KILL weak ideas, not to be kind.\n` +
             `Lens: ${c.brief}\n\n` +
             `Problem frame (JSON): ${frameJson('critics', frame)}\n` +
@@ -214,7 +222,8 @@ const judged = await pipeline(
             `Attack it on your lens only. Decide kill=true/false, give the single strongest concrete objection, rate severity, ` +
             `and optionally note the minimal change that would salvage it. Be skeptical; default to kill when genuinely unconvinced.`,
           { label: `attack:${c.lens}`, phase: 'Attack', model: 'sonnet', schema: VERDICT_SCHEMA },
-        // no boolean `kill` (null, {}) = no vote; a thrown agent is nulled by parallel()
+          `attack:${c.lens} (${idea.title})`,
+        // no boolean `kill` (null, {}) = no vote
         ).then((v) => (typeof v?.kill === 'boolean' ? { ...v, lens: c.lens } : null)),
       ),
     ).then((votes) => {
@@ -231,7 +240,7 @@ const judged = await pipeline(
       .filter((x) => x.kill || x.severity !== 'low')
       .map((x) => `[${x.lens}] ${x.reason}`)
       .join(' | ')
-    return agent(
+    return ask(
       `You are the CHAMPION for an idea that survived adversarial review. Make it as strong as it honestly can be.\n` +
         `Problem frame (JSON): ${frameJson('champions', frame)}\n` +
         `Idea: ${JSON.stringify({ title: res.idea.title, pitch: res.idea.pitch, mechanism: res.idea.mechanism })}\n` +
@@ -256,6 +265,7 @@ if (survivors.length === 0) {
     survivors: [],
     dropped: dropped.map((d) => ({ title: d.idea.title, kills: d.kills, objections: d.votes.map((v) => v.reason) })),
     unchecked,
+    failed,
     coverage: coverage(),
     note: unchecked.length
       ? `No idea survived: ${dropped.length} killed, ${unchecked.length} unchecked because critics gave no verdict. Run again before judging the unchecked ones.`
@@ -274,7 +284,7 @@ const survivorPayload = survivors.map((s) => ({
   first_test: s.defense?.first_test,
   kills: s.kills,
 }))
-const synthesis = await agent(
+const synthesis = await ask(
   `You are the synthesis lead closing an adversarial brainstorm. ${survivors.length} ideas survived red-team review.\n` +
     `Problem frame (JSON): ${frameJson('synthesis', frame)}\n` +
     `Surviving ideas (JSON): ${j('survivors → synthesis', survivorPayload, 12000)}\n\n` +
@@ -290,10 +300,11 @@ return {
   frame,
   coverage: coverage(), // every block j() cut: what the agents saw, of how much
   counts: { ideas: ideas.length, survived: survivors.length, dropped: dropped.length, unchecked: unchecked.length, personas: chosen.length, critics: critics.length, killThreshold: KILL_THRESHOLD },
-  shortlist: synthesis.shortlist,
-  hybrids: synthesis.hybrids || [],
-  recommendation: synthesis.recommendation,
-  open_questions: synthesis.open_questions || [],
+  failed,
+  shortlist: synthesis?.shortlist || [],
+  hybrids: synthesis?.hybrids || [],
+  recommendation: synthesis?.recommendation || '',
+  open_questions: synthesis?.open_questions || [],
   survivors: survivorPayload,
   unchecked,
   dropped: dropped.map((d) => ({ title: d.idea.title, persona: d.idea.persona, kills: d.kills, objections: d.votes.filter((v) => v.kill).map((v) => `[${v.lens}] ${v.reason}`) })),

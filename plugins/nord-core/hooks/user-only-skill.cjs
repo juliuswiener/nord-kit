@@ -8,6 +8,6 @@ const path = require("path");
 module.exports = (name) => {
   try {
     const front = fs.readFileSync(path.join(__dirname, "..", "skills", name, "SKILL.md"), "utf8").split("\n---")[0];
-    return /^disable-model-invocation:\s*true\s*$/m.test(front);
+    return /^disable-model-invocation:\s*true\b/m.test(front); // two skills carry a comment behind it
   } catch { return false; }
 };

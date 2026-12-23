@@ -970,7 +970,7 @@ const laneResults = await pipeline(
       phase: 'Verify',
       schema: VERDICT_BATCH,
       agentType: 'nord-core:reviewer',
-    })
+    }).catch(() => null) // a thrown verifier is no verdict: uncaught it drops the whole lane and its findings
     const byId = new Map((batch?.verdicts ?? []).filter(judged).map(v => [v.findingId, v]))
     // Owed a verdict and got none (null, verdicts: [], no entry for this id, or an entry whose isReal is no boolean): the finding stays (below), the ledger names it.
     // ponytail: only the lane row carries the ids; a checked:'unverified' field on the finding itself is the upgrade path, only on request.

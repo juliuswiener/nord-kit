@@ -519,6 +519,31 @@ SECTIONS.typordner = function () {
   }
 };
 
+// A PATH that holds git and nothing else: no ast-grep, wherever the machine installed it.
+function nurGit() {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), "wp-nurgit-"));
+  fs.symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), path.join(bin, "git"));
+  return bin;
+}
+const dispatch = (repo, extra, env = {}) => {
+  const q = path.join(repo, "graphify-out", "q.json");
+  fs.writeFileSync(q, JSON.stringify(KLEIN_Q));
+  const r = spawnSync(process.execPath, [WP, "dispatch", "--repo", repo, "--questions", q, ...extra],
+    { encoding: "utf8", env: { ...process.env, ...env } });
+  const out = path.join(repo, ".nord", "work-package");
+  return { r, out, run: (r.stdout || "").trim().split("\n").pop() };
+};
+
+SECTIONS.ohneastgrep = function () {
+  const repo = klein("internal/router"), bin = nurGit();
+  const x = dispatch(repo, [], { PATH: bin });
+  check("ohneastgrep: dispatch fails and names ast-grep instead of handing out a package without code",
+    x.r.status === 1 && x.r.stderr.split("\n")[0] === "Error: ast-grep fehlt im PATH" && !fs.existsSync(x.out),
+    `exit ${x.r.status}, stdout ${x.r.stdout.trim()}, stderr ${x.r.stderr.slice(0, 200)}`);
+  fs.rmSync(repo, { recursive: true, force: true });
+  fs.rmSync(bin, { recursive: true, force: true });
+};
+
 const only = process.argv[2];
 for (const [name, fn] of Object.entries(SECTIONS)) {
   if (only && only !== name) continue;

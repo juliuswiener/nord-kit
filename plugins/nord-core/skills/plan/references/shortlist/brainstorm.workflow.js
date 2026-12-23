@@ -214,12 +214,15 @@ const judged = await pipeline(
             `Attack it on your lens only. Decide kill=true/false, give the single strongest concrete objection, rate severity, ` +
             `and optionally note the minimal change that would salvage it. Be skeptical; default to kill when genuinely unconvinced.`,
           { label: `attack:${c.lens}`, phase: 'Attack', model: 'sonnet', schema: VERDICT_SCHEMA },
-        ).then((v) => ({ ...v, lens: c.lens })),
+        // no boolean `kill` (null, {}) = no vote; a thrown agent is nulled by parallel()
+        ).then((v) => (typeof v?.kill === 'boolean' ? { ...v, lens: c.lens } : null)),
       ),
     ).then((votes) => {
       const v = votes.filter(Boolean)
       const kills = v.filter((x) => x.kill).length
-      return { idea, votes: v, kills, survived: kills < KILL_THRESHOLD }
+      // the missing votes could all be kills: then nothing is decided, and the idea is unchecked, not survived
+      const survived = v.length > 0 && kills + (critics.length - v.length) < KILL_THRESHOLD
+      return { idea, votes: v, kills, survived, unchecked: !survived && kills < KILL_THRESHOLD }
     }),
   // stage 2: champion steelmans survivors only
   (res, idea, i) => {
@@ -240,8 +243,11 @@ const judged = await pipeline(
 )
 
 const survivors = judged.filter((r) => r && r.survived)
-const dropped = judged.filter((r) => r && !r.survived)
-log(`${survivors.length} survived, ${dropped.length} killed by the red team`)
+const dropped = judged.filter((r) => r && !r.survived && !r.unchecked)
+const unchecked = judged
+  .filter((r) => r && r.unchecked)
+  .map((d) => ({ title: d.idea.title, persona: d.idea.persona, pitch: d.idea.pitch, kills: d.kills, votes: d.votes.length, objections: d.votes.filter((v) => v.kill).map((v) => `[${v.lens}] ${v.reason}`) }))
+log(`${survivors.length} survived, ${dropped.length} killed by the red team, ${unchecked.length} unchecked (critic verdicts missing)`)
 
 if (survivors.length === 0) {
   return {
@@ -249,8 +255,11 @@ if (survivors.length === 0) {
     frame,
     survivors: [],
     dropped: dropped.map((d) => ({ title: d.idea.title, kills: d.kills, objections: d.votes.map((v) => v.reason) })),
+    unchecked,
     coverage: coverage(),
-    note: 'Every idea was killed in adversarial review. Loosen constraints, raise killThreshold, or reframe the problem.',
+    note: unchecked.length
+      ? `No idea survived: ${dropped.length} killed, ${unchecked.length} unchecked because critics gave no verdict. Run again before judging the unchecked ones.`
+      : 'Every idea was killed in adversarial review. Loosen constraints, raise killThreshold, or reframe the problem.',
   }
 }
 
@@ -280,11 +289,12 @@ return {
   topic,
   frame,
   coverage: coverage(), // every block j() cut: what the agents saw, of how much
-  counts: { ideas: ideas.length, survived: survivors.length, dropped: dropped.length, personas: chosen.length, critics: critics.length, killThreshold: KILL_THRESHOLD },
+  counts: { ideas: ideas.length, survived: survivors.length, dropped: dropped.length, unchecked: unchecked.length, personas: chosen.length, critics: critics.length, killThreshold: KILL_THRESHOLD },
   shortlist: synthesis.shortlist,
   hybrids: synthesis.hybrids || [],
   recommendation: synthesis.recommendation,
   open_questions: synthesis.open_questions || [],
   survivors: survivorPayload,
+  unchecked,
   dropped: dropped.map((d) => ({ title: d.idea.title, persona: d.idea.persona, kills: d.kills, objections: d.votes.filter((v) => v.kill).map((v) => `[${v.lens}] ${v.reason}`) })),
 }

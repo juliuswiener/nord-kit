@@ -82,10 +82,11 @@ The script returns structured data — **you (the invoking agent) present it**. 
 1. Lead with the **recommendation** and the **shortlist** (title · why · effort · risk · score · first test) as a compact table.
 2. Show the **hybrids** — these are often the best output, since they fuse complementary survivors.
 3. List **open_questions** — the things that most change the choice.
-4. Mention the **dropped** count and offer the kill log on request (don't dump it by default — the point of the red team is that the user reads survivors, not corpses).
-5. Offer the next step: `deep-interview` the chosen direction, or `planner` it.
+4. If `unchecked` is not empty, name those ideas as not judged (critic verdicts were missing): they did not survive and were not killed.
+5. Mention the **dropped** count and offer the kill log on request (don't dump it by default — the point of the red team is that the user reads survivors, not corpses).
+6. Offer the next step: `deep-interview` the chosen direction, or `planner` it.
 
-If `survivors` is empty, the red team killed everything: report it honestly and suggest loosening `constraints`, raising `killThreshold`, or reframing `topic` — do not silently soften the verdict.
+If `survivors` is empty and `unchecked` is too, the red team killed everything: report it honestly and suggest loosening `constraints`, raising `killThreshold`, or reframing `topic` — do not silently soften the verdict.
 
 ## Design rationale
 

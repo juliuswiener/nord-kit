@@ -347,7 +347,12 @@ function astGrepDeclarations(content, langKey) {
   try {
     out = execFileSync("ast-grep", ["scan", "--stdin", "--inline-rules", rule, "--json=compact"],
       { input: content, encoding: "utf8", maxBuffer: 1 << 28 });
-  } catch { return []; }
+  } catch (e) {
+    // No ast-grep at all: an empty answer would travel on as "no declarations" (a package without code, a cache
+    // of empty commits). Any other failure stays one unreadable file.
+    if (e.code === "ENOENT") throw Object.assign(new Error("ast-grep fehlt im PATH"), { oneLine: true });
+    return [];
+  }
   let matches;
   try { matches = JSON.parse(out || "[]"); } catch { return []; }
   return matches

@@ -40,6 +40,7 @@ check("instructor: 'Not loaded' kept", instructor.includes("Not loaded"));
 check("instructor: names the off plugins, not their tools", instructor.includes("`nord-ee`") && !instructor.includes("kicad-analyze"));
 check("instructor: 'unless its preset is `qualifier`' kept", instructor.includes("unless its preset is `qualifier`"));
 check("instructor: 'Run it yourself' kept", instructor.includes("Run it yourself before you hand work over"));
+check("instructor: vault first, mem-search only when the vault is silent", /vault[^\n]*\n?[^\n]*`mem-search`[^\n]*only when the vault/i.test(instructor));
 check("instructor: dagger explained", instructor.includes("`†` runs in the main session only"));
 
 check("no marker text reaches either role", !worker.includes("instructor-only") && !instructor.includes("instructor-only"));

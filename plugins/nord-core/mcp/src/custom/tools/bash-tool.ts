@@ -262,6 +262,8 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
     // exit code a short while after 'exit' rather than hanging past our timeout.
     let drainTimer: NodeJS.Timeout = setTimeout(() => undefined, 0);
     child.on('exit', (code, signal) => {
+      // The command is over; only its output is still being drained, and that is no timeout.
+      clearTimeout(timer);
       clearTimeout(drainTimer);
       drainTimer = setTimeout(() => finish(code, signal), 2000);
     });

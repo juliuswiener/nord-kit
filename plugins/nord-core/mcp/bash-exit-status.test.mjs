@@ -14,7 +14,7 @@
  * behind is killed at the end.
  */
 import { spawn, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +37,10 @@ const check = (name, ok, got) => {
   if (!ok) { red++; console.log(`FAIL ${name}: ${String(typeof got === 'string' ? got : JSON.stringify(got)).slice(0, 300)}`); }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** True while the process exists and is not a zombie. */
+const running = (pid) => {
+  try { return !/\) Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; }
+};
 
 const base = realpathSync(mkdtempSync(join(tmpdir(), 'bash-exit-status-')));
 let repos = 0;
@@ -46,6 +50,16 @@ const freshRepo = () => {
   execFileSync('git', ['init', '-q', dir], { env });
   return dir;
 };
+
+/** A red case leaves processes behind: everything still running inside this run's scratch tree. */
+function killStrays() {
+  for (const entry of readdirSync('/proc')) {
+    if (!/^\d+$/.test(entry) || Number(entry) === process.pid) continue;
+    try {
+      if (readlinkSync(`/proc/${entry}/cwd`).startsWith(base)) process.kill(Number(entry), 'SIGKILL');
+    } catch { /* not ours, or gone */ }
+  }
+}
 
 /** One server per experiment. */
 async function withServer(body, serverEnv = {}) {
@@ -200,10 +214,19 @@ try {
     const r = await settle(job.jobId);
     check('2i the memory limit on a grandchild is not exit 0', notDone(r) && exitCode(r) !== null, r.text + r.seen);
   }, { NORD_SHELL_MEMORY_MAX: '64M', NORD_SHELL_SWAP_MAX: '0' });
+
+  // ── 3: a finished command is not a timeout ────────────────────────────────────────────────────
+  await withServer(async ({ bash }) => {
+    const r = await bash('echo done; sleep 0.5; sleep 43 & echo $! > pid', { timeout: 1500 });
+    check('3a a command that ended before its timeout is exit 0, even with a child holding the pipes', ran(r, 'done') && !r.text.includes('timed out'), r.text);
+    const k = await bash('kill $(cat pid) && echo gone');
+    check('3b the backgrounded child of a finished command is left alone', ran(k, 'gone'), k.text);
+  });
 } catch (e) {
   console.error(`bash-exit-status: could not run: ${e?.stack ?? e}`);
   process.exit(2);
 } finally {
+  killStrays();
   rmSync(base, { recursive: true, force: true });
 }
 

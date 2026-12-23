@@ -292,6 +292,24 @@ const brief = (r) => (r ? `${r.state}${r.reason ? ` (${r.reason})` : ""}` : "(no
     ["lanes", "extraLanes"].every((n) => /unknown key/i.test(argLine(n)) && /not an array/i.test(argLine(n)) && /before the first phase/i.test(argLine(n))),
     ["lanes", "extraLanes"].map((n) => `${n} line: ${JSON.stringify(argLine(n).slice(0, 110))}`));
 
+  // ---- K*: a lane prompt names a skill the lane agent can load (audit r-kit-skills Nr. 5) ----
+  // The agent sits in the audited repo: a path relative to the script's folder does not exist there, and a name with
+  // flags ("review --lens security") is no skill name.
+  const lanePrompt = (k) => base.seen.prompts[`find:${k}`] || "";
+  const want = {
+    "code-quality": { skill: "review", args: "--scope diff" },
+    security: { skill: "review", args: "--lens security" },
+    tests: { skill: "implement", file: "references/test-strategy.md" },
+  };
+  for (const [k, w] of Object.entries(want)) {
+    const p = lanePrompt(k);
+    const first = p.split("\n").find((l) => /carries the checklists/.test(l)) || "";
+    const exists = fs.existsSync(path.join(ROOT, "skills", w.skill, "SKILL.md")) && (!w.file || fs.existsSync(path.join(ROOT, "skills", w.skill, w.file)));
+    kase(`K-${k}`, `the ${k} lane names the skill \`nord-core:${w.skill}\`${w.args ? ` with args \`${w.args}\`` : ` and its \`${w.file}\``}, no flag in the name, no path out of the skill`,
+      exists && first.includes(`\`nord-core:${w.skill}\``) && (!w.args || first.includes(`args \`${w.args}\``)) && (!w.file || first.includes(`\`${w.file}\``)) && !first.includes("../"),
+      [`files exist: ${exists} ; prompt line: ${first.slice(0, 220)}`]);
+  }
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness crashed: ${e && e.stack || e}`); process.exit(2); });

@@ -18,7 +18,20 @@
  *     recycled PID is reported as 'unknown' and never signalled.
  */
 
-import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { atomicWriteJsonSync } from './atomic-write.js';
@@ -172,6 +185,55 @@ export async function reconcileJob(rec: ShellJobRecord, root?: string): Promise<
   return { ...rec, status: 'killed', endedAt: new Date().toISOString() };
 }
 
+/** How many bytes the cap has removed from the front of the log so far. */
+const droppedPath = (jobId: string, root?: string): string => join(jobDir(jobId, root), 'dropped');
+
+function droppedBytes(jobId: string, root?: string): number {
+  try {
+    return Number(readFileSync(droppedPath(jobId, root), 'utf8')) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Cut a log above MAX_JOB_LOG_BYTES down to its newest half. The job keeps writing: its fd is in
+ * append mode, so it continues at the new end. The record's readOffset counts in the whole stream,
+ * which is why the trim only records what it removed and never rewrites a record.
+ *
+ * ponytail: what the job writes between the read and the truncate is lost, and between two rounds a
+ * fast writer overshoots the cap. A pipe through a capping process is the way out if that matters.
+ */
+export function capJobLog(jobId: string, root?: string): void {
+  const logPath = jobLogPath(jobId, root);
+  try {
+    const size = statSync(logPath).size;
+    if (size <= MAX_JOB_LOG_BYTES) return;
+    const newest = Buffer.alloc(MAX_JOB_LOG_BYTES / 2);
+    const fd = openSync(logPath, 'r');
+    let kept = 0;
+    try {
+      kept = readSync(fd, newest, 0, newest.length, size - newest.length);
+    } finally {
+      closeSync(fd);
+    }
+    truncateSync(logPath, 0);
+    appendFileSync(logPath, newest.subarray(0, kept));
+    writeFileSync(droppedPath(jobId, root), String(droppedBytes(jobId, root) + size - kept));
+  } catch {
+    // No log yet, or the disk refused: the next round tries again. Never take the server down.
+  }
+}
+
+let logWatch: NodeJS.Timeout | undefined;
+
+/** Hold the cap while jobs write, not only when somebody polls. One timer per server. */
+export function watchJobLogs(root?: string): void {
+  logWatch ??= setInterval(() => {
+    for (const rec of listJobRecords(root)) capJobLog(rec.jobId, root);
+  }, 1000).unref();
+}
+
 /**
  * Read whatever arrived since the last poll, truncated to the budget.
  *
@@ -190,16 +252,19 @@ export function readNewOutput(
     return { chunk: collector.result(), nextOffset: rec.readOffset, capped: false };
   }
 
+  capJobLog(rec.jobId, root);
+  const dropped = droppedBytes(rec.jobId, root);
+  const capped = dropped > 0;
   const size = statSync(logPath).size;
-  const capped = size > MAX_JOB_LOG_BYTES;
-  const from = Math.min(rec.readOffset, size);
+  // readOffset and nextOffset count in the whole stream; `from` is the position in the file.
+  const from = Math.min(Math.max(rec.readOffset - dropped, 0), size);
   if (size <= from) {
-    return { chunk: collector.result(), nextOffset: from, capped };
+    return { chunk: collector.result(), nextOffset: dropped + from, capped };
   }
 
   const fullBuffer = readFileSync(logPath);
   collector.push(fullBuffer.subarray(from, size));
-  return { chunk: collector.result(), nextOffset: size, capped };
+  return { chunk: collector.result(), nextOffset: dropped + size, capped };
 }
 
 /** Drop terminal jobs that are old or in excess, so the directory stays bounded. */

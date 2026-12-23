@@ -55,6 +55,7 @@ import {
   readJobRecord,
   readNewOutput,
   reconcileJob,
+  watchJobLogs,
   writeJobRecord,
   type ShellJobRecord,
 } from '../../lib/shell-jobs.js';
@@ -512,6 +513,7 @@ async function startBackground(
       status: 'running',
     };
     writeJobRecord(record, root);
+    watchJobLogs(root);
 
     const lines = [];
     if (warning) lines.push(`[safety] ${warning}`);
@@ -541,6 +543,8 @@ export const bashOutputTool: ToolDefinition<{ bash_id: z.ZodString }> = {
     const record = readJobRecord(bashId, root);
     if (!record) return text(`No such background job: ${bashId}`, true);
 
+    // A restarted server has no timer yet for the jobs it inherited.
+    watchJobLogs(root);
     const reconciled = await reconcileJob(record, root);
     const { chunk, nextOffset, capped } = readNewOutput(reconciled, { maxBytes: DEFAULT_STDOUT_MAX_BYTES }, root);
     writeJobRecord({ ...reconciled, readOffset: nextOffset }, root);

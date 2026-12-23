@@ -14,7 +14,7 @@
  * behind is killed at the end.
  */
 import { spawn, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -326,6 +326,26 @@ try {
     const wide = await bash(`python3 -I -c 'print("x" + "\\u20ac" * 40000)'`);
     const w = cut(wide);
     check('8e a cut inside a line does not split a character', !!w && !stdout(wide).includes('\uFFFD') && w.elided + w.shown === w.total, w ? { elided: w.elided, shown: w.shown, total: w.total } : wide.text);
+  });
+
+  // ── 9: the cap on a job's log holds ───────────────────────────────────────────────────────────
+  const CAP = 8 * 1024 * 1024;
+  await withServer(async ({ root, call, background, settle }) => {
+    const logOf = (jobId) => join(root, '.nord', 'state', 'shell-jobs', jobId, 'output.log');
+    const job = await background("head -c 20000000 /dev/zero | tr '\\0' x; echo; echo END; sleep 4; echo LATE");
+    await sleep(2500);
+    const size = statSync(logOf(job.jobId)).size;
+    check('9a a log nobody polls stays under the cap', size <= CAP, size);
+    const first = await call('BashOutput', { bash_id: job.jobId });
+    check('9b the newest output survives the cap, and the answer says so', first.text.includes('older output was not retained') && /x\nEND\n$/.test(first.text), first.text.slice(0, 120) + first.text.slice(-60));
+    const last = await settle(job.jobId);
+    check('9c the next poll carries only what came after', last.seen === 'LATE\n', last.seen.slice(0, 120));
+
+    const done = await background('echo small');
+    await sleep(1000);
+    truncateSync(logOf(done.jobId), 3 * 1024 ** 3); // sparse: no disk is used
+    const huge = await call('BashOutput', { bash_id: done.jobId });
+    check('9d a log past 2 GiB can still be read', !huge.isError && /Status: exited/.test(huge.text) && statSync(logOf(done.jobId)).size <= CAP, huge.text.slice(0, 200));
   });
 } catch (e) {
   console.error(`bash-exit-status: could not run: ${e?.stack ?? e}`);

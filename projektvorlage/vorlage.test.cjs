@@ -39,6 +39,13 @@ const write = (dir, rel, text) => {
 };
 const read = (dir, rel) => fs.readFileSync(path.join(dir, rel), "utf8");
 
+// Ohne Projektordner endete das Skript stumm mit Exit 2.
+{
+  const root = path.join(TMP, "gibt", "es", "nicht");
+  const r = run(TMP, `bash '${NEW_PROJECT}' probe python`, { PROJECTS_DIR: root });
+  check("new-project: ein fehlender Projektordner wird angelegt", r.rc === 0 && fs.existsSync(path.join(root, "001_probe", "pyproject.toml")), `rc=${r.rc} ${r.out || "(keine Ausgabe)"}`);
+}
+
 // TypeScript: ein Node ohne TypeScript darf nie "0 Tests, gruen" melden.
 {
   const dir = project("typescript");

@@ -152,6 +152,54 @@ try {
     check('1i a session directory that became unreachable is an error once, then the root', failed(stuck) && ran(next, root), stuck.text + next.text);
     chmodSync(join(root, 'locked'), 0o700);
   });
+
+  // ── 2: the exit status of a background job ────────────────────────────────────────────────────
+  const notDone = (r) => r.isError && exitCode(r) !== 0 && !r.seen.includes('PASSED');
+  await withServer(async ({ call, background, settle }) => {
+    const job = await background('sleep 41 && echo PASSED');
+    await sleep(300);
+    await call('KillShell', { shell_id: job.jobId });
+    const r = await settle(job.jobId);
+    check('2a a job stopped by KillShell does not end with exit 0', notDone(r) && exitCode(r) === 143, r.text);
+
+    // The signals a job can get from outside, each sent to its process group.
+    for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]]) {
+      for (const [what, command] of [
+        ['a chain', 'sleep 42 && echo PASSED'],
+        ['a command that traps it and exits 0', "trap 'exit 0' TERM INT HUP; sleep 42"],
+      ]) {
+        const j = await background(command);
+        await sleep(300);
+        process.kill(-j.pid, signal);
+        const s = await settle(j.jobId);
+        check(`2b ${signal} on ${what} is exit ${code}`, notDone(s) && exitCode(s) === code, s.text);
+      }
+    }
+
+    for (const [name, command, code, out] of [
+      ["2c an own EXIT trap keeps the job's status", "trap 'echo cleanup' EXIT; true", 0, 'cleanup'],
+      ['2d exec keeps the status', 'exec true', 0, ''],
+      ['2e exec keeps a failing status', 'exec false', 1, ''],
+      ['2f exit N arrives', 'echo out; exit 3', 3, 'out'],
+      ['2j a command that starts with a dash is run, not read as a shell option', '-n 2>/dev/null', 127, ''],
+      ['2g an own EXIT trap keeps a failing status', "trap 'echo cleanup' EXIT; exit 5", 5, 'cleanup'],
+    ]) {
+      const j = await background(command);
+      const s = await settle(j.jobId);
+      check(name, /Status: exited/.test(s.text) && exitCode(s) === code && s.isError === (code !== 0) && s.seen.trim() === out, s.text + s.seen);
+    }
+
+    const self = await background('kill -9 $$');
+    const s = await settle(self.jobId);
+    check('2h a job that SIGKILLs its own shell is a failure', s.isError && exitCode(s) !== 0, s.text);
+  });
+  // The memory limit hits a grandchild; systemd then stops the whole scope with SIGTERM.
+  await withServer(async ({ background, settle }) => {
+    const grow = 'python3 -I -c "b=[bytearray(b\\"x\\")*(8<<20) for i in range(25)]"';
+    const job = await background(`cd . && bash -c '${grow}; sleep 5' && echo PASSED`);
+    const r = await settle(job.jobId);
+    check('2i the memory limit on a grandchild is not exit 0', notDone(r) && exitCode(r) !== null, r.text + r.seen);
+  }, { NORD_SHELL_MEMORY_MAX: '64M', NORD_SHELL_SWAP_MAX: '0' });
 } catch (e) {
   console.error(`bash-exit-status: could not run: ${e?.stack ?? e}`);
   process.exit(2);

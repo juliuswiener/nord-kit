@@ -134,23 +134,38 @@ function canEnter(dir: string): boolean {
 }
 
 /**
- * Prelude prepended to every command.
+ * Prelude prepended to every foreground command.
  *
  * Prepended, never appended: an appended trailer would land inside a trailing
  * heredoc or line continuation and break the user's command. The cost is that
  * bash's own `line N:` diagnostics are offset by two lines.
- *
- * The EXIT trap fires on normal termination and on an explicit `exit N`, which
- * is what makes the background exit code survive without a parent. It does NOT
- * fire under SIGKILL — and that asymmetry is exactly what lets a missing exit
- * file mean "killed" rather than "still running".
  */
 function foregroundPrelude(): string {
   return `__nord_r() { printf '%s' "$PWD" >&3 2>/dev/null; }\ntrap __nord_r EXIT\n`;
 }
 
-function backgroundPrelude(exitPath: string): string {
-  return `__nord_r() { __rc=$?; printf '%s' "$__rc" > ${shq(exitPath)} 2>/dev/null; }\ntrap __nord_r EXIT\n`;
+/**
+ * The shell around a background command, which arrives as `$1` and runs in a shell of its own.
+ *
+ * Two shells, because the exit status has to be written by a process the command cannot take over:
+ * an own `trap … EXIT` replaced a prelude trap and `exec` skipped it (both read as 'killed'). The
+ * signal traps matter as much — without them a shell stopped by SIGTERM (KillShell, the memory
+ * limit's scope stop) ran its EXIT trap with the status of the last finished command, mostly 0.
+ * Nothing runs under SIGKILL, so a missing exit file still means "killed".
+ *
+ * The outer shell's stderr goes nowhere: it would only add bash's "Terminated …" job messages.
+ */
+function backgroundScript(exitPath: string): string {
+  return [
+    `__nord_r() { __rc=$?; printf '%s' "$__rc" > ${shq(exitPath)} 2>/dev/null; }`,
+    'trap __nord_r EXIT',
+    "trap 'exit 129' HUP",
+    "trap 'exit 130' INT",
+    "trap 'exit 143' TERM",
+    'exec 3>&2 2>/dev/null',
+    '/bin/bash -c -- "$1" 2>&3 3>&-',
+    'exit $?',
+  ].join('\n');
 }
 
 
@@ -170,13 +185,13 @@ function scopeArgs(): string[] {
 }
 
 /** The command in its scope, or as before (plus one notice per server) when a scope cannot start. */
-function shellInvocation(script: string): { file: string; args: string[]; notice: string | null } {
+function shellInvocation(...bashArgs: string[]): { file: string; args: string[]; notice: string | null } {
   // ponytail: one probe process per call (4 to 5 ms); remember the result per server if the cost ever shows up.
   const probe = spawnSync('systemd-run', [...scopeArgs(), 'true'], { stdio: 'ignore', timeout: 5000 });
-  if (probe.status === 0) return { file: 'systemd-run', args: [...scopeArgs(), '/bin/bash', '-c', script], notice: null };
+  if (probe.status === 0) return { file: 'systemd-run', args: [...scopeArgs(), '/bin/bash', '-c', ...bashArgs], notice: null };
   const notice = limitNoticeShown ? null : '[memory limit: off — systemd-run --user does not start a scope here; commands run without a limit]';
   limitNoticeShown = true;
-  return { file: '/bin/bash', args: ['-c', script], notice };
+  return { file: '/bin/bash', args: ['-c', ...bashArgs], notice };
 }
 
 interface ForegroundResult {
@@ -434,7 +449,7 @@ async function startBackground(
   const logFd = openJobLog(jobId, root);
 
   try {
-    const inv = shellInvocation(backgroundPrelude(exitPath) + command);
+    const inv = shellInvocation(backgroundScript(exitPath), 'bash', command);
     const child = spawn(inv.file, inv.args, {
       cwd,
       windowsHide: true,

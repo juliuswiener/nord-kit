@@ -22815,6 +22815,21 @@ Common issues:
     }
   }
 };
+var META_VAR = /\$\$\$([A-Z_][A-Z0-9_]*)?|\$\$?([A-Z_][A-Z0-9_]*)/g;
+function fillReplacement(replacement, match, source, multiNames) {
+  return replacement.replace(META_VAR, (token, multi, single) => {
+    if (multi && multiNames.has(multi)) {
+      const nodes = match.getMultipleMatches(multi);
+      if (nodes.length === 0) return "";
+      return source.slice(nodes[0].range().start.index, nodes[nodes.length - 1].range().end.index);
+    }
+    const node = single ? match.getMatch(single) : null;
+    if (!node) {
+      throw new Error(`nothing written: the replacement uses ${token}, which the pattern does not capture`);
+    }
+    return node.text();
+  });
+}
 var astGrepReplaceTool = {
   name: "ast_grep_replace",
   description: `Replace code patterns using AST matching. Preserves matched content via meta-variables.
@@ -22876,63 +22891,47 @@ Error: ${sgLoadError}`
           ]
         };
       }
-      const changes = [];
-      let totalReplacements = 0;
+      const multiNames = new Set(
+        Array.from(pattern.matchAll(META_VAR), (m) => m[1]).filter(Boolean)
+      );
+      const plans = [];
+      let parseFailures = 0;
       for (const filePath of files) {
+        let content;
+        let matches;
         try {
-          const content = (0, import_fs11.readFileSync)(filePath, "utf-8");
-          const root = sg.parse(langEnum, content).root();
-          const matches = root.findAll(pattern);
-          if (matches.length === 0) continue;
-          const edits = [];
-          for (const match of matches) {
-            const range = match.range();
-            const startOffset = range.start.index;
-            const endOffset = range.end.index;
-            let finalReplacement = replacement;
-            const matchedText = match.text();
-            try {
-              const metaVars = replacement.match(/\$\$?\$?[A-Z_][A-Z0-9_]*/g) || [];
-              for (const metaVar of metaVars) {
-                const varName = metaVar.replace(/^\$+/, "");
-                const captured = match.getMatch(varName);
-                if (captured) {
-                  const safeText = captured.text().replace(/\$/g, "$$$$");
-                  finalReplacement = finalReplacement.replaceAll(
-                    metaVar,
-                    safeText
-                  );
-                }
-              }
-            } catch {
-            }
-            edits.push({
-              start: startOffset,
-              end: endOffset,
-              replacement: finalReplacement,
-              line: range.start.line + 1,
-              before: matchedText
-            });
-          }
-          edits.sort((a, b) => b.start - a.start);
-          let newContent = content;
-          for (const edit of edits) {
-            const before = newContent.slice(edit.start, edit.end);
-            newContent = newContent.slice(0, edit.start) + edit.replacement + newContent.slice(edit.end);
-            changes.push({
-              file: filePath,
-              before,
-              after: edit.replacement,
-              line: edit.line
-            });
-            totalReplacements++;
-          }
-          if (!dryRun && edits.length > 0) {
-            (0, import_fs11.writeFileSync)(filePath, newContent, "utf-8");
-          }
+          content = (0, import_fs11.readFileSync)(filePath, "utf-8");
+          matches = sg.parse(langEnum, content).root().findAll(pattern);
         } catch {
+          parseFailures++;
+          continue;
         }
+        if (matches.length === 0) continue;
+        let newContent = content;
+        const changes2 = [];
+        const fromEnd = matches.map((match) => ({ match, range: match.range() })).sort((a, b) => b.range.start.index - a.range.start.index);
+        for (const { match, range } of fromEnd) {
+          const after = fillReplacement(replacement, match, content, multiNames);
+          newContent = newContent.slice(0, range.start.index) + after + newContent.slice(range.end.index);
+          changes2.push({ before: match.text(), after, line: range.start.line + 1 });
+        }
+        plans.push({ file: filePath, content: newContent, changes: changes2 });
       }
+      const changes = [];
+      let changedFiles = 0;
+      for (const plan of plans) {
+        if (!dryRun) {
+          try {
+            (0, import_fs11.writeFileSync)(plan.file, plan.content, "utf-8");
+          } catch {
+          }
+        }
+        changedFiles++;
+        for (const change of plan.changes) changes.push({ file: plan.file, ...change });
+      }
+      const notes = parseFailures ? `
+
+${parseFailures} file(s) could not be read or parsed and were skipped.` : "";
       if (changes.length === 0) {
         return {
           content: [
@@ -22940,7 +22939,7 @@ Error: ${sgLoadError}`
               type: "text",
               text: `No matches found for pattern: ${pattern}
 
-Searched ${files.length} ${language} file(s) in ${path6}`
+Searched ${files.length} ${language} file(s) in ${path6}` + notes
             }
           ]
         };
@@ -22948,7 +22947,7 @@ Searched ${files.length} ${language} file(s) in ${path6}`
       const mode = dryRun ? "DRY RUN (no changes applied)" : "CHANGES APPLIED";
       const header = `${mode}
 
-Found ${totalReplacements} replacement(s) in ${files.length} file(s)
+Found ${changes.length} replacement(s) in ${changedFiles} file(s)
 Pattern: ${pattern}
 Replacement: ${replacement}
 
@@ -22963,7 +22962,7 @@ Replacement: ${replacement}
         content: [
           {
             type: "text",
-            text: header + changeList + footer + (dryRun ? "\n\nTo apply changes, run with dryRun: false" : "")
+            text: header + changeList + footer + notes + (dryRun ? "\n\nTo apply changes, run with dryRun: false" : "")
           }
         ]
       };

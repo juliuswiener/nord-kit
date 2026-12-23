@@ -502,6 +502,35 @@ Note: Patterns must be valid AST nodes for the language.`,
   },
 };
 
+/** $NAME, $$NAME, $$$NAME and a bare $$$, as ast-grep writes meta-variables. */
+const META_VAR = /\$\$\$([A-Z_][A-Z0-9_]*)?|\$\$?([A-Z_][A-Z0-9_]*)/g;
+
+/**
+ * The replacement text for one match. Throws on a variable the match did not
+ * capture: left in place it would be written into the file instead of the code
+ * it stands for.
+ */
+function fillReplacement(
+  replacement: string,
+  match: import("@ast-grep/napi").SgNode,
+  source: string,
+  multiNames: Set<string>,
+): string {
+  return replacement.replace(META_VAR, (token, multi?: string, single?: string) => {
+    if (multi && multiNames.has(multi)) {
+      // The source from the first captured node to the last, separators included.
+      const nodes = match.getMultipleMatches(multi);
+      if (nodes.length === 0) return "";
+      return source.slice(nodes[0].range().start.index, nodes[nodes.length - 1].range().end.index);
+    }
+    const node = single ? match.getMatch(single) : null;
+    if (!node) {
+      throw new Error(`nothing written: the replacement uses ${token}, which the pattern does not capture`);
+    }
+    return node.text();
+  });
+}
+
 /**
  * AST Grep Replace Tool - Replace code patterns using AST matching
  */
@@ -586,116 +615,75 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
         };
       }
 
-      const changes: {
+      const multiNames = new Set(
+        Array.from(pattern.matchAll(META_VAR), (m) => m[1]).filter(Boolean),
+      );
+
+      // Everything is computed before anything is written: a replacement that
+      // cannot be filled in must leave every file as it was.
+      const plans: {
         file: string;
-        before: string;
-        after: string;
-        line: number;
+        content: string;
+        changes: { before: string; after: string; line: number }[];
       }[] = [];
-      let totalReplacements = 0;
+      let parseFailures = 0;
 
       for (const filePath of files) {
+        let content: string;
+        let matches: import("@ast-grep/napi").SgNode[];
         try {
-          const content = readFileSync(filePath, "utf-8");
-          const root = sg.parse(langEnum, content).root();
-          const matches = root.findAll(pattern);
-
-          if (matches.length === 0) continue;
-
-          // Collect all edits for this file
-          const edits: {
-            start: number;
-            end: number;
-            replacement: string;
-            line: number;
-            before: string;
-          }[] = [];
-
-          for (const match of matches) {
-            const range = match.range();
-            const startOffset = range.start.index;
-            const endOffset = range.end.index;
-
-            // Build replacement by substituting meta-variables
-            let finalReplacement = replacement;
-
-            // Get all captured meta-variables
-            // ast-grep captures are accessed via match.getMatch() or by variable name
-            // For simplicity, we'll use a basic approach here
-            const matchedText = match.text();
-
-            // Try to get named captures
-            try {
-              // Replace meta-variables in the replacement string
-              const metaVars =
-                replacement.match(/\$\$?\$?[A-Z_][A-Z0-9_]*/g) || [];
-              for (const metaVar of metaVars) {
-                const varName = metaVar.replace(/^\$+/, "");
-                const captured = match.getMatch(varName);
-                if (captured) {
-                  // Escape $ in captured text to prevent JS replacement patterns
-                  // ($&, $', $`, $$) from being interpreted by replaceAll
-                  const safeText = captured.text().replace(/\$/g, '$$$$');
-                  finalReplacement = finalReplacement.replaceAll(
-                    metaVar,
-                    safeText,
-                  );
-                }
-              }
-            } catch {
-              // If meta-variable extraction fails, use pattern as-is
-            }
-
-            edits.push({
-              start: startOffset,
-              end: endOffset,
-              replacement: finalReplacement,
-              line: range.start.line + 1,
-              before: matchedText,
-            });
-          }
-
-          // Sort edits in reverse order to apply from end to start
-          edits.sort((a, b) => b.start - a.start);
-
-          let newContent = content;
-          for (const edit of edits) {
-            const before = newContent.slice(edit.start, edit.end);
-            newContent =
-              newContent.slice(0, edit.start) +
-              edit.replacement +
-              newContent.slice(edit.end);
-
-            changes.push({
-              file: filePath,
-              before,
-              after: edit.replacement,
-              line: edit.line,
-            });
-            totalReplacements++;
-          }
-
-          if (!dryRun && edits.length > 0) {
-            writeFileSync(filePath, newContent, "utf-8");
-          }
+          content = readFileSync(filePath, "utf-8");
+          matches = sg.parse(langEnum, content).root().findAll(pattern);
         } catch {
-          // Skip files that fail to parse
+          parseFailures++;
+          continue;
         }
+        if (matches.length === 0) continue;
+        let newContent = content;
+        const changes: { before: string; after: string; line: number }[] = [];
+        const fromEnd = matches
+          .map((match) => ({ match, range: match.range() }))
+          .sort((a, b) => b.range.start.index - a.range.start.index);
+        for (const { match, range } of fromEnd) {
+          const after = fillReplacement(replacement, match, content, multiNames);
+          newContent = newContent.slice(0, range.start.index) + after + newContent.slice(range.end.index);
+          changes.push({ before: match.text(), after, line: range.start.line + 1 });
+        }
+        plans.push({ file: filePath, content: newContent, changes });
       }
+
+      const changes: { file: string; before: string; after: string; line: number }[] = [];
+      let changedFiles = 0;
+      for (const plan of plans) {
+        if (!dryRun) {
+          try {
+            writeFileSync(plan.file, plan.content, "utf-8");
+          } catch {
+            // Skip files that cannot be written
+          }
+        }
+        changedFiles++;
+        for (const change of plan.changes) changes.push({ file: plan.file, ...change });
+      }
+
+      const notes =
+        (parseFailures ? `\n\n${parseFailures} file(s) could not be read or parsed and were skipped.` : "");
 
       if (changes.length === 0) {
         return {
           content: [
             {
               type: "text" as const,
-              text: `No matches found for pattern: ${pattern}\n\nSearched ${files.length} ${language} file(s) in ${path}`,
+              text:
+                `No matches found for pattern: ${pattern}\n\nSearched ${files.length} ${language} file(s) in ${path}` +
+                notes,
             },
           ],
         };
       }
 
       const mode = dryRun ? "DRY RUN (no changes applied)" : "CHANGES APPLIED";
-      const header = `${mode}\n\nFound ${totalReplacements} replacement(s) in ${files.length} file(s)\nPattern: ${pattern}\nReplacement: ${replacement}\n\n`;
+      const header = `${mode}\n\nFound ${changes.length} replacement(s) in ${changedFiles} file(s)\nPattern: ${pattern}\nReplacement: ${replacement}\n\n`;
 
       const changeList = changes
         .slice(0, 50)
@@ -715,6 +703,7 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
               header +
               changeList +
               footer +
+              notes +
               (dryRun ? "\n\nTo apply changes, run with dryRun: false" : ""),
           },
         ],

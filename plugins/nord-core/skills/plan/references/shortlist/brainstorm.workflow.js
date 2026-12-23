@@ -140,7 +140,20 @@ const SYNTH_SCHEMA = {
 }
 
 // ---------- helpers ----------
-const frameJson = (f) => JSON.stringify(f).slice(0, 6000)
+// j(): JSON for a prompt, cut to n characters (as in ../ideas/lab.workflow.js). A cut is never silent: log() says it
+// when it happens, and the result's `coverage` lists it (label = which block goes to which agent).
+const cuts = new Map() // `${label}:${kept}:${of}` -> { block, kept, of }
+const j = (label, x, n) => {
+  const s = JSON.stringify(x)
+  if (s.length > n) {
+    const k = `${label}:${n}:${s.length}`
+    if (!cuts.has(k)) log(`Input cut: ${label} — ${n} of ${s.length} chars reach the agents`)
+    cuts.set(k, { block: label, kept: n, of: s.length })
+  }
+  return s.slice(0, n)
+}
+const coverage = () => ({ complete: cuts.size === 0, cuts: [...cuts.values()] })
+const frameJson = (to, f) => j(`frame → ${to}`, f, 6000)
 function ideaKey(i) {
   return String(i.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 }
@@ -165,7 +178,7 @@ const ideaBatches = await parallel(
     agent(
       `You are the "${p.name}" ideator on a brainstorming panel.\n` +
         `Your lens: ${p.brief}\n\n` +
-        `Problem frame (JSON): ${frameJson(frame)}\n\n` +
+        `Problem frame (JSON): ${frameJson('ideators', frame)}\n\n` +
         `Produce ${IDEAS_EACH} distinct ideas that fit YOUR lens and respect the constraints. ` +
         `Each idea: a distinctive title, a 2-4 sentence pitch, and the core mechanism. ` +
         `Be bold and specific — overlap with conventional approaches is wasted output. No hedging, no lists of generic best practices.`,
@@ -196,7 +209,7 @@ const judged = await pipeline(
         agent(
           `You are a RED-TEAM critic on the "${c.lens}" lens. Your job is to KILL weak ideas, not to be kind.\n` +
             `Lens: ${c.brief}\n\n` +
-            `Problem frame (JSON): ${frameJson(frame)}\n` +
+            `Problem frame (JSON): ${frameJson('critics', frame)}\n` +
             `Idea: ${JSON.stringify({ title: idea.title, pitch: idea.pitch, mechanism: idea.mechanism })}\n\n` +
             `Attack it on your lens only. Decide kill=true/false, give the single strongest concrete objection, rate severity, ` +
             `and optionally note the minimal change that would salvage it. Be skeptical; default to kill when genuinely unconvinced.`,
@@ -217,7 +230,7 @@ const judged = await pipeline(
       .join(' | ')
     return agent(
       `You are the CHAMPION for an idea that survived adversarial review. Make it as strong as it honestly can be.\n` +
-        `Problem frame (JSON): ${frameJson(frame)}\n` +
+        `Problem frame (JSON): ${frameJson('champions', frame)}\n` +
         `Idea: ${JSON.stringify({ title: res.idea.title, pitch: res.idea.pitch, mechanism: res.idea.mechanism })}\n` +
         `Surviving objections to answer: ${objections || '(none significant)'}\n\n` +
         `Sharpen the pitch to its strongest honest form, directly rebut the strongest objection, and give the cheapest first test that would prove or kill it. Do not overclaim.`,
@@ -236,6 +249,7 @@ if (survivors.length === 0) {
     frame,
     survivors: [],
     dropped: dropped.map((d) => ({ title: d.idea.title, kills: d.kills, objections: d.votes.map((v) => v.reason) })),
+    coverage: coverage(),
     note: 'Every idea was killed in adversarial review. Loosen constraints, raise killThreshold, or reframe the problem.',
   }
 }
@@ -253,8 +267,8 @@ const survivorPayload = survivors.map((s) => ({
 }))
 const synthesis = await agent(
   `You are the synthesis lead closing an adversarial brainstorm. ${survivors.length} ideas survived red-team review.\n` +
-    `Problem frame (JSON): ${frameJson(frame)}\n` +
-    `Surviving ideas (JSON): ${JSON.stringify(survivorPayload).slice(0, 12000)}\n\n` +
+    `Problem frame (JSON): ${frameJson('synthesis', frame)}\n` +
+    `Surviving ideas (JSON): ${j('survivors → synthesis', survivorPayload, 12000)}\n\n` +
     `Do four things: (1) rank the strongest into a shortlist with effort, risk, a 0-100 promise score, and a first test; ` +
     `(2) propose 1-3 HYBRIDS that fuse complementary survivors into something stronger than either; ` +
     `(3) give one clear recommendation of what to do first and why; (4) list the open questions that most affect the choice. ` +
@@ -265,6 +279,7 @@ const synthesis = await agent(
 return {
   topic,
   frame,
+  coverage: coverage(), // every block j() cut: what the agents saw, of how much
   counts: { ideas: ideas.length, survived: survivors.length, dropped: dropped.length, personas: chosen.length, critics: critics.length, killThreshold: KILL_THRESHOLD },
   shortlist: synthesis.shortlist,
   hybrids: synthesis.hybrids || [],

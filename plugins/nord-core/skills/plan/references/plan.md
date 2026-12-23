@@ -85,7 +85,7 @@ const ask = async (prompt, opts) => {
 }
 
 const drafts = await parallel(LENSES.map(l => () =>
-  agent(`TASK: ${task}\n\nFIRST: restate the task in one sentence (taskRestatement) and list 2-3 outOfScope items. THEN draft an implementation plan.\nLens: ${l.key} — ${l.prompt}\n${GUARD}\nGround steps in the actual codebase, but stay on the task.`,
+  ask(`TASK: ${task}\n\nFIRST: restate the task in one sentence (taskRestatement) and list 2-3 outOfScope items. THEN draft an implementation plan.\nLens: ${l.key} — ${l.prompt}\n${GUARD}\nGround steps in the actual codebase, but stay on the task.`,
         { label:`draft:${l.key}`, phase:'Draft', schema:PLAN_SCHEMA })
     .then(p => ({ lens:l.key, plan:p }))))
 const valid = drafts.filter(Boolean).filter(d => d.plan)

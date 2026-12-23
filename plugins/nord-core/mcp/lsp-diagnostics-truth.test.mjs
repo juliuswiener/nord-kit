@@ -142,7 +142,9 @@ function check(name, ok, got) {
 }
 // --- Stand-ins for servers this machine does not have (yaml, rust-analyzer) --------------
 // One script, installed under the server's name. It reports every line holding "ERR".
-//   yaml-language-server  push only; says nothing about a text holding SILENT
+//   yaml-language-server  push only; says nothing about a text holding SILENT. Like
+//                         typescript-language-server it does not repeat a verdict on didChange,
+//                         and publishes an empty list the moment a document is closed
 //   rust-analyzer         pull is always empty; errors come as rustc's after didSave.
 //                         A crate path holding "loading" never reports it is ready.
 const fakes = join(dir, 'fakes');
@@ -157,7 +159,17 @@ const send = (m) => { const s = JSON.stringify({ jsonrpc: '2.0', ...m }); proces
 const errors = (uri, source) => texts.get(uri).split('\\n').flatMap((l, line) => l.includes('ERR')
   ? [{ range: { start: { line, character: 0 }, end: { line, character: 1 } }, severity: 1, source, message: source + ' says ERR' }] : []);
 const publish = (uri, diagnostics) => send({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics } });
-const changed = (uri, text) => { texts.set(uri, text); if (!rust && !text.includes('SILENT')) setTimeout(() => publish(uri, errors(uri, 'fake')), 200); };
+const said = new Map();
+const changed = (uri, text) => {
+  texts.set(uri, text);
+  if (rust || text.includes('SILENT')) return;
+  setTimeout(() => {
+    const found = errors(uri, 'fake'), line = JSON.stringify(found);
+    if (said.get(uri) === line) return;
+    said.set(uri, line);
+    publish(uri, found);
+  }, 200);
+};
 function handle({ id, method, params }) {
   if (method === 'initialize') {
     loading = rust && params.rootUri.includes('loading');
@@ -166,6 +178,7 @@ function handle({ id, method, params }) {
     else if (rust) send({ method: 'experimental/serverStatus', params: { quiescent: true } });
   } else if (method === 'textDocument/didOpen') changed(params.textDocument.uri, params.textDocument.text);
   else if (method === 'textDocument/didChange') changed(params.textDocument.uri, params.contentChanges[0].text);
+  else if (method === 'textDocument/didClose') { said.delete(params.textDocument.uri); if (!rust) publish(params.textDocument.uri, []); }
   else if (method === 'textDocument/diagnostic') send({ id, result: { kind: 'full', items: [] } });
   else if (method === 'textDocument/didSave' && rust && !loading) {
     const uri = params.textDocument.uri, progress = (kind) => send({ method: '$/progress', params: { token: 'rustAnalyzer/flycheck/0', value: { kind } } });
@@ -202,6 +215,18 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   check('3a push server, clean file (control)', clean(t), t);
   t = await ask('c.yaml');
   check('3b a server that never answers: not checked', !clean(t) && /not checked/i.test(t), t);
+  write('push/a.yaml', 'a: 2\n');
+  t = await ask('a.yaml');
+  check('3b2 changed and still clean is answered', clean(t), t);
+  write('push/d.yaml', 'd: 1\n');
+  t = await ask('a.yaml');
+  check('3b3 unchanged while another file changed is answered', clean(t), t);
+  write('push/a.yaml', 'a: ERR\n');
+  t = await ask('a.yaml');
+  check('3b4 the empty list of the close does not count', /fake says ERR/.test(t), t);
+  write('push/a.yaml', 'a: ERR still\n');
+  t = await ask('a.yaml');
+  check('3b5 and the same error again is reported', /fake says ERR/.test(t), t);
   write('push/a.yaml', 'a: SILENT\n');
   t = await ask('a.yaml');
   check('3c no answer about the new text: the old verdict does not count', !clean(t) && /not checked/i.test(t), t);
@@ -253,7 +278,7 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   // Without a tsc on PATH the classic push server is used; this one may stay silent.
   const bin = join(dir, 'classic');
   mkdirSync(bin);
-  for (const c of ['node', 'git', 'sh']) symlinkSync(execFileSync('sh', ['-c', `command -v ${c}`]).toString().trim(), join(bin, c));
+  for (const c of ['node', 'git', 'sh', 'which']) symlinkSync(execFileSync('sh', ['-c', `command -v ${c}`]).toString().trim(), join(bin, c));
   writeFileSync(join(bin, 'typescript-language-server'), FAKE, { mode: 0o755 });
   const n = server({ PATH: bin });
   write('quiet/a.ts', '// SILENT\n');

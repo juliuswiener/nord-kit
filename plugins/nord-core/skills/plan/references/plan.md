@@ -34,7 +34,7 @@ approach is not obvious.
 
 The result is **pending approval** — hand off to `implement --from plan` for execution.
 
-If `failed` is not empty, say so first: it names every agent that gave no answer. A draft in `unjudged` got no verdict; it was not rejected.
+If `failed` is not empty, say so first: it names every agent that gave no answer. A draft in `unjudged` got no verdict; it was not rejected. `plan: null` means the synthesis gave no answer: present `draft`, the unmerged winner.
 
 > Anti-drift design (planners anchor on salient repo state, not the task): every draft must
 > restate the task + name out-of-scope items first; the judge hard-gates off-task drafts to 0
@@ -107,9 +107,9 @@ if (!winner || winner.eff === 0) {
   return { error, unjudged, failed, ranked: scored.map(s => ({ lens:s.lens, onTask:s.onTask, score:s.score, reason:s.review&&s.review.onTaskReason })) }
 }
 const onTaskPlans = scored.filter(s => s.onTask)
-const final = await agent(`Synthesize ONE final implementation plan for THIS TASK: ${task}\n\nGUARD: the final plan MUST address the task above. Before writing, confirm the winning plan matches the task heading — if it drifted, correct it to address the actual task, do NOT carry the drift forward.\nBase it on the winning "${winner.lens}" plan, grafting from the other ON-TASK approaches ONLY what earns its complexity.\nGrafting only ever ADDS, so it needs a brake: for each idea you carry over, name what it buys. An idea that merely sounds thorough — a layer, a config knob, an abstraction for one caller, a failure mode nobody named — is left behind, and the final plan may be SIMPLER than the winner. The judges scored complexityFit for exactly this: the winner was chosen on quality, and a high score there does not mean the plan was the right size.\nNote key tradeoffs. Mark it pending approval.\nWinner (complexityFit ${winner.fit}): ${JSON.stringify(winner.plan)}\nOther on-task plans: ${JSON.stringify(onTaskPlans.slice(1).map(s => ({ lens:s.lens, score:s.score, complexityFit:s.fit, plan:s.plan })))}`,
+const final = await ask(`Synthesize ONE final implementation plan for THIS TASK: ${task}\n\nGUARD: the final plan MUST address the task above. Before writing, confirm the winning plan matches the task heading — if it drifted, correct it to address the actual task, do NOT carry the drift forward.\nBase it on the winning "${winner.lens}" plan, grafting from the other ON-TASK approaches ONLY what earns its complexity.\nGrafting only ever ADDS, so it needs a brake: for each idea you carry over, name what it buys. An idea that merely sounds thorough — a layer, a config knob, an abstraction for one caller, a failure mode nobody named — is left behind, and the final plan may be SIMPLER than the winner. The judges scored complexityFit for exactly this: the winner was chosen on quality, and a high score there does not mean the plan was the right size.\nNote key tradeoffs. Mark it pending approval.\nWinner (complexityFit ${winner.fit}): ${JSON.stringify(winner.plan)}\nOther on-task plans: ${JSON.stringify(onTaskPlans.slice(1).map(s => ({ lens:s.lens, score:s.score, complexityFit:s.fit, plan:s.plan })))}`,
       { label:'synthesize', phase:'Synthesize', schema:PLAN_SCHEMA })
-return { winningLens: winner.lens, ranked: scored.map(s => ({ lens:s.lens, onTask:s.onTask, score:s.score, complexityFit:s.fit, eff:s.eff })), plan: final, unjudged, failed }
+return { winningLens: winner.lens, ranked: scored.map(s => ({ lens:s.lens, onTask:s.onTask, score:s.score, complexityFit:s.fit, eff:s.eff })), plan: final, ...(final ? {} : { draft: winner.plan }), unjudged, failed }
 ```
 
 ## `--deep` → `deep.md`

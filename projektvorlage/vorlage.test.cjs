@@ -58,6 +58,28 @@ const read = (dir, rel) => fs.readFileSync(path.join(dir, rel), "utf8");
   check("typescript: die Anleitung nennt `npm test`", read(dir, "CLAUDE.md").includes("`npm test`"));
 }
 
+// Python: die Kopie testet sich selbst, nicht die Vorlage.
+if (has("command -v pytest")) {
+  const dir = project("python");
+  check("python: die Anleitung legt die Kategorie an", read(dir, "CLAUDE.md").includes("mkdir -p atoms/<kategorie>"));
+  const kopie = run(dir, "mkdir -p atoms/text && cp -r atoms/_template/example atoms/text/count && cp -r features/_template features/zaehlen");
+  check("python: kopieren geht", kopie.rc === 0, kopie.out);
+  const heil = run(dir, "pytest -q -p no:cacheprovider");
+  check("python: heile Kopien sind gruen", heil.rc === 0, heil.out);
+
+  const atom = read(dir, "atoms/text/count/main.py");
+  write(dir, "atoms/text/count/main.py", "def run(:\n");
+  const a = run(dir, "pytest -q -p no:cacheprovider");
+  check("python: kaputtes kopiertes Atom ist rot", a.rc !== 0, a.out);
+  write(dir, "atoms/text/count/main.py", atom);
+
+  write(dir, "features/zaehlen/models.py", "class (:\n");
+  const f = run(dir, "pytest -q -p no:cacheprovider");
+  check("python: kaputtes kopiertes Feature ist rot", f.rc !== 0, f.out);
+} else {
+  skipped.push("python: pytest fehlt");
+}
+
 console.log(skipped.map((s) => `NICHT GEPRUEFT: ${s}`).join("\n"));
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(failed ? `${failed} FAIL` : skipped.length ? `gruen, aber ${skipped.length} Teil(e) NICHT GEPRUEFT` : "alles gruen");

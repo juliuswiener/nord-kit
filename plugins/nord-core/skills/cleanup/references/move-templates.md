@@ -67,9 +67,9 @@ Once approved, execute changes systematically:
 
 1. **Start with low-risk operations** (documentation moves with no dependencies)
 2. **Handle file moves/renames**:
-   - Use Bash tool with appropriate commands
+   - `git mv`, for an untracked file `mv -n`; never over an existing target
    - Verify destination directories exist (create if needed)
-   - Confirm each operation succeeded
+   - Confirm each operation succeeded: the target is there, the source is gone
 3. **Update all dependencies immediately** after each move
 4. **Consolidate files** when merging documentation
 5. **Apply naming conventions** consistently
@@ -151,11 +151,12 @@ Provide a comprehensive summary:
 1. [file_path] - [reason]
 
 ### Validation Results
-✓ All file operations successful
-✓ No broken dependencies detected
-✓ All imports resolve correctly
-✓ Configuration files valid
-[Any validation command outputs]
+[one line per check: command -> result; a check that did not run says "not run" and why]
+- File operations: [count] planned, [count] done, [list of what was skipped or failed]
+- Old paths: [grep] -> [hits]
+- Build and imports: [command] -> [result]
+- Tests: [command] -> [passed], collected [before] -> [after]
+- Configuration files: [command] -> [result]
 
 ### Recommendations
 - [Any follow-up suggestions]
@@ -171,6 +172,7 @@ Provide a comprehensive summary:
 **Keep in root:**
 - README.md (main project documentation entry point)
 - LICENSE (if present)
+- Whatever a tool or platform reads at a fixed place: CLAUDE.md, AGENTS.md, CHANGELOG.md, CONTRIBUTING.md, SECURITY.md, CODE_OF_CONDUCT.md, all of .claude/
 - .gitignore, .env, .env.example
 - docker-compose.yml, docker-compose.prod.yml
 - Package manager files: pyproject.toml, package.json, requirements.txt, Cargo.toml
@@ -179,7 +181,7 @@ Provide a comprehensive summary:
 - Essential startup scripts: start.sh, stop.sh (if widely used)
 
 **Move to .dev-docs/:**
-- All markdown documentation except README.md
+- Markdown documentation that is not on the keep list
 - Planning documents, architecture docs
 - Implementation summaries and status reports
 - Test results and analysis

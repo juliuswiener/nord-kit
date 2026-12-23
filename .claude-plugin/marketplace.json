@@ -59,6 +59,18 @@
       ]
     },
     {
+      "name": "exa",
+      "description": "Exa web search and page fetch over the hosted MCP server, with the API key from Infisical.",
+      "version": "1.0.0",
+      "source": "./plugins/exa",
+      "category": "productivity",
+      "tags": [
+        "web",
+        "search",
+        "mcp"
+      ]
+    },
+    {
       "name": "oh-my-claudecode",
       "description": "nord fork of oh-my-claudecode: multi-agent runtime (trace/sciomc/CLI). Planning, cleanup, skill-authoring and the ralph/team/autopilot execution modes pruned \u2014 superseded by nord-core (the three execution modes are nord-core's `implement --from goal|plan` since 1.45.0).",
       "source": {

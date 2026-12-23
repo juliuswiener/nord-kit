@@ -1,0 +1,12 @@
+{
+  "name": "exa",
+  "description": "Exa web search and page fetch over the hosted MCP server. The API key comes from Infisical at connect time.",
+  "version": "1.0.0",
+  "mcpServers": {
+    "exa": {
+      "type": "http",
+      "url": "https://mcp.exa.ai/mcp?client=claude-code-plugin",
+      "headersHelper": "${CLAUDE_PLUGIN_ROOT}/bin/headers.sh"
+    }
+  }
+}

@@ -91,6 +91,7 @@ const VERDICT_SCHEMA = { type:'object', properties:{ isReal:{type:'boolean'}, re
 
 // ponytail: a verdict that contradicts itself is kept, unverified, because no real verdict yet shows which side errs. Upgrade path: let the side that proves right win.
 const contradicts = v => (v?.checked === 'confirmed' && v?.isReal === false) || (v?.checked === 'refuted' && v?.isReal === true)
+const failed = [] // agents that gave no answer: `verify:` = a finding nobody checked
 const results = await pipeline(
   DIMENSIONS,
   d => agent(`Review this web UI for ${d.key} issues.\nTARGET: ${target}\nA11y tool-gate output the caller already collected (a tool run, do not re-argue it): ${toolFindings}\nFor a finding that restates a line of it, tag toolVerified:true and copy that line into toolEvidence. If you ran a tool yourself, tag toolVerified:true and put the command and the output line that proves it into toolEvidence. A finding without toolEvidence is verified like any other.\n${d.prompt}\nReport concrete findings with a precise location (selector / file:line / tile-path). Severity: blocker = fails a Level A criterion AND blocks a core citizen task; critical = Level A failure or task-blocking UX; high = Level AA failure; medium/low = lesser. No praise, no nits.`,
@@ -103,6 +104,8 @@ const results = await pipeline(
       ? Promise.resolve({ ...f, dimension:d.key, verdict:{ isReal:true, checked:'tool-reported', reason:'tool-reported (toolEvidence, not rerun)' } })
       : agent(`Verify this ${d.key} finding. If it is machine-checkable (contrast, alt/label presence, ARIA validity, lang, target size), RE-CHECK it against the actual page/DOM/tile — holds → checked="confirmed", does not → checked="refuted". If it is a judgement (usability, plain-language, visual, trust), set checked="na" and adversarially REFUTE it — default isReal=false if the impact is overstated or the citizen would not actually be blocked.\nFinding: "${f.title}" @ ${f.where}${f.wcagSC ? ' ['+f.wcagSC+']' : ''} — ${f.detail}`,
             { label:`verify:${d.key}`, phase:'Verify', schema:VERDICT_SCHEMA })
+        .catch(() => null) // a dead verifier is no verdict: without this its thunk goes null and the finding vanishes
+        .then(v => { if (!v) failed.push(`verify:${d.key}: ${f.title}`); return v })
         // a verifier that returns null, or a verdict whose isReal is no boolean and that sets no checked confirmed/refuted, left no verdict: the finding stays, labelled checked:'unverified' (this script's own label, not in the verifier's enum)
         // so does a verdict whose checked and isReal contradict each other (confirmed + isReal:false, refuted + isReal:true): which of the two is right is not known
         .then(v => ({ ...f, dimension:d.key, verdict: !contradicts(v) && (typeof v?.isReal === 'boolean' || v?.checked === 'confirmed' || v?.checked === 'refuted') ? v : { isReal:true, checked:'unverified', reason: contradicts(v) ? 'the verifier contradicted itself (checked vs isReal); kept, unverified' : 'the verifier returned no verdict; kept, unverified' } }))) ))
@@ -115,10 +118,12 @@ const confirmed = results.flat().filter(Boolean).filter(f => {
   return !!v.isReal
 })
 confirmed.sort((a,b) => (order[a.severity]??9) - (order[b.severity]??9))
-return { count: confirmed.length, findings: confirmed }
+return { count: confirmed.length, findings: confirmed, failed }
 ```
 
 ## After the workflow returns
+
+If `failed` is not empty, say so first: a `verify:` entry is a finding nobody checked.
 
 1. **Conformance verdict** — estimate against WCAG 2.2 AA:
    `Fails A` (any unmitigated Level A failure) · `Fails AA` (A ok, AA gaps) · `AA with gaps` (minor/edge) ·

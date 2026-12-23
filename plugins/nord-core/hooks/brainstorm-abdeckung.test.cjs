@@ -101,6 +101,38 @@ function observe(run) {
     Boolean(allKilled.out.coverage) && allKilled.out.coverage.complete === false && allKilled.out.coverage.cuts.length > 0, [`coverage=${JSON.stringify(allKilled.out.coverage) || "(missing)"}`]);
   kase("C5", "shortlist.md: the 'After the workflow returns' steps name `coverage`", /`coverage/.test(AFTER), [`section found: ${AFTER.length > 0}`]);
 
+  // ---- V*: a critic that gave no verdict is no vote (Nr. 3). 3 critics, kill threshold 2. ----
+  const dead = () => { throw new Error("agent died"); };
+  const K = { kill: true, reason: "no", severity: "high" };
+  const P = { kill: false, reason: "fine", severity: "low" };
+  // vote(a, b, c): the answers of the feasibility, desirability and risk critics for the one idea; a function = a dead agent.
+  const vote = (a, b, c) => go({ answer: (l) => {
+    const v = { "attack:feasibility": a, "attack:desirability": b, "attack:risk": c };
+    return l in v ? { get value() { return typeof v[l] === "function" ? v[l]() : v[l]; } } : undefined;
+  } });
+  const where = (r) => ({
+    survived: (r.out.survivors || []).map((x) => x.title).join(),
+    dropped: (r.out.dropped || []).map((x) => x.title).join(),
+    unchecked: (r.out.unchecked || []).map((x) => x.title).join(),
+    champion: r.labels.some((l) => l.startsWith("defend:")),
+  });
+  const show = (o) => Object.entries(o).map(([k, r]) => `${k}: ${JSON.stringify(where(r))}${r.threw ? ` threw ${r.threw}` : ""}`);
+  const open = {
+    "all null": await vote(null, null, null), "all dead": await vote(dead, dead, dead), "all {}": await vote({}, {}, {}),
+    "kill, keep, null": await vote(K, P, null), "keep, null, dead": await vote(P, null, dead),
+  };
+  kase("V1", "too many votes missing to decide (the missing ones could still kill): the idea is in `unchecked`, not survived, not dropped, and gets no champion",
+    Object.values(open).every((r) => { const w = where(r); return !r.threw && w.unchecked === "Alpha" && w.survived === "" && w.dropped === "" && !w.champion; }), show(open));
+  kase("V2", "only unchecked ideas: the note does not say that every idea was killed",
+    typeof open["all null"].out.note === "string" && !/every idea was killed/i.test(open["all null"].out.note), [`note: ${open["all null"].out.note}`]);
+  const decided = { "kill, kill, null": await vote(K, K, null), "keep, keep, null": await vote(P, P, null) };
+  const kk = where(decided["kill, kill, null"]), pp = where(decided["keep, keep, null"]);
+  kase("V3", "control: missing votes that cannot change the outcome leave it decided (2 kills + 1 missing = dropped, 2 keeps + 1 missing = survived)",
+    kk.dropped === "Alpha" && kk.unchecked === "" && kk.survived === "" && pp.survived === "Alpha" && pp.unchecked === "" && pp.champion, show(decided));
+  const champ = decided["keep, keep, null"].prompts[decided["keep, keep, null"].labels.findIndex((l) => l.startsWith("defend:"))] || "";
+  kase("V4", "a missing critic is no objection: the champion reads no 'undefined'", champ !== "" && !champ.includes("undefined"), [`champion prompt: ${champ.slice(champ.indexOf("Surviving objections"), champ.indexOf("Surviving objections") + 120)}`]);
+  kase("V5", "shortlist.md: the 'After the workflow returns' steps name `unchecked`", /`unchecked`/.test(AFTER), []);
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

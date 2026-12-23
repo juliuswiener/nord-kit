@@ -131,6 +131,34 @@ const blocks = (r) => keys(r.cut.map((s) => s.block));
   kase("D1", "ideas.md: the 'After the workflow returns' steps name `coverage`",
     /coverage/.test(after), [`section found: ${after.length > 0}`]);
 
+  // ---- K*: a card behind the board cut stays on the board (ticket "skills-von-nord-core-verlieren-ergebnisse-still-...", audit r-kit-skills Nr. 8) ----
+  // The curator's answer replaces the board, but it only saw the board's first characters.
+  const card = (n) => ({ title: `card-${n}`, summary: `${n} `.padEnd(400, "s") });
+  const first = Array.from({ length: 40 }, (_, n) => card(n));
+  const seenByCurator = [];
+  const curate = async (prompt, opts) => {
+    const l = opts.label;
+    if (l === "frame") return { brief: "b", directions: [], seed_questions: [] };
+    if (l.startsWith("discuss-")) return { new_ideas: [], builds: [], research_requests: [] };
+    if (l === "weave-r1") return { board: first, questions: [] };
+    if (l.startsWith("weave-")) {
+      // an honest curator: returns what it was shown whole (it fuses card-0 away), plus one new card
+      const whole = [...first, { title: "new-weave-r2", summary: "s" }].filter((c) => prompt.includes(JSON.stringify(c)));
+      seenByCurator.push(whole.length);
+      return { board: [...whole.filter((c) => c.title !== "card-0"), { title: `new-${l}`, summary: "s" }], questions: [] };
+    }
+    return { themes: [], most_promising: [], plan_brief: "BRIEF" };
+  };
+  const kept = await runScript(SRC, { topic: "T", rounds: 3, thinkers: 2, research: false }, curate);
+  const titles = kept.out.board.map((c) => c.title);
+  const lost = first.slice(1).filter((c) => !titles.includes(c.title)).map((c) => c.title);
+  kase("K0", "control: the curator was shown only a part of the 40 cards", seenByCurator.length === 2 && seenByCurator.every((n) => n > 1 && n < 30), [`shown whole per round: ${seenByCurator}`]);
+  kase("K1", "every card the curator did not see whole is still on the final board, unchanged and once",
+    lost.length === 0 && new Set(titles).size === titles.length && JSON.stringify(kept.out.board.find((c) => c.title === "card-39")) === JSON.stringify(card(39)),
+    [`lost ${lost.length}: ${lost.slice(0, 6).join(" ")} ; duplicates: ${titles.length - new Set(titles).size}`]);
+  kase("K2", "control: a card the curator saw whole and left out stays out (it was fused), the curator's new cards are there",
+    !titles.includes("card-0") && titles.includes("new-weave-r2") && titles.includes("new-weave-r3"), [`titles: ${titles.slice(0, 5).join(" ")} …`]);
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

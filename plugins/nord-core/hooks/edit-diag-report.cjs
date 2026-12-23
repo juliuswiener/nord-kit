@@ -151,8 +151,11 @@ function say(text) {
 // Same layout as slotFor() in edit-diag-capture.cjs.
 function slotFor(input, file) {
   const owner = [input.session_id || "nosession", input.agent_id].filter(Boolean).join("-").replace(/[^A-Za-z0-9_-]/g, "_");
-  const dir = path.join(os.tmpdir(), `nord-edit-diag-${process.getuid ? process.getuid() : 0}`, owner);
-  fs.mkdirSync(dir, { recursive: true });
+  const base = path.join(os.tmpdir(), `nord-edit-diag-${process.getuid ? process.getuid() : 0}`);
+  const dir = path.join(base, owner);
+  // A stash is a copy of a whole file, maybe one with keys. chmod: an older version left 0755.
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(base, 0o700);
   return path.join(dir, crypto.createHash("sha256").update(file).digest("hex").slice(0, 32) + ".json");
 }
 

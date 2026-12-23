@@ -44,8 +44,11 @@ const SLOT_MAX_AGE_MS = 15 * 60 * 1000;
 // paths from tool_calls. Same layout as slotFor() in edit-diag-report.cjs.
 function slotFor(input, file) {
   const owner = [input.session_id || "nosession", input.agent_id].filter(Boolean).join("-").replace(/[^A-Za-z0-9_-]/g, "_");
-  const dir = path.join(os.tmpdir(), `nord-edit-diag-${process.getuid ? process.getuid() : 0}`, owner);
-  fs.mkdirSync(dir, { recursive: true });
+  const base = path.join(os.tmpdir(), `nord-edit-diag-${process.getuid ? process.getuid() : 0}`);
+  const dir = path.join(base, owner);
+  // A stash is a copy of a whole file, maybe one with keys. chmod: an older version left 0755.
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.chmodSync(base, 0o700);
   return path.join(dir, crypto.createHash("sha256").update(file).digest("hex").slice(0, 32) + ".json");
 }
 
@@ -83,7 +86,7 @@ try {
     text: existed ? fs.readFileSync(file, "utf8") : "",
     at: Date.now(),
     prompt_id: input.prompt_id,
-  }));
+  }), { mode: 0o600 });
 } catch {
   // Unreadable (binary, permissions, race). The report will find no usable
   // stash and will say the baseline is unknown instead of inventing one.

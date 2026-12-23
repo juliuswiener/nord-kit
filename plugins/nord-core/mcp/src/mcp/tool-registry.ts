@@ -40,6 +40,7 @@ export interface ToolDef {
   schema: z.ZodRawShape | z.ZodObject<z.ZodRawShape>;
   handler: (
     args: unknown,
+    extra?: { signal?: AbortSignal },
   ) => Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }>;
 }
 

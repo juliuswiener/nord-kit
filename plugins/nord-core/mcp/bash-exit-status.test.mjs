@@ -264,6 +264,36 @@ try {
     const full = await bash('echo full', { run_in_background: true });
     check('5c five live jobs still fill the limit', failed(full) && /limit reached \(5\/5\)/.test(full.text), full.text);
   });
+
+  // ── 6: cancelling a call, or ending the server, ends the command ──────────────────────────────
+  const slow = 'echo up > started; sleep 3; echo ran > marker';
+  const until = async (file) => { for (let i = 0; i < 100 && !existsSync(file); i++) await sleep(50); return existsSync(file); };
+  await withServer(async ({ root, start, send, bash }) => {
+    const r = start('Bash', { command: slow });
+    await until(join(root, 'started'));
+    send({ method: 'notifications/cancelled', params: { requestId: r.id, reason: 'test' } });
+    await sleep(4000);
+    check('6a a cancelled command is ended', existsSync(join(root, 'started')) && !existsSync(join(root, 'marker')), 'marker written');
+    const next = await bash('echo next');
+    check('6b the server answers the next call', ran(next, 'next'), next.text);
+  });
+  for (const [name, stop] of [
+    ['6c closing stdin', (child) => child.stdin.end()],
+    ['6d SIGTERM to the server', (child) => child.kill('SIGTERM')],
+    ['6e SIGINT to the server', (child) => child.kill('SIGINT')],
+    // No SIGHUP case: it does not end the server (the LSP client's handler takes the signal).
+  ]) {
+    await withServer(async ({ root, child, exited, start, background }) => {
+      const job = await background('sleep 3; echo ran > survivor');
+      start('Bash', { command: slow });
+      await until(join(root, 'started'));
+      stop(child);
+      await exited;
+      await sleep(4000);
+      check(`${name} ends the running command`, existsSync(join(root, 'started')) && !existsSync(join(root, 'marker')), 'marker written');
+      check(`${name} leaves the background job alone`, !!job.jobId && existsSync(join(root, 'survivor')), job.text);
+    });
+  }
 } catch (e) {
   console.error(`bash-exit-status: could not run: ${e?.stack ?? e}`);
   process.exit(2);

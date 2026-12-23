@@ -205,7 +205,15 @@ interface ForegroundResult {
   memNotice: string | null;
 }
 
-function runForeground(command: string, cwd: string, timeoutMs: number): Promise<ForegroundResult> {
+/** Process groups of foreground commands that are still running. Background jobs are not listed. */
+const foreground = new Set<number>();
+
+/** For a server that ends: a foreground command has nobody left to answer to, or to time it out. */
+export async function killForegroundCommands(): Promise<void> {
+  await Promise.all([...foreground].map((pid) => gracefulKill(pid, 2000)));
+}
+
+function runForeground(command: string, cwd: string, timeoutMs: number, signal?: AbortSignal): Promise<ForegroundResult> {
   return new Promise((resolveRun) => {
     const inv = IS_WINDOWS ? null : shellInvocation(foregroundPrelude() + command);
     const child = IS_WINDOWS
@@ -234,15 +242,33 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
       (side as NodeJS.ReadableStream).on('data', (b: Buffer) => cwdChunks.push(b));
     }
 
-    const finish = (code: number | null, signal: NodeJS.Signals | null): void => {
+    const pid = child.pid;
+    if (pid) foreground.add(pid);
+    let killing = false;
+    // The pid stays listed until the kill is through: the leader can be gone before its group is.
+    const kill = (): void => {
+      if (!pid) return;
+      killing = true;
+      void gracefulKill(pid, 2000).finally(() => foreground.delete(pid));
+    };
+    if (signal?.aborted) kill();
+    else signal?.addEventListener('abort', kill, { once: true });
+    /** The command is over: a later cancel or shutdown leaves what it backgrounded alone. */
+    const release = (): void => {
+      signal?.removeEventListener('abort', kill);
+      if (pid && !killing) foreground.delete(pid);
+    };
+
+    const finish = (code: number | null, exitSignal: NodeJS.Signals | null): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       clearTimeout(drainTimer);
+      release();
       const reported = Buffer.concat(cwdChunks).toString('utf8').trim();
       resolveRun({
         code,
-        signal,
+        signal: exitSignal,
         stdout: stdout.result(),
         stderr: stderr.result(),
         reportedCwd: reported || null,
@@ -254,7 +280,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
 
     const timer = setTimeout(() => {
       timedOut = true;
-      if (child.pid) void gracefulKill(child.pid, 2000);
+      kill();
     }, timeoutMs);
 
     // 'close' waits for every stdio pipe to drain, which is what we want — but a
@@ -265,6 +291,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
       // The command is over; only its output is still being drained, and that is no timeout.
       clearTimeout(timer);
       clearTimeout(drainTimer);
+      release();
       drainTimer = setTimeout(() => finish(code, signal), 2000);
     });
     child.on('close', (code, signal) => finish(code, signal));
@@ -341,7 +368,7 @@ export const bashTool: ToolDefinition<{
       .optional(),
   },
 
-  async handler(args): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> {
+  async handler(args, extra): Promise<{ content: Array<{ type: 'text'; text: string }>; isError?: boolean }> {
     const command = String(args?.command ?? '').trim();
     if (!command) return text('command is required.', true);
 
@@ -393,14 +420,15 @@ export const bashTool: ToolDefinition<{
     }
 
     try {
-      const result = await runForeground(command, cwd, timeoutMs);
+      const result = await runForeground(command, cwd, timeoutMs, extra?.signal);
 
       // An explicit `cwd` argument scopes the whole call, so the reported $PWD
       // must not leak into the persisted session directory — otherwise a
       // one-off `cwd:"other"` silently relocates every later call.
       let cwdChanged: string | null = null;
       let cwdDiscarded: string | null = null;
-      if (!args?.cwd && !result.timedOut && result.reportedCwd) {
+      // Nor does a cancelled call move it: the caller never sees the answer that would say so.
+      if (!args?.cwd && !result.timedOut && !extra?.signal?.aborted && result.reportedCwd) {
         try {
           const resolved = resolveUnderRoot(root, result.reportedCwd);
           if (resolved !== (sessionCwd ?? root)) {

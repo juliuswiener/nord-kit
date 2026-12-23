@@ -105,7 +105,7 @@ if (!routing.trim()) {
     'CLEANUP: nord-core:cleanup. No default — say --remove (delete dead code, verified safe first) or --move files|modules (relocate). Quick alternative: /simplify.',
     'DIAGNOSE: nord-core:diagnose — competing hypotheses against each other, ending at the one probe that settles what is open. It does NOT apply the fix. For a failure you can already reproduce and localise, the debugger agent is enough.',
     'RESEARCH: nord-core:research. Default = this repo (local only, never the web) | --web = docs/APIs/specs | fallback->native WebSearch/WebFetch. Das Turnier startet viele Agenten, rund 15-fache Token.',
-    'VERIFY->nord-core:verify. COMMIT MESSAGE->nord-core:commit-message (writes the message, does not commit). ABORT A LOOP->nord-core:abort. MEMORY->vault decisions first, claude-mem mem-search only when the vault names nothing. ORIENT->nord-core:orient (ranks symbols; graphify relates them). TTY->nord-core:interactive.',
+    'VERIFY->nord-core:verify. COMMIT MESSAGE->nord-core:commit-message (writes the message, does not commit). ABORT A LOOP->nord-core:abort. MEMORY->vault decisions first, mcp__plugin_nord-mem_mcp-search__search only when the vault names nothing. ORIENT->nord-core:orient (ranks symbols; graphify relates them). TTY->nord-core:interactive.',
     'NOT loaded: nord-web, nord-dev, nord-ee are off in settings.json — do not reach for their tools.',
   ].join('\n');
 }

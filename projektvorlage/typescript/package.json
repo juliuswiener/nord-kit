@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node -e \"process.features.typescript||(console.error('Dieses Node fuehrt kein TypeScript aus: Node ab 22.18 noetig.'),process.exit(1))\" && node --test"
   }
 }

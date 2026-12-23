@@ -48,7 +48,7 @@ if [ -z "$sprache" ]; then
   echo
   echo "  Sprache?"
   echo "    1) python      pytest, atoms/<kat>/<name>/main.py"
-  echo "    2) typescript  node --test, kein Build-Schritt"
+  echo "    2) typescript  npm test (Node ab 22.18), kein Build-Schritt"
   echo "    3) go          go build && go test, Einstiegspunkt Run"
   echo "    4) rust        cargo test, Schichten unter src/"
   echo
@@ -121,7 +121,7 @@ git -C "$dir" config core.hooksPath .githooks
 
 case "$sprache" in
   python)     pruef="pytest" ;;
-  typescript) pruef="node --test" ;;
+  typescript) pruef="npm test" ;;
   go)         pruef="go build ./... && go test ./..." ;;
   rust)       pruef="cargo test" ;;
 esac

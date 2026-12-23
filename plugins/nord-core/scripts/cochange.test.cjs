@@ -10,7 +10,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
-const { execFileSync } = require("child_process");
+const { execFileSync, spawnSync } = require("child_process");
 
 const CC = path.join(__dirname, "cochange.cjs");
 const WP = path.join(__dirname, "work-package.cjs");
@@ -165,6 +165,28 @@ const SECTIONS = {
     const again = cc.update(r.root, { now: NOW, halfLifeDays: 180, maxSymbols: 4, minCount: 2, onCommit: () => spawned++ });
     check("inkrementell: a second update touches no commit", spawned === 0 && Object.keys(again.commits).length === Object.keys(up.commits).length);
     fs.rmSync(r.root, { recursive: true, force: true });
+  },
+
+  // Review b1-5 Nr. 6: without ast-grep the run cached "no symbols" for every commit, for good.
+  ohneastgrep() {
+    const r = mkRepo();
+    r.commit(["A1", "B1"], 10, "c1");
+    writeGraph(r.root);
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "cochange-nurgit-"));
+    fs.symlinkSync(execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim(), path.join(bin, "git"));
+    const file = path.join(r.root, "graphify-out/cochange.json");
+    const run = (cmd) => spawnSync(process.execPath, [CC, cmd, "--repo", r.root], { encoding: "utf8", env: { ...process.env, PATH: bin } });
+    const b = run("build");
+    check("ohneastgrep: build fails, names ast-grep and writes nothing",
+      b.status !== 0 && b.stderr.includes("ast-grep fehlt im PATH") && !fs.existsSync(file), `exit ${b.status} ${b.stdout}`);
+    cc.build(r.root, {});
+    const before = fs.readFileSync(file, "utf8");
+    r.commit(["A1", "C1"], 1, "c2");
+    const u = run("update");
+    check("ohneastgrep: update fails and leaves the overlay as it was",
+      u.status !== 0 && fs.readFileSync(file, "utf8") === before, `exit ${u.status} ${u.stdout}`);
+    fs.rmSync(r.root, { recursive: true, force: true });
+    fs.rmSync(bin, { recursive: true, force: true });
   },
 
   echt() {

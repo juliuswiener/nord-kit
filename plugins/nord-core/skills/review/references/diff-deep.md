@@ -55,13 +55,14 @@ Dimension reviewers surface ALL findings annotated with `severity` + `confidence
 
 **Verify = reproducer-gate first, adversarial second.** Where a finding can be reduced to a runnable check, the verifier writes + runs a minimal failing test/repro and reports the result: it fails as predicted → finding counts as REAL without a vote (`reproduced:confirmed`); it doesn't trigger → dropped (`reproduced:refuted`). The report counts only with the command in `reproCmd`; the workflow takes it as reported and does not rerun `reproCmd`. Findings that are genuinely non-runnable (design/perf judgement), and reports without a command, fall back to the adversarial REFUTE vote (`reproduced:na` → `isReal`). A reproduction that ran beats a plausible argument; one that is only reported is a claim, which is why the command is in the output.
 
-**Confidence scale (anchored).** The `confidence` enum ships tied to the evidence
-tier it survived, never a bare label:
+**Confidence scale (anchored).** The workflow sets `confidence` on every returned finding from the
+verifier's verdict; the reviewer's own rating is dropped. The tiers:
 - **high** — `reproduced:confirmed` with its `reproCmd` (the verifier reports a failing repro that ran as
   predicted) OR a deterministic `lsp_diagnostics` type error. Reported as run, not only argued.
 - **medium** — `reproduced:na` + adversarial `isReal=true`: argued and survived the refute vote, but no
   executed reproduction.
-- **low** — author-could-refute-with-context → routes to **Open Questions**, not asserted as a finding.
+- **low** — author-could-refute-with-context (you decide that in Phase A) → routes to **Open Questions**, not asserted as a finding.
+- **unverified** — no verdict came back: no tier.
 
 Nothing is `high` without the top evidence tier (a reported run repro or a deterministic checker) — survival
 of an argument alone caps at `medium`.
@@ -129,7 +130,9 @@ const confirmed = results.flat().filter(Boolean).filter(f => {
   return !!v.isReal
 })
 confirmed.sort((a,b) => (order[a.severity]??9) - (order[b.severity]??9))
-return { count: confirmed.length, findings: confirmed, failed }
+// the anchored scale, from the verdict: a reviewer rates its own finding before anyone has checked it
+const tier = v => v.reproduced === 'unverified' ? 'unverified' : ran(v) && v.reproduced === 'confirmed' ? 'high' : 'medium'
+return { count: confirmed.length, findings: confirmed.map(f => ({ ...f, confidence: tier(f.verdict) })), failed }
 ```
 
 ---
@@ -138,14 +141,14 @@ return { count: confirmed.length, findings: confirmed, failed }
 
 ### Phase A — Self-Audit
 
-Re-evaluate each CRITICAL/HIGH confirmed finding before output. Use the `confidence` field from FINDINGS_SCHEMA (high/medium/low):
-1. Confidence: HIGH / MEDIUM / LOW (matches the schema field — low-confidence CRITICAL/HIGH findings do NOT block the verdict; move them to Open Questions)
-2. "Could the author immediately refute this with context I'm missing?" YES / NO
-3. "Is this a genuine flaw or a stylistic preference?" FLAW / PREFERENCE
+Re-evaluate each CRITICAL/HIGH confirmed finding before output. Its `confidence` is the tier the workflow set (scale above); do not re-rate it.
+1. "Could the author immediately refute this with context I'm missing?" YES / NO
+2. "Is this a genuine flaw or a stylistic preference?" FLAW / PREFERENCE
 
 Rules:
-- LOW confidence → move to **Open Questions** (not blocking verdict)
-- Author-could-refute + no hard evidence → move to **Open Questions**
+- `high` or `medium` → blocks: REQUEST CHANGES (table in `diff.md`)
+- `unverified` → nobody checked it: name it and do not APPROVE over it, COMMENT at best
+- Author-could-refute + no hard evidence → `low`, move to **Open Questions** (does not block the verdict)
 - PREFERENCE → downgrade to LOW or remove
 
 ### Phase B — Realist Check

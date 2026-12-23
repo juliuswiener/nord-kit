@@ -37,9 +37,9 @@ These three hold for whatever cell you picked:
    agent that reads the cited place for the findings it checks; no script checks that the
    file or line exists.
 2. **One severity vocabulary.** CRITICAL / HIGH / MEDIUM / LOW, and the verdict follows
-   from it: APPROVE (no CRITICAL or HIGH at high confidence) · REQUEST CHANGES
-   (CRITICAL or HIGH at high confidence) · COMMENT (only LOW/MEDIUM). A CRITICAL or HIGH
-   at LOW confidence goes under **Open Questions** — surfaced, but a verdict never rests
+   from it: APPROVE (no CRITICAL or HIGH at high or medium confidence) · REQUEST CHANGES
+   (CRITICAL or HIGH at high or medium confidence) · COMMENT (only LOW/MEDIUM severity). A
+   CRITICAL or HIGH at low confidence goes under **Open Questions** — surfaced, but a verdict never rests
    on it alone. The table lives in `references/diff.md`; every other cell uses it.
 3. **Read-only.** No cell edits, and none of them auto-fixes. Applying a finding is
    `implement` — a review that returns findings and then rewrites the code has no

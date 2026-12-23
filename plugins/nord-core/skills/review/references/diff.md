@@ -50,11 +50,11 @@ applies here unchanged. This file is the checklists.
 
 | Verdict | When |
 |---|---|
-| **APPROVE** | no CRITICAL or HIGH at HIGH confidence; minor improvements only |
-| **REQUEST CHANGES** | CRITICAL or HIGH present at HIGH confidence |
-| **COMMENT** | only LOW/MEDIUM, nothing blocking |
+| **APPROVE** | no CRITICAL or HIGH at high or medium confidence; minor improvements only |
+| **REQUEST CHANGES** | CRITICAL or HIGH present at high or medium confidence |
+| **COMMENT** | only LOW/MEDIUM severity, nothing blocking |
 
-A CRITICAL or HIGH finding at LOW confidence goes under **Open Questions**. Surface it —
+A CRITICAL or HIGH finding at low confidence goes under **Open Questions**. Surface it —
 but a verdict does not rest on it alone.
 
 ## Lens: API contract

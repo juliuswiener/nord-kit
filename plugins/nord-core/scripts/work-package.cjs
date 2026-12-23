@@ -399,7 +399,7 @@ function signatureOf(text) {
 function typeHome(repo, commit, file, name) {
   if (!file.endsWith(".go")) return null;
   const r = spawnSync("git", ["-C", repo, "grep", "-l", "-E", `^type ${name}[ \\[]`, commit, "--",
-    `${path.posix.dirname(file)}/*.go`], { encoding: "utf8" });
+    `:(glob)${path.posix.join(path.posix.dirname(file), "*.go")}`], { encoding: "utf8" }); // glob: * stays in this folder
   const hit = (r.stdout || "").split("\n").map((l) => l.slice(commit.length + 1)).find((f) => f && !isTestFile(f));
   return hit || null;
 }

@@ -63,9 +63,10 @@ export function runTscDiagnostics(directory: string): TscResult {
   } catch (error: any) {
     const output = `${error.stdout || ''}${error.stderr || ''}`;
     const result = parseTscOutput(output);
-    // A failed run we cannot read an error out of has not checked anything.
-    if (result.errorCount === 0) {
-      throw new Error(`not checked: tsc failed without a readable error: ${output.trim().slice(0, 2000) || error.message}`);
+    // No error we can read, or one about a project as a whole ("error TS2688: ..."):
+    // tsc stops type-checking there, so a list of file errors would be a partial one.
+    if (result.errorCount === 0 || /^error TS\d+/m.test(output)) {
+      throw new Error(`not (fully) checked, tsc said: ${output.trim().slice(0, 4000) || error.message}`);
     }
     return result;
   }
@@ -84,18 +85,6 @@ function hasReferences(tsconfigPath: string): boolean {
  */
 function parseTscOutput(output: string): TscResult {
   const diagnostics: TscDiagnostic[] = [];
-
-  // Errors about the project as a whole name no file: "error TS2688: ..."
-  for (const match of output.matchAll(/^(error|warning)\s+(TS\d+):\s+(.+)$/gm)) {
-    diagnostics.push({
-      file: '(project)',
-      line: 0,
-      column: 0,
-      severity: match[1] as 'error' | 'warning',
-      code: match[2],
-      message: match[3]
-    });
-  }
 
   // Parse tsc output format: file(line,col): error TS1234: message
   const regex = /^(.+)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.+)$/gm;

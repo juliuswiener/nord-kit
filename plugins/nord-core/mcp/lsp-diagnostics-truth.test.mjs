@@ -110,8 +110,14 @@ function check(name, ok, got) {
   write('tsc-types/tsconfig.json', '{"compilerOptions":{"strict":true,"noEmit":true,"types":["node"]}}');
   t = await check_(types);
   check('2b an error without a file is reported', !clean(t) && /TS2688/.test(t), t);
-  write('tsc-types/a.ts', 'export const x: number = "a";\n');
-  t = await check_(types);
+  const two = project('tsc-two', {
+    'one/tsconfig.json': '{"compilerOptions":{"composite":true,"outDir":"out","types":["node"]}}',
+    'one/a.ts': 'export const x = 1;\n',
+    'two/tsconfig.json': '{"compilerOptions":{"composite":true,"outDir":"out","strict":true}}',
+    'two/a.ts': 'export const x: number = "a";\n',
+  });
+  write('tsc-two/tsconfig.json', '{"files":[],"references":[{"path":"./one"},{"path":"./two"}]}');
+  t = await check_(two);
   check('2b2 and it is not lost beside an error in a file', /TS2322/.test(t) && /TS2688/.test(t), t);
   const solution = project('tsc-ref', {
     'app/tsconfig.json': '{"compilerOptions":{"composite":true,"strict":true,"outDir":"out"}}',

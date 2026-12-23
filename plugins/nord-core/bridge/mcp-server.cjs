@@ -21439,8 +21439,8 @@ function runTscDiagnostics(directory) {
   } catch (error2) {
     const output = `${error2.stdout || ""}${error2.stderr || ""}`;
     const result = parseTscOutput(output);
-    if (result.errorCount === 0) {
-      throw new Error(`not checked: tsc failed without a readable error: ${output.trim().slice(0, 2e3) || error2.message}`);
+    if (result.errorCount === 0 || /^error TS\d+/m.test(output)) {
+      throw new Error(`not (fully) checked, tsc said: ${output.trim().slice(0, 4e3) || error2.message}`);
     }
     return result;
   }
@@ -21451,16 +21451,6 @@ function hasReferences(tsconfigPath) {
 }
 function parseTscOutput(output) {
   const diagnostics = [];
-  for (const match2 of output.matchAll(/^(error|warning)\s+(TS\d+):\s+(.+)$/gm)) {
-    diagnostics.push({
-      file: "(project)",
-      line: 0,
-      column: 0,
-      severity: match2[1],
-      code: match2[2],
-      message: match2[3]
-    });
-  }
   const regex = /^(.+)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.+)$/gm;
   let match;
   while ((match = regex.exec(output)) !== null) {

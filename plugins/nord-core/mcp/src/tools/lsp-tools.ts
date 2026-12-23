@@ -340,7 +340,8 @@ export const lspDiagnosticsTool: ToolDefinition<{
           : `No diagnostics in ${file}`;
       }
 
-      return `Found ${diagnostics.length} diagnostic(s):\n\n${formatDiagnostics(diagnostics, file)}`;
+      const partial = unchecked ? `\n\nNot fully checked: ${unchecked}.` : '';
+      return `Found ${diagnostics.length} diagnostic(s):\n\n${formatDiagnostics(diagnostics, file)}${partial}`;
     });
   }
 };

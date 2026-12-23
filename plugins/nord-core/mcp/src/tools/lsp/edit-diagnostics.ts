@@ -12,7 +12,7 @@
  * file on disk is never touched.
  */
 
-import { lspClientManager } from './client.js';
+import { lspClientManager, FLYCHECK_START_GRACE_MS } from './client.js';
 import type { Diagnostic, IndexState } from './client.js';
 
 export interface EditDiagnosticsRequest {
@@ -50,10 +50,6 @@ export interface EditDiagnosticsResult {
    */
   refused?: string;
 }
-
-// Longest wait for a flycheck to BEGIN after a save. Beyond that none is coming
-// (file outside any crate, checkOnSave off) and waiting on only adds delay.
-const FLYCHECK_START_GRACE_MS = 1500;
 
 export async function editDiagnostics(req: EditDiagnosticsRequest): Promise<EditDiagnosticsResult> {
   const { file, beforeText, afterText, budgetMs, waitReadyMs } = req;

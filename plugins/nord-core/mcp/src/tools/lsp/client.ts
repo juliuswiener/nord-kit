@@ -373,6 +373,12 @@ function scanSources(root: string, extensions: string[]): SourceScan {
   return { files, capped: false };
 }
 
+/**
+ * Longest wait for a flycheck to BEGIN after a save. Beyond that none is coming
+ * (file outside any crate, checkOnSave off) and waiting on only adds delay.
+ */
+export const FLYCHECK_START_GRACE_MS = 1500;
+
 /** Longest wait for a push server to say something about a file. */
 const PUSH_WAIT_MS = 2 * DEFAULT_LSP_REQUEST_TIMEOUT_MS;
 
@@ -1386,10 +1392,20 @@ export class LspClient {
     const since = await this.openDocument(filePath);
     const loaded = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
     while (this.indexState === 'indexing' && Date.now() < loaded) await sleep(100);
-    const diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
+    // rustc's errors (borrow check, E0425 ...) exist only as the publish that
+    // follows a save, never in the pull answer.
+    const flycheck = this.supportsFlycheck && this.indexState !== 'indexing';
+    const beginsAtSave = flycheck ? this.saveDocument(filePath) : 0;
+    let diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
+    let rustcMissing: string | undefined;
+    if (flycheck) {
+      const { done } = await this.awaitFlycheck(filePath, beginsAtSave, waitMs, FLYCHECK_START_GRACE_MS);
+      if (done) diagnostics = diagnostics.concat(this.rustcDiagnostics(filePath));
+      else rustcMissing = 'rustc has not checked it (no cargo check ran to its end)';
+    }
     const unchecked = !this.diagnosticsAnswered(filePath)
       ? `${this.serverName} has not answered for this file`
-      : this.indexState === 'indexing' ? `${this.serverName} is still loading the workspace, ask again` : undefined;
+      : this.indexState === 'indexing' ? `${this.serverName} is still loading the workspace, ask again` : rustcMissing;
     return { diagnostics, unchecked };
   }
 

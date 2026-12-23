@@ -19633,6 +19633,7 @@ function scanSources(root, extensions) {
   }
   return { files, capped: false };
 }
+var FLYCHECK_START_GRACE_MS = 1500;
 var PUSH_WAIT_MS = 2 * DEFAULT_LSP_REQUEST_TIMEOUT_MS;
 var LspClient = class _LspClient {
   static MAX_BUFFER_SIZE = 50 * 1024 * 1024;
@@ -20479,8 +20480,16 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
     const since = await this.openDocument(filePath);
     const loaded = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
     while (this.indexState === "indexing" && Date.now() < loaded) await sleep2(100);
-    const diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
-    const unchecked = !this.diagnosticsAnswered(filePath) ? `${this.serverName} has not answered for this file` : this.indexState === "indexing" ? `${this.serverName} is still loading the workspace, ask again` : void 0;
+    const flycheck = this.supportsFlycheck && this.indexState !== "indexing";
+    const beginsAtSave = flycheck ? this.saveDocument(filePath) : 0;
+    let diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
+    let rustcMissing;
+    if (flycheck) {
+      const { done } = await this.awaitFlycheck(filePath, beginsAtSave, waitMs, FLYCHECK_START_GRACE_MS);
+      if (done) diagnostics = diagnostics.concat(this.rustcDiagnostics(filePath));
+      else rustcMissing = "rustc has not checked it (no cargo check ran to its end)";
+    }
+    const unchecked = !this.diagnosticsAnswered(filePath) ? `${this.serverName} has not answered for this file` : this.indexState === "indexing" ? `${this.serverName} is still loading the workspace, ask again` : rustcMissing;
     return { diagnostics, unchecked };
   }
   /**
@@ -21946,9 +21955,12 @@ var lspDiagnosticsTool = {
         if (unchecked) throw new Error(`not checked: ${unchecked}. Do not read this as clean.`);
         return severity ? `No ${severity} diagnostics in ${file}` : `No diagnostics in ${file}`;
       }
+      const partial2 = unchecked ? `
+
+Not fully checked: ${unchecked}.` : "";
       return `Found ${diagnostics.length} diagnostic(s):
 
-${formatDiagnostics(diagnostics, file)}`;
+${formatDiagnostics(diagnostics, file)}${partial2}`;
     });
   }
 };
@@ -25475,7 +25487,6 @@ var import_os4 = require("os");
 var import_path13 = require("path");
 
 // src/tools/lsp/edit-diagnostics.ts
-var FLYCHECK_START_GRACE_MS = 1500;
 async function editDiagnostics(req) {
   const { file, beforeText, afterText, budgetMs, waitReadyMs } = req;
   return lspClientManager.runWithClientLease(file, async (client) => {

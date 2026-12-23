@@ -117,32 +117,34 @@ function shippedPaths(base) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   const payload = resolve(args.payload ?? DEFAULT_PAYLOAD);
-  const cache = resolve(args.cache ?? resolveCacheFromInstalled() ?? '');
+  const cacheDir = args.cache ?? resolveCacheFromInstalled();
 
   if (!existsSync(payload)) {
     console.error(`plugin-copies: payload not found at ${payload}`);
     process.exit(2);
   }
-  const haveCache = cache && existsSync(cache);
-  if (!haveCache) console.error(`plugin-copies: WARNING — cache dir not found (${cache || 'unresolved'}); comparing source↔payload only`);
+  // The cache is the copy that runs: without it there is no answer, only half a comparison.
+  if (!cacheDir || !existsSync(cacheDir)) {
+    console.error(`plugin-copies: cache not found (${cacheDir ? resolve(cacheDir) : `no nord-core@nord in ${INSTALLED}`}); nothing compared`);
+    process.exit(2);
+  }
+  const cache = resolve(cacheDir);
 
   // Compare over the union, so a file present in one copy and missing in another
   // is reported rather than silently skipped.
-  const all = new Set([...shippedPaths(ROOT), ...shippedPaths(payload), ...(haveCache ? shippedPaths(cache) : [])]);
+  const all = new Set([...shippedPaths(ROOT), ...shippedPaths(payload), ...shippedPaths(cache)]);
 
   const rows = [];
   for (const rel of [...all].sort()) {
-    const paths = { source: join(ROOT, rel), payload: join(payload, rel) };
-    if (haveCache) paths.cache = join(cache, rel);
+    const paths = { source: join(ROOT, rel), payload: join(payload, rel), cache: join(cache, rel) };
     const hashes = {};
     for (const [copy, p] of Object.entries(paths)) hashes[copy] = existsSync(p) ? md5(p) : null;
 
     // Source-only files are expected (the payload ships a subset of agents/skills).
-    const shippedSomewhere = hashes.payload !== null || (haveCache && hashes.cache !== null);
+    const shippedSomewhere = hashes.payload !== null || hashes.cache !== null;
     if (!shippedSomewhere) continue;
 
-    const shipped = [hashes.payload, ...(haveCache ? [hashes.cache] : [])];
-    const payloadCacheAgree = shipped.every((h) => h === shipped[0]);
+    const payloadCacheAgree = hashes.payload === hashes.cache;
     // A file gone from the source but still shipped is a DELETION that has not
     // rolled out, and it used to be silently dropped: `sourceAgrees` began with
     // `hashes.source === null ||`, so an absent source counted as agreement.
@@ -193,21 +195,20 @@ function main() {
         path: rel,
         source: hashes.source ? hashes.source.slice(0, 8) : 'MISSING',
         payload: hashes.payload ? hashes.payload.slice(0, 8) : 'MISSING',
-        ...(haveCache ? { cache: hashes.cache ? hashes.cache.slice(0, 8) : 'MISSING' } : {}),
+        cache: hashes.cache ? hashes.cache.slice(0, 8) : 'MISSING',
         severity: findings.join(' + '),
       });
     }
   }
 
   if (args.json) {
-    console.log(JSON.stringify({ source: ROOT, payload, cache: haveCache ? cache : null, drift: rows }, null, 2));
+    console.log(JSON.stringify({ source: ROOT, payload, cache, drift: rows }, null, 2));
   } else if (rows.length === 0) {
-    console.log(`plugin-copies: OK — every shipped file identical across ${haveCache ? 3 : 2} copies`);
+    console.log(`plugin-copies: OK — every shipped file identical across 3 copies`);
   } else {
     console.error(`plugin-copies: ${rows.length} shipped file(s) differ`);
     for (const r of rows) {
-      const cachePart = r.cache ? ` cache=${r.cache}` : '';
-      console.error(`  ${r.path}\n      source=${r.source} payload=${r.payload}${cachePart}  — ${r.severity}`);
+      console.error(`  ${r.path}\n      source=${r.source} payload=${r.payload} cache=${r.cache}  — ${r.severity}`);
     }
   }
   process.exit(rows.length === 0 ? 0 : 1);

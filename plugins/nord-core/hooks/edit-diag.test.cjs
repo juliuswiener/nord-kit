@@ -59,6 +59,24 @@ function edit(file, before, after, env) {
 async function main() {
   check("dist/tools/lsp/index.js exists", fs.existsSync(DIST), `missing ${DIST} -- run npm run build in mcp/`);
 
+  // 0. A stash holds a whole file, also one with keys: only the owner may read it, with any umask,
+  // and also when an older version left the directory behind with 0755.
+  const mask = process.umask(0o022);
+  const slots = path.join(TMP, `nord-edit-diag-${process.getuid()}`);
+  const mode = (p) => (fs.statSync(p).mode & 0o777).toString(8);
+  for (const [script, event] of [[CAPTURE, "PreToolUse"], [REPORT, "PostToolBatch"]]) {
+    fs.rmSync(slots, { recursive: true, force: true });
+    fs.mkdirSync(slots, { mode: 0o755 });
+    const f0 = path.join(TMP, "keys.json");
+    fs.writeFileSync(f0, "{}", { mode: 0o600 });
+    hook(script, event, f0);
+    const left = fs.readdirSync(slots, { recursive: true }).map((p) => path.join(slots, p));
+    const stash = left.find((p) => p.endsWith(".json"));
+    check(`${event}: the stash directory is private`, mode(slots) === "700" && left.length > 0 && left.filter((p) => p !== stash).every((p) => mode(p) === "700"), `${mode(slots)} ${left.map(mode)}`);
+    if (script === CAPTURE) check("PreToolUse: the stash file is private", !!stash && mode(stash) === "600", stash ? mode(stash) : "no stash");
+  }
+  process.umask(mask);
+
   // 1. A new error is reported -- in-process, no socket anywhere.
   const p1 = project();
   const f1 = path.join(p1, "a.ts");

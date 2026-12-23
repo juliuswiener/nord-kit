@@ -20,7 +20,8 @@ Roles exclude each other; skills add up. Anything that RESTRICTS is a role, neve
 
 ## Memory
 
-`mem-search` prior work before non-trivial planning or execution; note key decisions after.
+Before non-trivial planning, read the decisions in the vault (`~/00_projects/vault`; for an entry `bin/context <slug>`).
+Run `mem-search` only when the vault names nothing. Note key decisions after.
 Run it yourself before you hand work over. A worker may look things up too, but its context comes from its brief.
 
 ## Delegation — every spawn

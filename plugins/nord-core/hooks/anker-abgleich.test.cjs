@@ -618,6 +618,31 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
     qLead !== "" && qLead.includes("`refused`") && /refused[^.]*reason|reason[^.]*refused/i.test(qLead),
     [qLead === "" ? "paragraph not found" : `says: ${qLead.slice(0, 700)}`]);
 
+  // ---- G1..G4: diff-deep.md, a dead agent (the three patterns of audit r-kit-skills Nr. 2-4, 9 searched there) ----
+  // A verifier that THROWS left no verdict like one that returns null (D4) but its finding vanished; a reviewer without an
+  // answer read as "that dimension found nothing".
+  const gRun = async (answers) => {
+    const agent = async (prompt, opts) => {
+      if (opts.label in answers) return typeof answers[opts.label] === "function" ? answers[opts.label]() : answers[opts.label];
+      if (opts.label === "review:correctness") return { findings: [{ file: "a.js", line: 1, severity: "high", confidence: "high", title: "t", detail: "d" }] };
+      if (opts.label.startsWith("review:")) return { findings: [] };
+      return { isReal: true, reason: "r", reproduced: "na" };
+    };
+    try { return (await runScript(DIFF, { target: "x" }, agent)).out; } catch (e) { return { threw: String(e && e.message || e) }; }
+  };
+  const gDie = () => { throw new Error("agent died"); };
+  const g1 = await gRun({ "verify:a.js": gDie });
+  kase("G1", "diff-deep.md: a verifier that dies (throws) keeps the finding with verdict.reproduced 'unverified', like one that returns null",
+    g1.count === 1 && g1.findings[0].verdict.reproduced === "unverified", [`count=${g1.count} findings=${JSON.stringify(g1.findings)} threw=${g1.threw}`]);
+  const g2 = { "returns null": await gRun({ "review:security": null }), "dies": await gRun({ "review:security": gDie }), "has no findings list": await gRun({ "review:security": {} }) };
+  kase("G2", "diff-deep.md: a dimension reviewer without an answer (null, a dead agent, no findings list) is named in `failed`; the other findings stay",
+    Object.values(g2).every((o) => Array.isArray(o.failed) && o.failed.join() === "review:security" && o.count === 1),
+    [Object.entries(g2).map(([k, o]) => `${k}: failed=${JSON.stringify(o.failed) || "(missing)"} count=${o.count}`).join(" | ")]);
+  const g3 = await gRun({});
+  kase("G3", "control: a clean run has an empty `failed` and keeps the confirmed finding", Array.isArray(g3.failed) && g3.failed.length === 0 && g3.count === 1, [`failed=${JSON.stringify(g3.failed) || "(missing)"} count=${g3.count}`]);
+  const gProse = flat(section(read("skills/review/references/diff-deep.md"), "After the workflow returns", "```javascript"));
+  kase("G4", "diff-deep.md prose: says that a dimension in `failed` was not reviewed", /`failed`/.test(gProse) && /not reviewed/i.test(gProse), [`paragraph: ${gProse.slice(0, 500)}`]);
+
   // ---- W0..W9: the words the scripts hand to the agents and to the progress display ----
   // One run of audit.workflow.js shows what the lanes and the synthesis are told: a high finding (verified), a medium one (passes
   // the threshold unverified) and a tool finding with its command (skips the verifier); the verifier approves what it is shown.

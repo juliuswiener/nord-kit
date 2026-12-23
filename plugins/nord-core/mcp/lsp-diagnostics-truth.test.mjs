@@ -208,7 +208,7 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   killFakes();
   await sleep(300);
   t = await ask('b.yaml');
-  check('3d a server that died is replaced (or an error), never clean', !clean(t) && /fake says ERR|isError/.test(t), t);
+  check('3d a server that died is replaced', /fake says ERR/.test(t), t);
   write('push/c.yaml', 'c: SILENT again\n');
   const began = Date.now();
   const waiting = ask('c.yaml');

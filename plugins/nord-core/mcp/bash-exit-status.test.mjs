@@ -222,6 +222,19 @@ try {
     const k = await bash('kill $(cat pid) && echo gone');
     check('3b the backgrounded child of a finished command is left alone', ran(k, 'gone'), k.text);
   });
+
+  // ── 4: a child that ignores SIGTERM goes with the group ───────────────────────────────────────
+  await withServer(async ({ root, call, bash, background }) => {
+    const stubborn = (file) => `(trap '' TERM; echo $BASHPID > ${file}; exec sleep 44) & sleep 44`;
+    const pidOf = (file) => Number(readFileSync(join(root, file), 'utf8'));
+    const t = await bash(stubborn('fg'), { timeout: 1000 });
+    await sleep(2500);
+    check('4a the timeout kills a child that ignores SIGTERM', exitCode(t) === 124 && !running(pidOf('fg')), t.text);
+    const job = await background(stubborn('bg'));
+    await sleep(500);
+    const k = await call('KillShell', { shell_id: job.jobId });
+    check('4b KillShell kills a child that ignores SIGTERM', !running(pidOf('bg')) && /forced/.test(k.text), k.text);
+  });
 } catch (e) {
   console.error(`bash-exit-status: could not run: ${e?.stack ?? e}`);
   process.exit(2);

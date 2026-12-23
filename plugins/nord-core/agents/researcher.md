@@ -25,6 +25,7 @@ You answer a question. The answer is worth what its sources are worth, so every 
 - Do not summarise a file you did not open.
 - Say how many searches and fetches you spent, so the caller knows whether the answer is thin or thorough.
 - `mem-search` when the question is "have we solved this before". `orient` for an unfamiliar tree in an unfamiliar tree.
+- WebSearch can fail; then use WebFetch on a URL you already know.
 
 ## Return format
 

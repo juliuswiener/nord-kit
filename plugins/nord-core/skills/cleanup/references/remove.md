@@ -18,6 +18,8 @@ removals only after the user confirms (or if they said "apply"/"--fix"). Never d
 candidate that wasn't marked `safeToRemove`. A candidate whose verifier gave no usable judgement (no answer,
 or `safeToRemove` not a boolean, or `refsFound` not an integer) is never proposed for deletion; the result lists
 it in `noJudgement`, and your report names those candidates (count and file) so the drop is not silent.
+A candidate the verifier answered but the plan leaves out (`safeToRemove` false, or a reference count above 0, as a
+duplicate has by nature) is listed in `refused`; your report names each one with its reason and reference count.
 A detector that gave no answer (no candidates list, or it died) is listed by key in `noAnswer`; your report names it,
 because the plan may then be smaller than it should be.
 
@@ -71,7 +73,9 @@ const judged = c => typeof c.safeToRemove === 'boolean' && Number.isInteger(c.re
 // gate on the verifier's report: this script has no shell and does not rerun refCmd (nothing reads it). A candidate stays only with safeToRemove true AND a reported refsFound of exactly 0; any other count drops it, a true safeToRemove included; nothing turns a false one true.
 const safe = rows.filter(c => judged(c) && c.safeToRemove && c.refsFound === 0)
 const noJudgement = rows.filter(c => !judged(c)).map(c => ({ file: c.file, lines: c.lines, what: c.what, detector: c.detector }))
-return { totalCandidates: cands.length, safeToRemove: safe.length, plan: safe, noJudgement, noAnswer }
+// judged and not in the plan: the verifier said no, or reported references (a duplicate has one by nature). Named with its reason, never planned.
+const refused = rows.filter(c => judged(c) && !safe.includes(c)).map(c => ({ file: c.file, lines: c.lines, what: c.what, detector: c.detector, reason: c.reason, refsFound: c.refsFound }))
+return { totalCandidates: cands.length, safeToRemove: safe.length, plan: safe, refused, noJudgement, noAnswer }
 ```
 
 ## When to Use

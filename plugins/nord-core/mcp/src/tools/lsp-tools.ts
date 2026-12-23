@@ -56,7 +56,7 @@ async function withLspClient<T>(
     }
 
     const result = await lspClientManager.runWithClientLease(filePath, async (client) => {
-      return fn(client);
+      return `${await fn(client)}${client.unwatchedNote}`;
     });
     return {
       content: [{
@@ -320,9 +320,9 @@ export const lspDiagnosticsTool: ToolDefinition<{
   handler: async (args) => {
     const { file, severity } = args;
     return withLspClient(file, 'diagnostics', async (client) => {
-      await client!.openDocument(file);
+      const since = await client!.openDocument(file);
 
-      let diagnostics = await client!.collectDiagnostics(file, 30_000);
+      let diagnostics = await client!.collectDiagnostics(file, 30_000, since);
 
       if (severity) {
         const severityMap: Record<string, number> = {

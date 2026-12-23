@@ -19601,6 +19601,38 @@ function readPositiveIntEnv(name, fallback) {
 function fileUri(filePath) {
   return (0, import_url3.pathToFileURL)((0, import_path7.resolve)(filePath)).href;
 }
+var UNWATCHED_DIRS = /* @__PURE__ */ new Set(["node_modules", "dist", "target", "venv", "__pycache__"]);
+var PROJECT_FILES = /^(?:[tj]sconfig(?:\..+)?\.json|package\.json|go\.(?:mod|sum|work)|Cargo\.(?:toml|lock)|pyproject\.toml|compile_commands\.json)$/;
+var WATCH_MAX_FILES = readPositiveIntEnv("NORD_LSP_WATCH_MAX_FILES", 1e4);
+function scanSources(root, extensions) {
+  const files = /* @__PURE__ */ new Map();
+  const pending = [root];
+  let entries = 0;
+  for (let dir = pending.pop(); dir !== void 0; dir = pending.pop()) {
+    let list;
+    try {
+      list = (0, import_fs6.readdirSync)(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of list) {
+      if (++entries > WATCH_MAX_FILES * 5) return { files, capped: true };
+      const path6 = (0, import_path7.join)(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!UNWATCHED_DIRS.has(entry.name) && !entry.name.startsWith(".")) pending.push(path6);
+        continue;
+      }
+      if (!extensions.includes((0, import_path7.extname)(entry.name).toLowerCase()) && !PROJECT_FILES.test(entry.name)) continue;
+      if (files.size >= WATCH_MAX_FILES) return { files, capped: true };
+      try {
+        const stat = (0, import_fs6.statSync)(path6);
+        files.set(path6, `${stat.mtimeMs}:${stat.size}`);
+      } catch {
+      }
+    }
+  }
+  return { files, capped: false };
+}
 var LspClient = class _LspClient {
   static MAX_BUFFER_SIZE = 50 * 1024 * 1024;
   // 50MB
@@ -19608,7 +19640,12 @@ var LspClient = class _LspClient {
   requestId = 0;
   pendingRequests = /* @__PURE__ */ new Map();
   buffer = Buffer.alloc(0);
-  openDocuments = /* @__PURE__ */ new Set();
+  /** Open documents: host URI -> the text the server was last sent. */
+  openDocuments = /* @__PURE__ */ new Map();
+  /** Documents whose text a caller owns for the moment, see holdDocument(). */
+  heldDocuments = /* @__PURE__ */ new Map();
+  /** The workspace as of the last request; what changed since is reported to the server. */
+  sources = null;
   diagnostics = /* @__PURE__ */ new Map();
   diagnosticWaiters = /* @__PURE__ */ new Map();
   /** When the newest publishDiagnostics for a URI arrived. Basis for the settle window. */
@@ -19671,6 +19708,7 @@ var LspClient = class _LspClient {
 Install with: ${this.serverConfig.installHint}`
       );
     }
+    this.sources = scanSources(this.workspaceRoot, this.serverConfig.extensions);
     return new Promise((resolve7, reject) => {
       const command = this.devContainerContext ? "docker" : this.serverConfig.command;
       const args = this.devContainerContext ? ["exec", "-i", "-w", this.devContainerContext.containerWorkspaceRoot, this.devContainerContext.containerId, this.serverConfig.command, ...this.serverConfig.args] : this.serverConfig.args;
@@ -20088,27 +20126,113 @@ ${content}`;
     this.notify("initialized", {});
   }
   /**
-   * Open a document for editing
+   * Make the server's picture of the file, and of everything else it may have
+   * read, match the disk. The file is read on EVERY call: it changes behind our
+   * back (shell, git, another agent), and an answer about the old text reads
+   * exactly like an answer about the new one.
+   *
+   * Returns the publish count a push answer has to pass (see collectDiagnostics),
+   * or -1 when what the server already said still stands.
    */
   async openDocument(filePath) {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
-    if (this.openDocuments.has(hostUri)) return;
+    await this.heldDocuments.get(hostUri);
+    const othersChanged = this.syncWithDisk(hostUri);
     if (!(0, import_fs6.existsSync)(filePath)) {
+      this.closeDocument(filePath);
       throw new Error(`File not found: ${filePath}`);
     }
     const content = (0, import_fs6.readFileSync)(filePath, "utf-8");
-    const languageId = this.getLanguageId(filePath);
-    this.notify("textDocument/didOpen", {
-      textDocument: {
-        uri,
-        languageId,
-        version: 1,
-        text: content
-      }
-    });
-    this.openDocuments.add(hostUri);
+    const sent = this.openDocuments.get(hostUri);
+    let seq = -1;
+    if (sent === void 0) {
+      this.notify("textDocument/didOpen", {
+        textDocument: {
+          uri,
+          languageId: this.getLanguageId(filePath),
+          version: 1,
+          text: content
+        }
+      });
+      this.openDocuments.set(hostUri, content);
+    } else if (sent !== content || othersChanged && !this.usesPull) {
+      this.forgetVerdict(hostUri);
+      seq = this.changeDocument(filePath, content);
+    } else {
+      return seq;
+    }
     await new Promise((resolve7) => setTimeout(resolve7, 100));
+    return seq;
+  }
+  /**
+   * The caller owns this document's text until the returned function is called:
+   * openDocument waits, and no refresh from disk overwrites it (editDiagnostics
+   * asks about the pre-edit text of a file that already holds the post-edit one).
+   */
+  holdDocument(filePath) {
+    const hostUri = fileUri(filePath);
+    let release;
+    const held = new Promise((resolve7) => {
+      release = resolve7;
+    });
+    this.heldDocuments.set(hostUri, held);
+    return () => {
+      if (this.heldDocuments.get(hostUri) === held) this.heldDocuments.delete(hostUri);
+      release();
+    };
+  }
+  /**
+   * Tell the server what changed on disk since the last request: files it may
+   * have read itself (didChangeWatchedFiles; tsc 7 never looks again without it)
+   * and documents we opened earlier. True when anything did.
+   */
+  syncWithDisk(requestedUri = "") {
+    let changed = this.reportChangedFiles();
+    for (const [hostUri, sent] of this.openDocuments) {
+      if (hostUri === requestedUri || this.heldDocuments.has(hostUri)) continue;
+      const path6 = (0, import_url3.fileURLToPath)(hostUri);
+      let content;
+      try {
+        content = (0, import_fs6.readFileSync)(path6, "utf-8");
+      } catch {
+        this.closeDocument(path6);
+        changed = true;
+        continue;
+      }
+      if (content !== sent) {
+        this.forgetVerdict(hostUri);
+        this.changeDocument(path6, content);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+  reportChangedFiles() {
+    const before = this.sources?.files;
+    this.sources = scanSources(this.workspaceRoot, this.serverConfig.extensions);
+    if (!before) return false;
+    const changes = [];
+    for (const [path6, stamp] of this.sources.files) {
+      const old = before.get(path6);
+      if (old !== stamp) changes.push({ uri: this.toServerUri(fileUri(path6)), type: old === void 0 ? 1 : 2 });
+    }
+    for (const path6 of before.keys()) {
+      if (!this.sources.files.has(path6) && !(0, import_fs6.existsSync)(path6)) changes.push({ uri: this.toServerUri(fileUri(path6)), type: 3 });
+    }
+    if (changes.length > 0) this.notify("workspace/didChangeWatchedFiles", { changes });
+    return changes.length > 0;
+  }
+  /** One sentence for an answer that could not look at every file; empty otherwise. */
+  get unwatchedNote() {
+    return this.sources?.capped ? `
+
+Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so changes on disk to files you did not ask about may be missing from this answer.` : "";
+  }
+  forgetVerdict(hostUri) {
+    this.diagnostics.delete(hostUri);
+    this.diagnosticsUpdatedAt.delete(hostUri);
+    this.diagnosticsAnsweredFor.delete(hostUri);
   }
   /**
    * Close a document
@@ -20121,6 +20245,7 @@ ${content}`;
       textDocument: { uri }
     });
     this.openDocuments.delete(hostUri);
+    this.forgetVerdict(hostUri);
   }
   /**
    * Get the language ID for a file
@@ -20235,6 +20360,7 @@ ${content}`;
    * Search workspace symbols
    */
   async workspaceSymbols(query) {
+    this.syncWithDisk();
     const result = await this.requestIndexed("workspace/symbol", { query });
     return this.translateIncomingPayload(result);
   }
@@ -20250,6 +20376,9 @@ ${content}`;
    */
   get supportsPullDiagnostics() {
     return this._supportsPullDiagnostics;
+  }
+  get usesPull() {
+    return this._supportsPullDiagnostics && !this.pullDiagnosticsRefused;
   }
   /**
    * Request diagnostics via the LSP 3.17 pull model (textDocument/diagnostic).
@@ -20287,7 +20416,7 @@ ${content}`;
    * and must not be silently downgraded into "the server had nothing to say".
    */
   async collectDiagnostics(filePath, pushWaitMs = 3e4, publishedAfterSeq = -1) {
-    if (this._supportsPullDiagnostics && !this.pullDiagnosticsRefused) {
+    if (this.usesPull) {
       try {
         const pulled = await this.pullDiagnostics(filePath);
         this.diagnosticsAnsweredFor.add(fileUri(filePath));
@@ -20365,7 +20494,7 @@ ${content}`;
     this.notify("textDocument/didOpen", {
       textDocument: { uri, languageId: this.getLanguageId(filePath), version: 1, text: text3 }
     });
-    this.openDocuments.add(hostUri);
+    this.openDocuments.set(hostUri, text3);
     this.documentVersions.set(hostUri, 1);
     return -1;
   }
@@ -20384,6 +20513,7 @@ ${content}`;
       contentChanges: [{ text: text3 }]
     });
     this.documentVersions.set(hostUri, version2);
+    this.openDocuments.set(hostUri, text3);
     return seenSeq;
   }
   /**
@@ -21536,7 +21666,7 @@ Use lsp_servers tool to see available language servers.`
       };
     }
     const result = await lspClientManager.runWithClientLease(filePath, async (client) => {
-      return fn(client);
+      return `${await fn(client)}${client.unwatchedNote}`;
     });
     return {
       content: [{
@@ -21726,8 +21856,8 @@ var lspDiagnosticsTool = {
   handler: async (args) => {
     const { file, severity } = args;
     return withLspClient(file, "diagnostics", async (client) => {
-      await client.openDocument(file);
-      let diagnostics = await client.collectDiagnostics(file, 3e4);
+      const since = await client.openDocument(file);
+      let diagnostics = await client.collectDiagnostics(file, 3e4, since);
       if (severity) {
         const severityMap = {
           "error": 1,
@@ -25284,15 +25414,19 @@ async function editDiagnostics(req) {
     let after;
     const flycheckMs = client.supportsFlycheck ? req.flycheckMs ?? 0 : 0;
     let rustcBefore = null;
+    let release;
+    let openSeq = -1;
     if (beforeText === null) {
-      await client.openDocument(file);
+      openSeq = await client.openDocument(file);
     } else {
+      release = client.holdDocument(file);
+      client.syncWithDisk();
       const baseSeq = await client.openDocumentWithText(file, beforeText);
       before = await client.collectDiagnostics(file, budgetMs, baseSeq);
       rustcBefore = flycheckMs > 0 ? client.rustcBaseline(file) : null;
       if (rustcBefore) before = before.concat(rustcBefore);
     }
-    const sentAt = beforeText === null ? -1 : client.changeDocument(file, afterText);
+    const sentAt = beforeText === null ? openSeq : client.changeDocument(file, afterText);
     const beginsAtSave = flycheckMs > 0 ? client.saveDocument(file) : 0;
     after = await client.collectDiagnostics(file, budgetMs, sentAt);
     let flycheck = "n/a";

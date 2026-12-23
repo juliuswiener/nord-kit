@@ -73,9 +73,14 @@ export async function editDiagnostics(req: EditDiagnosticsRequest): Promise<Edit
     // source "rustc", never in the pull answer.
     const flycheckMs = client.supportsFlycheck ? (req.flycheckMs ?? 0) : 0;
     let rustcBefore: Diagnostic[] | null = null;
+    let release: (() => void) | undefined;
+    let openSeq = -1;
     if (beforeText === null) {
-      await client.openDocument(file);
+      openSeq = await client.openDocument(file);
     } else {
+      // From here until the after-answer the server holds text that is not on disk.
+      release = client.holdDocument(file);
+      client.syncWithDisk();
       // baseSeq is -1 on a fresh open and the current publish counter when the
       // document was already open (a reused client), so the baseline is never
       // satisfied by the previous edit's publish.
@@ -90,7 +95,7 @@ export async function editDiagnostics(req: EditDiagnosticsRequest): Promise<Edit
       rustcBefore = flycheckMs > 0 ? client.rustcBaseline(file) : null;
       if (rustcBefore) before = before.concat(rustcBefore);
     }
-    const sentAt = beforeText === null ? -1 : client.changeDocument(file, afterText);
+    const sentAt = beforeText === null ? openSeq : client.changeDocument(file, afterText);
     // Save before pulling, so cargo check runs while rust-analyzer answers the pull.
     const beginsAtSave = flycheckMs > 0 ? client.saveDocument(file) : 0;
     after = await client.collectDiagnostics(file, budgetMs, sentAt);

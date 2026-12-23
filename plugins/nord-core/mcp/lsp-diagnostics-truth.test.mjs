@@ -146,7 +146,8 @@ function check(name, ok, got) {
 //                         typescript-language-server it does not repeat a verdict on didChange,
 //                         and publishes an empty list the moment a document is closed
 //   rust-analyzer         pull is always empty; errors come as rustc's after didSave.
-//                         A crate path holding "loading" never reports it is ready.
+//                         A crate path holding "loading" never reports it is ready,
+//                         one holding "nocheck" never starts cargo check.
 const fakes = join(dir, 'fakes');
 mkdirSync(fakes);
 const FAKE = `#!${process.execPath}
@@ -180,7 +181,7 @@ function handle({ id, method, params }) {
   else if (method === 'textDocument/didChange') changed(params.textDocument.uri, params.contentChanges[0].text);
   else if (method === 'textDocument/didClose') { said.delete(params.textDocument.uri); if (!rust) publish(params.textDocument.uri, []); }
   else if (method === 'textDocument/diagnostic') send({ id, result: { kind: 'full', items: [] } });
-  else if (method === 'textDocument/didSave' && rust && !loading) {
+  else if (method === 'textDocument/didSave' && rust && !loading && !params.textDocument.uri.includes('nocheck')) {
     const uri = params.textDocument.uri, progress = (kind) => send({ method: '$/progress', params: { token: 'rustAnalyzer/flycheck/0', value: { kind } } });
     progress('begin');
     setTimeout(() => { publish(uri, errors(uri, 'rustc')); progress('end'); }, 300);
@@ -286,6 +287,26 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   t = await n.call('lsp_diagnostics_directory', { directory: join(dir, 'quiet') });
   check('4f a file the server never answered for is not counted as checked', !passed(t) && /incomplete|nothing checked/i.test(t) && /has not answered/.test(t), t);
   n.stop();
+}
+// --- AK5: rustc's errors, and the whole new name in the rename preview --------------------
+{
+  const s = server(fakeEnv);
+  const crate = (name, main) => project(name, { 'Cargo.toml': '[package]\nname = "x"\n', 'src/main.rs': main });
+  const ask = (p) => s.call('lsp_diagnostics', { file: join(p, 'src/main.rs') });
+  const p = crate('rust', 'fn main() {}\n');
+  let t = await ask(p);
+  check('5a rust, clean after cargo check (control)', clean(t), t);
+  write('rust/src/main.rs', 'fn main() { ERR }\n');
+  t = await ask(p);
+  check('5b what only rustc finds is reported', /rustc says ERR/.test(t), t);
+  t = await ask(crate('nocheck', 'fn main() { ERR }\n'));
+  check('5c cargo check never ran: not checked', !clean(t) && /not checked/i.test(t) && /rustc/.test(t), t);
+
+  const long = 'aNameThatIsMuchLongerThanFiftyCharactersSoThePreviewCutIt';
+  const r = project('rename', { 'r.ts': 'export const v = 1;\n' });
+  t = await s.call('lsp_rename', { file: join(r, 'r.ts'), line: 1, character: 13, newName: long });
+  check('5d the rename preview shows the whole new name', t.includes(`"${long}"`), t);
+  s.stop();
 }
 // The edit hook asks the same clients through dist/.
 const hook = await import(DIST);

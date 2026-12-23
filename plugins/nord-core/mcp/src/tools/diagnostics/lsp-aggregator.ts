@@ -24,6 +24,7 @@ export interface LspAggregationResult {
   filesChecked: number;
   skippedFiles: Array<{ file: string; reason: string }>;
   installHints: string[]; // deduplicated, insertion order preserved
+  notes?: string[];
 }
 
 /**
@@ -72,13 +73,18 @@ function findFiles(directory: string, extensions: string[], ignoreDirs: string[]
 /**
  * Run LSP diagnostics on all TypeScript/JavaScript files in a directory
  * @param directory - Project directory to scan
- * @param extensions - File extensions to check (default: ['.ts', '.tsx', '.js', '.jsx'])
+ * @param extensions - File extensions to check
  * @returns Aggregated diagnostics from all files
  */
 export async function runLspAggregatedDiagnostics(
   directory: string,
-  extensions: string[] = ['.ts', '.tsx', '.js', '.jsx']
+  extensions: string[] = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']
 ): Promise<LspAggregationResult> {
+  // findFiles() swallows read errors: without this a wrong path would be an empty, clean directory.
+  if (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`Directory not found: ${directory}; nothing was checked`);
+  }
+
   // Find all matching files
   const files = findFiles(directory, extensions, ['node_modules', 'dist', 'build', '.git']);
 
@@ -86,6 +92,9 @@ export async function runLspAggregatedDiagnostics(
   let filesChecked = 0;
   const skippedFiles: Array<{ file: string; reason: string }> = [];
   const installHintSet = new Set<string>();
+  const notes = new Set<string>();
+  // A silent server must not cost the full wait for every further file.
+  let unanswered = 0;
 
   for (const file of files) {
     // Guards future callers passing custom extensions with no registered LSP; redundant under default extension list.
@@ -96,16 +105,15 @@ export async function runLspAggregatedDiagnostics(
 
     try {
       await lspClientManager.runWithClientLease(file, async (client) => {
-        // Open document to trigger diagnostics
-        await client.openDocument(file);
-
-        // Wait for the server to publish diagnostics via textDocument/publishDiagnostics
-        // notification instead of using a fixed delay. Falls back to LSP_DIAGNOSTICS_WAIT_MS
-        // as a timeout so we don't hang forever on servers that omit the notification.
-        await client.waitForDiagnostics(file, LSP_DIAGNOSTICS_WAIT_MS);
-
-        // Get diagnostics for this file
-        const diagnostics = client.getDiagnostics(file);
+        // Pull or push, whichever the server honours; LSP_DIAGNOSTICS_WAIT_MS bounds the push wait.
+        const { diagnostics, unchecked } = await client.diagnose(file, unanswered < 2 ? LSP_DIAGNOSTICS_WAIT_MS : 300);
+        if (client.unwatchedNote) notes.add(client.unwatchedNote.trim());
+        if (unchecked && diagnostics.length === 0) {
+          unanswered++;
+          skippedFiles.push({ file, reason: unchecked });
+          return;
+        }
+        unanswered = 0;
 
         // Add to aggregated results
         for (const diagnostic of diagnostics) {
@@ -138,12 +146,13 @@ export async function runLspAggregatedDiagnostics(
   const allFilesSkipped = filesChecked === 0 && files.length > 0;
 
   return {
-    success: errorCount === 0 && !allFilesSkipped,
+    success: errorCount === 0 && !allFilesSkipped && filesChecked > 0,
     diagnostics: allDiagnostics,
     errorCount,
     warningCount,
     filesChecked,
     skippedFiles,
     installHints,
+    notes: Array.from(notes),
   };
 }

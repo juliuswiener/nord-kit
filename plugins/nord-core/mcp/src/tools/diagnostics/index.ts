@@ -12,7 +12,8 @@ import { runTscDiagnostics, TscDiagnostic, TscResult } from './tsc-runner.js';
 import { runLspAggregatedDiagnostics, LspDiagnosticWithFile, LspAggregationResult } from './lsp-aggregator.js';
 import { formatDiagnostics } from '../lsp/utils.js';
 
-export const LSP_DIAGNOSTICS_WAIT_MS = 300;
+/** Longest wait for a push server's first word about a file; it returns as soon as that arrives. */
+export const LSP_DIAGNOSTICS_WAIT_MS = 5_000;
 
 export type DiagnosticsStrategy = 'tsc' | 'lsp' | 'auto';
 
@@ -105,7 +106,10 @@ export function formatLspResult(result: LspAggregationResult): DirectoryDiagnost
   let diagnostics = '';
   let summary = '';
 
-  if (result.diagnostics.length === 0 && result.installHints.length === 0 && result.skippedFiles.length === 0) {
+  if (result.filesChecked === 0 && result.skippedFiles.length === 0) {
+    diagnostics = 'No TypeScript/JavaScript file found in this directory.';
+    summary = 'LSP check: nothing checked (0 files)';
+  } else if (result.diagnostics.length === 0 && result.installHints.length === 0 && result.skippedFiles.length === 0) {
     diagnostics = `Checked ${result.filesChecked} files. No diagnostics found!`;
     summary = `LSP check passed: 0 errors, 0 warnings (${result.filesChecked} files)`;
   } else {
@@ -138,7 +142,8 @@ export function formatLspResult(result: LspAggregationResult): DirectoryDiagnost
     }
 
     if (hasSkips) {
-      parts.push(`Skipped ${result.skippedFiles.length} file(s) due to missing or unregistered language servers.`);
+      const { file, reason } = result.skippedFiles[0];
+      parts.push(`Skipped ${result.skippedFiles.length} file(s), not checked. First: ${file}: ${reason.split('\n')[0]}`);
     }
 
     diagnostics = parts.join('\n\n');
@@ -146,6 +151,8 @@ export function formatLspResult(result: LspAggregationResult): DirectoryDiagnost
       ? `LSP check incomplete: ${result.errorCount} errors, ${result.warningCount} warnings (${result.filesChecked}/${result.filesChecked + result.skippedFiles.length} files checked)`
       : `LSP check ${result.success ? 'passed' : 'failed'}: ${result.errorCount} errors, ${result.warningCount} warnings (${result.filesChecked} files)`;
   }
+
+  if (result.notes?.length) diagnostics += `\n\n${result.notes.join('\n')}`;
 
   return {
     strategy: 'lsp',

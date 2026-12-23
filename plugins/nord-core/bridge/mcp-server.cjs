@@ -21535,12 +21535,17 @@ function findFiles(directory, extensions, ignoreDirs = []) {
   walk(directory);
   return results;
 }
-async function runLspAggregatedDiagnostics(directory, extensions = [".ts", ".tsx", ".js", ".jsx"]) {
+async function runLspAggregatedDiagnostics(directory, extensions = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]) {
+  if (!(0, import_fs8.statSync)(directory, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error(`Directory not found: ${directory}; nothing was checked`);
+  }
   const files = findFiles(directory, extensions, ["node_modules", "dist", "build", ".git"]);
   const allDiagnostics = [];
   let filesChecked = 0;
   const skippedFiles = [];
   const installHintSet = /* @__PURE__ */ new Set();
+  const notes = /* @__PURE__ */ new Set();
+  let unanswered = 0;
   for (const file of files) {
     if (!getServerForFile(file)) {
       skippedFiles.push({ file, reason: "no language server registered for extension" });
@@ -21548,9 +21553,14 @@ async function runLspAggregatedDiagnostics(directory, extensions = [".ts", ".tsx
     }
     try {
       await lspClientManager.runWithClientLease(file, async (client) => {
-        await client.openDocument(file);
-        await client.waitForDiagnostics(file, LSP_DIAGNOSTICS_WAIT_MS);
-        const diagnostics = client.getDiagnostics(file);
+        const { diagnostics, unchecked } = await client.diagnose(file, unanswered < 2 ? LSP_DIAGNOSTICS_WAIT_MS : 300);
+        if (client.unwatchedNote) notes.add(client.unwatchedNote.trim());
+        if (unchecked && diagnostics.length === 0) {
+          unanswered++;
+          skippedFiles.push({ file, reason: unchecked });
+          return;
+        }
+        unanswered = 0;
         for (const diagnostic of diagnostics) {
           allDiagnostics.push({
             file,
@@ -21575,18 +21585,19 @@ async function runLspAggregatedDiagnostics(directory, extensions = [".ts", ".tsx
   const installHints = Array.from(installHintSet);
   const allFilesSkipped = filesChecked === 0 && files.length > 0;
   return {
-    success: errorCount === 0 && !allFilesSkipped,
+    success: errorCount === 0 && !allFilesSkipped && filesChecked > 0,
     diagnostics: allDiagnostics,
     errorCount,
     warningCount,
     filesChecked,
     skippedFiles,
-    installHints
+    installHints,
+    notes: Array.from(notes)
   };
 }
 
 // src/tools/diagnostics/index.ts
-var LSP_DIAGNOSTICS_WAIT_MS = 300;
+var LSP_DIAGNOSTICS_WAIT_MS = 5e3;
 async function runDirectoryDiagnostics(directory, strategy = "auto") {
   const tsconfigPath = (0, import_path10.join)(directory, "tsconfig.json");
   const hasTsconfig = (0, import_fs9.existsSync)(tsconfigPath);
@@ -21641,7 +21652,10 @@ function formatTscResult(result) {
 function formatLspResult(result) {
   let diagnostics = "";
   let summary = "";
-  if (result.diagnostics.length === 0 && result.installHints.length === 0 && result.skippedFiles.length === 0) {
+  if (result.filesChecked === 0 && result.skippedFiles.length === 0) {
+    diagnostics = "No TypeScript/JavaScript file found in this directory.";
+    summary = "LSP check: nothing checked (0 files)";
+  } else if (result.diagnostics.length === 0 && result.installHints.length === 0 && result.skippedFiles.length === 0) {
     diagnostics = `Checked ${result.filesChecked} files. No diagnostics found!`;
     summary = `LSP check passed: 0 errors, 0 warnings (${result.filesChecked} files)`;
   } else {
@@ -21672,11 +21686,15 @@ ${formatDiagnostics(diags, file)}`);
       parts.push(fileOutputs.join("\n\n"));
     }
     if (hasSkips) {
-      parts.push(`Skipped ${result.skippedFiles.length} file(s) due to missing or unregistered language servers.`);
+      const { file, reason } = result.skippedFiles[0];
+      parts.push(`Skipped ${result.skippedFiles.length} file(s), not checked. First: ${file}: ${reason.split("\n")[0]}`);
     }
     diagnostics = parts.join("\n\n");
     summary = hasSkips ? `LSP check incomplete: ${result.errorCount} errors, ${result.warningCount} warnings (${result.filesChecked}/${result.filesChecked + result.skippedFiles.length} files checked)` : `LSP check ${result.success ? "passed" : "failed"}: ${result.errorCount} errors, ${result.warningCount} warnings (${result.filesChecked} files)`;
   }
+  if (result.notes?.length) diagnostics += `
+
+${result.notes.join("\n")}`;
   return {
     strategy: "lsp",
     success: result.success,

@@ -305,6 +305,28 @@ try {
     check('7a the cd of a parallel call survives a longer call', ran(next, join(root, 'sub')), l.text + next.text);
     check('7b the longer call claims no directory change', !l.text.includes('[cwd:'), l.text);
   });
+
+  // ── 8: truncation uses its budget and counts what it drops ────────────────────────────────────
+  const BUDGET = 30_000;
+  const cut = (r) => {
+    const m = /^([\s\S]*)\n\.\.\. \[(\d+) bytes elided of (\d+) total\] \.\.\.\n([\s\S]*)$/.exec(stdout(r));
+    if (!m) return null;
+    const [, head, elided, total, tail] = m;
+    return { head, tail, elided: Number(elided), total: Number(total), shown: Buffer.byteLength(head) + Buffer.byteLength(tail) };
+  };
+  await withServer(async ({ bash }) => {
+    const long = cut(await bash("echo header; head -c 50000 /dev/zero | tr '\\0' a; echo; head -c 27000 /dev/zero | tr '\\0' b; echo; echo '1 failed'"));
+    check('8a two very long lines do not cost the budget', !!long && long.shown >= BUDGET - 100 && long.head.startsWith('header\n') && long.tail.endsWith('1 failed\n'), long && { shown: long.shown, elided: long.elided });
+    check('8b the elided count is what is missing', !!long && long.total === 77018&& long.elided + long.shown === long.total, long && { total: long.total, elided: long.elided, shown: long.shown });
+    const lines = cut(await bash('seq 1 20000'));
+    const head = lines?.head.split('\n') ?? [];
+    const tail = lines?.tail.trimEnd().split('\n') ?? [];
+    check('8c short lines are still cut at line boundaries', !!lines && head.every((l, i) => l === String(i + 1)) && tail.every((l, i) => l === String(20000 - tail.length + 1 + i)), lines && [head.at(-1), tail[0]]);
+    check('8d and counted exactly', !!lines && lines.elided + lines.shown === lines.total, lines && { total: lines.total, elided: lines.elided, shown: lines.shown });
+    const wide = await bash(`python3 -I -c 'print("x" + "\\u20ac" * 40000)'`);
+    const w = cut(wide);
+    check('8e a cut inside a line does not split a character', !!w && !stdout(wide).includes('\uFFFD') && w.elided + w.shown === w.total, w ? { elided: w.elided, shown: w.shown, total: w.total } : wide.text);
+  });
 } catch (e) {
   console.error(`bash-exit-status: could not run: ${e?.stack ?? e}`);
   process.exit(2);

@@ -25,12 +25,12 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
 // What each orch preset may call. src = where the right is decided (orch_tui/internal/...).
 const RIGHTS = {
-  reviewer:    { edit: false, shell: false, skill: true,  workflow: false, web: true,  exa: false, context7: false, src: "preset/preset.go reviewerPolicy (0299caaa)" },
+  reviewer:    { edit: false, shell: false, skill: true,  workflow: false, web: true,  exa: false, context7: true,  src: "preset/preset.go reviewerPolicy (0299caaa)" },
   researcher:  { edit: false, shell: false, skill: true,  workflow: false, web: true,  exa: true,  context7: true,  src: "preset/preset.go researchPolicy; permit/exa.go ExaResearchTools (ff622465); preset.go researcher MCP: context7" },
-  expert:      { edit: false, shell: false, skill: false, workflow: false, web: true,  exa: false, context7: false, src: "preset/preset.go:433 DefaultPolicy" },
-  implementer: { edit: true,  shell: true,  skill: true,  workflow: false, web: true,  exa: false, context7: false, src: "preset/preset.go:380; permit/policy.go:339-341" },
-  debugger:    { edit: true,  shell: true,  skill: true,  workflow: false, web: true,  exa: false, context7: false, src: "preset/preset.go:396" },
-  qualifier:   { edit: true,  shell: true,  skill: true,  workflow: true,  web: true,  exa: false, context7: false, src: "preset/preset.go:410, qualifierPolicy 330-339" },
+  expert:      { edit: false, shell: false, skill: false, workflow: false, web: true,  exa: false, context7: true,  src: "preset/preset.go:433 DefaultPolicy" },
+  implementer: { edit: true,  shell: true,  skill: true,  workflow: false, web: true,  exa: false, context7: true,  src: "preset/preset.go:380; permit/policy.go:339-341" },
+  debugger:    { edit: true,  shell: true,  skill: true,  workflow: false, web: true,  exa: false, context7: true,  src: "preset/preset.go:396" },
+  qualifier:   { edit: true,  shell: true,  skill: true,  workflow: true,  web: true,  exa: false, context7: true,  src: "preset/preset.go:410, qualifierPolicy 330-339" },
 };
 // ---- the table: a verbatim copy of orch_tui's golden file (cp, never typed) ----
 const TSV = path.join(__dirname, "rollen-abgleich.preset-rights.tsv");
@@ -304,8 +304,8 @@ for (const name of ["reviewer", "researcher", "expert", "implementer", "debugger
   if (tools.includes(EXA_AGENT)) cardExa.push(`agents/${name}.md tools: lists the billed agent ${EXA_AGENT}`);
 }
 kase("D5", "a card lists the Exa search and fetch tools exactly for the roles the table gives them to, never the billed agent", cardExa.length === 0, cardExa);
-// D6: a card names context7 (mcp__context7__*) only for a role the table gives it to. The card of the researcher, the one
-// role that holds it, is free: it may name the tools or leave them out. D2 holds RIGHTS.context7 to the table through ROWS.
+// D6: a card names context7 (mcp__context7__*) only for a role the table gives it to. The table gives it to every role
+// today (orch_tui 77e939d7), so D6 bites once orch takes the right from one. D2 holds RIGHTS.context7 to the table through ROWS.
 const cardCtx = [];
 for (const name of ["reviewer", "researcher", "expert", "implementer", "debugger"]) { // the roles that have a card
   if (!RIGHTS[name].context7 && /context7/i.test(read(`agents/${name}.md`)))

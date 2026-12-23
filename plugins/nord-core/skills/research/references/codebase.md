@@ -54,7 +54,7 @@ Parse `args` before touching the Workflow:
 - **`list`** — `ls -lt .nord/research/` + read each `state.json` for id/goal/status summary; display table.
 - **`resume [id]`** — call `Workflow({ scriptPath, resumeFromRunId, args })` with the `runId`, script path and args of the run as the Workflow tool reported them. Same session only, and stop the prior run first. The script writes no partial state: in another session, start a new run with the same goal.
 - **`report <id>`** — read `.nord/research/<id>/state.json` + all stage markdown files; generate report inline without re-running Workflow.
-- **`abort`** — write `"status": "cancelled"` into the current `state.json`. Stop.
+- **`cancel`** — write `"status": "cancelled"` into the current `state.json`. Stop.
 - **`AUTO: <goal>`** — strip prefix, set `autoMode: true`, proceed to Workflow.
 - **anything else** — treat entire input as `goal`, `autoMode: false`.
 

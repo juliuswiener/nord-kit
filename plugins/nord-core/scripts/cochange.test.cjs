@@ -3,8 +3,9 @@
 // Run: node cochange.test.cjs [section]   sections: regeln inkrementell echt paket
 //
 // `regeln` and `inkrementell` build a synthetic git repo whose commits are known, so
-// weights, decay and exclusions can be checked to the digit. `echt` and `paket` run
-// against orch_tui. Vault: backlog/nord/implementierer-paket-aus-dem-graphen (AP12).
+// weights, decay and exclusions can be checked to the digit. `echt` and `paket` run on a throwaway
+// clone of orch_tui's history with the frozen graph of work-package.bench.cjs: they need neither
+// orch_tui's ignored graph nor write into its checkout. Vault: backlog/nord/implementierer-paket-aus-dem-graphen (AP12).
 
 const fs = require("fs");
 const os = require("os");
@@ -14,7 +15,11 @@ const { execFileSync, spawnSync } = require("child_process");
 
 const CC = path.join(__dirname, "cochange.cjs");
 const WP = path.join(__dirname, "work-package.cjs");
-const REPO = process.env.WP_TEST_REPO || path.join(os.homedir(), "00_projects/169_orch_tui/orch_tui");
+// Cloned on first use: the synthetic sections need no foreign repo at all. `frozen` checks out the commit
+// the graph was built at, so graph and history match; `echt` keeps the whole history, its budget is for that.
+const benches = {};
+const benchRepo = (frozen = false) =>
+  (benches[frozen] ??= require("./work-package.bench.cjs")("cochange-test-", { tree: frozen }).REPO);
 const cc = require(CC);
 
 let failed = 0;
@@ -211,6 +216,7 @@ const SECTIONS = {
   },
 
   echt() {
+    const REPO = benchRepo();
     const c0 = cpuSeconds(), t0 = Date.now();
     const ov = cc.build(REPO, {});
     const wall = (Date.now() - t0) / 1000;
@@ -229,6 +235,8 @@ const SECTIONS = {
 
   paket() {
     const wp = require(WP);
+    const REPO = benchRepo(true);
+    cc.build(REPO, {});
     const q = { symbols: ["Deliver"], terms: [], subsystems: ["agent"] };
     const on = wp.buildPackage({ repo: REPO, questions: q });
     const off = wp.buildPackage({ repo: REPO, questions: q, cochange: false });

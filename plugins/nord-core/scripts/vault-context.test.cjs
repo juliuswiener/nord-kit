@@ -5,8 +5,9 @@
 //
 // Runs against the real vault (~/00_projects/vault) and the real orch_tui repo, because
 // the point is what the vault actually holds, not what a fixture would. Read-only: never
-// writes into the vault or orch_tui, only `git show`. Vault: backlog/nord/implementierer-
-// paket-aus-dem-graphen (AP-vault).
+// writes into the vault or orch_tui, only `git show`. `paket` dispatches on a throwaway clone
+// with the frozen graph of work-package.bench.cjs, not on orch_tui's ignored graph.
+// Vault: backlog/nord/implementierer-paket-aus-dem-graphen (AP-vault).
 
 const fs = require("fs");
 const os = require("os");
@@ -125,10 +126,11 @@ const SECTIONS = {
     const q = path.join(out, "q.json");
     fs.writeFileSync(q, JSON.stringify({ symbols: ["Deliver", "Interrupt"], terms: [], subsystems: ["agent"] }));
     const before = g(ORCH_REPO, "log", "-1", "--format=%ct", "94cab77");
+    const { REPO } = require("./work-package.bench.cjs")("wp-vault-repo-", { commits: ["94cab77"] });
 
     const { spawnSync } = require("child_process");
     const withVault = path.join(out, "with");
-    const r1 = spawnSync("node", [WP, "dispatch", "--repo", ORCH_REPO, "--commit", "94cab77~1",
+    const r1 = spawnSync("node", [WP, "dispatch", "--repo", REPO, "--commit", "94cab77~1",
       "--questions", q, "--out", withVault, "--vault", "--vault-before", before], { encoding: "utf8" });
     const run1 = r1.stdout.trim().split("\n").pop();
     const md1 = fs.readFileSync(path.join(withVault, run1, "package.md"), "utf8");
@@ -137,7 +139,7 @@ const SECTIONS = {
       md1.includes("## Entscheidungen und Vorgeschichte"));
 
     const withoutVault = path.join(out, "without");
-    const r2 = spawnSync("node", [WP, "dispatch", "--repo", ORCH_REPO, "--commit", "94cab77~1",
+    const r2 = spawnSync("node", [WP, "dispatch", "--repo", REPO, "--commit", "94cab77~1",
       "--questions", q, "--out", withoutVault], { encoding: "utf8" });
     const run2 = r2.stdout.trim().split("\n").pop();
     const md2 = fs.readFileSync(path.join(withoutVault, run2, "package.md"), "utf8");

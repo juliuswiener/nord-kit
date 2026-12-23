@@ -135,5 +135,11 @@ await server({ env: { NORD_LSP_CONTAINER_ID: 'c0ffee' } }, async ({ symbols, ask
   check('NORD_LSP_CONTAINER_ID without a config: the server runs in that container', ms !== null && asked().some((l) => /^exec .*c0ffee gopls serve/.test(l)), asked());
 });
 
+// Even with a running container of this folder: the operator names that one in NORD_LSP_CONTAINER_ID.
+await server({ labels: CONFIG_LABEL }, async ({ symbols, asked }) => {
+  const ms = await symbols();
+  check('neither a devcontainer.json nor NORD_LSP_CONTAINER_ID: docker is never asked', ms !== null && asked().length === 0, asked());
+});
+
 console.log(`${cases} cases, ${red} red`);
 process.exit(red === 0 ? 0 : 1);

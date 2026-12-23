@@ -239,6 +239,13 @@ const codes = (list) => JSON.stringify(list.map((d) => d.code ?? d.message));
   r = await edit(join(p, 'a.ts'), A, A);
   check('1n hook: a dependency changed outside is seen', codes(r.after).includes('2322'), codes(r.after));
 }
+{
+  process.env.PATH = fakeEnv.PATH;
+  const p = project('hold', { 'a.yaml': 'a: ERR\n', 'b.yaml': 'b: 1\n' });
+  // The second edit refreshes from disk while the first still asks about its pre-edit text.
+  const [r] = await Promise.all([edit(join(p, 'a.yaml'), 'a: 1\n', 'a: ERR\n'), edit(join(p, 'b.yaml'), 'b: 0\n', 'b: 1\n')]);
+  check('1o hook: the pre-edit text is not overwritten by another edit', r.before.length === 0 && r.after.length === 1, `before=${codes(r.before)} after=${codes(r.after)}`);
+}
 await hook.disconnectAll();
 
 rmSync(dir, { recursive: true, force: true });

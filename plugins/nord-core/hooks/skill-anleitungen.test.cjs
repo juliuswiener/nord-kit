@@ -91,9 +91,11 @@ const A11Y_SRC = block(A11Y, "javascript");
     dirty.code === 0 && dirty.out.includes("old.txt") && dirty.out.includes("new/fresh.js") && !dirty.out.includes("ignored.log"), [JSON.stringify(dirty)]);
   const commit = "git checkout -qb feat && echo x > feat.js && git add feat.js && git commit -qm two";
   const branch = repo("branch", commit);
-  const origin = repo("origin", `git branch -m main trunk && git update-ref refs/remotes/origin/trunk HEAD && git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk && echo y > local.js && git add local.js && git commit -qm two`);
-  kase("T2", "diff.md Target: with a clean tree the committed change is listed, against main and against the remote's own main branch",
-    branch.code === 0 && branch.out.includes("feat.js") && origin.code === 0 && origin.out.includes("local.js"), [JSON.stringify(branch), JSON.stringify(origin)]);
+  // the remote's main branch is `trunk`, and it has moved on: `theirs.js` is not part of this change
+  const origin = repo("origin", `git branch -m main trunk && git checkout -qb far && echo z > theirs.js && git add theirs.js && git commit -qm far && git update-ref refs/remotes/origin/trunk HEAD
+    git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/trunk && git checkout -q trunk && echo y > local.js && git add local.js && git commit -qm two`);
+  kase("T2", "diff.md Target: with a clean tree the committed change is listed, against main and against the remote's own main branch; what the base got since is not",
+    branch.code === 0 && branch.out.includes("feat.js") && origin.code === 0 && origin.out.includes("local.js") && !origin.out.includes("theirs.js"), [JSON.stringify(branch), JSON.stringify(origin)]);
   const clean = repo("clean");
   const nobase = repo("nobase", `${commit} && git branch -D main`);
   kase("T3", "diff.md Target: nothing changed gives no output and exit 0; a missing base branch is an error, not an empty answer",
@@ -157,7 +159,7 @@ const A11Y_SRC = block(A11Y, "javascript");
   const PTY = read("interactive/SKILL.md");
   const real = spawnSync("sh", ["-c", "command -v tmux"], { encoding: "utf8" }).stdout.trim();
   if (!real) { skipped += 4; console.log("skip P1..P4 tmux is not installed"); } else {
-    const run = process.env.XDG_RUNTIME_DIR || os.tmpdir(); // a socket path has about 100 characters
+    const run = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`; // not TMPDIR: a socket path has about 100 characters
     const sock = fs.mkdtempSync(path.join(fs.existsSync(run) ? run : os.tmpdir(), "skt-"));
     put(path.join(TMP, "bin/tmux"), `#!/bin/sh\nexec '${real}' -L k -f /dev/null "$@"\n`);
     fs.chmodSync(path.join(TMP, "bin/tmux"), 0o755);

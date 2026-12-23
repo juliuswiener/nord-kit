@@ -4,10 +4,11 @@
 //
 // orch gives each preset a fixed set of tools. A text that tells a worker to use a tool its
 // preset lacks is worse than no text: the worker follows it, the call fails, and nothing says
-// why (orch_tui internal/preset/preset.go:22-29). One case per known text, C1..C22; C1..C15 are the
+// why (orch_tui internal/preset/preset.go:22-29). One case per known text, C1..C23; C1..C15 are the
 // ids of the ticket "rollen-und-skilltexte-nennen-werkzeuge-die-die-rolle-nicht-aufrufen-darf", C16..C20,
 // F1 and G1 those of "die-rollenkarten-und-die-routing-tabelle-im-kit-widersprechen-dem-was-orch-den-rollen-gibt",
-// C21, C22 and D6 those of "rollenkarten-im-kit-haben-drei-kleine-reste-nach-dem-abgleich".
+// C21, C22 and D6 those of "rollenkarten-im-kit-haben-drei-kleine-reste-nach-dem-abgleich", C23 that of
+// "nord-kit-vier-ungemergte-zweige-tragen-arbeit-aus-november-und-kein-ticket-kennt-sie".
 //
 // ponytail: RIGHTS is still a hand copy of orch_tui's presets. D2 holds it to rollen-abgleich.preset-rights.tsv
 // (a verbatim cp of orch_tui's golden table), D1 holds that copy to the source file. `edit` is not read from
@@ -116,6 +117,9 @@ for (const [id, mode, files] of [
 // C9: a worker never reads the instructor-only block, so the router must give the reason itself.
 kase("C9", "worker router says who holds Workflow (the instructor-only block is not read by a worker)",
   Boolean(N["`Workflow`"]) && /only the instructor and the qualifier/.test(N["`Workflow`"].reason));
+// C23: the Workflow tool wants an explicit request; the router says a skill call is that request.
+kase("C23", "router says that calling a Workflow skill is the explicit request, in the worker and the instructor router",
+  [worker, instructor].every((t) => /Calling such a skill[^\n]*is the explicit request[^\n]*`Workflow`/.test(t)));
 
 // ---- C10..C12: agent cards vs presets (agents/*.md:4) ----
 function cardClaims(name) {

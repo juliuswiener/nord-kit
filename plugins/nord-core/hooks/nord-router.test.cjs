@@ -40,7 +40,12 @@ check("instructor: 'Not loaded' kept", instructor.includes("Not loaded"));
 check("instructor: names the off plugins, not their tools", instructor.includes("`nord-ee`") && !instructor.includes("kicad-analyze"));
 check("instructor: 'unless its preset is `qualifier`' kept", instructor.includes("unless its preset is `qualifier`"));
 check("instructor: 'Run it yourself' kept", instructor.includes("Run it yourself before you hand work over"));
-check("instructor: vault first, mem-search only when the vault is silent", /vault[^\n]*\n?[^\n]*`mem-search`[^\n]*only when the vault/i.test(instructor));
+check("instructor: vault first, the memory search only when the vault is silent", /vault[^\n]*\n?[^\n]*`mcp__plugin_nord-mem_mcp-search__search`[^\n]*only when the vault/i.test(instructor));
+// The skill mem-search left the nord-mem fork on 2026-09-06 (skill-deny.cjs): no routed text may ask for it.
+const COMPACT = fs.readFileSync(path.join(__dirname, "nord-router.js"), "utf8");
+const RESEARCHER = fs.readFileSync(path.join(__dirname, "..", "agents", "researcher.md"), "utf8");
+for (const [name, text] of [["ROUTING.md", instructor], ["nord-router.js", COMPACT], ["researcher.md", RESEARCHER]])
+  check(`${name}: does not name the removed skill mem-search`, !/(?<![\w-])mem-search(?![\w-])/.test(text));
 check("instructor: dagger explained", instructor.includes("`†` runs in the main session only"));
 
 check("no marker text reaches either role", !worker.includes("instructor-only") && !instructor.includes("instructor-only"));

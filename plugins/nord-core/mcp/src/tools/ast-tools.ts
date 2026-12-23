@@ -632,20 +632,29 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
         content: string;
         changes: { before: string; after: string; line: number }[];
       }[] = [];
+      const notUtf8: string[] = [];
       let parseFailures = 0;
       let nested = 0;
 
       for (const filePath of files) {
         let content: string;
         let matches: import("@ast-grep/napi").SgNode[];
+        let bytes: Buffer;
         try {
-          content = readFileSync(filePath, "utf-8");
+          bytes = readFileSync(filePath);
+          content = bytes.toString("utf-8");
           matches = sg.parse(langEnum, content).root().findAll(pattern);
         } catch {
           parseFailures++;
           continue;
         }
         if (matches.length === 0) continue;
+        // Decoding replaced bytes it could not read: writing would destroy them.
+        if (!Buffer.from(content, "utf-8").equals(bytes)) {
+          notUtf8.push(filePath);
+          continue;
+        }
+
         // A match inside one that is being replaced has no place left of its own.
         const outer = matches
           .map((match) => ({ match, range: match.range() }))
@@ -685,6 +694,7 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
 
       const notes =
         (notWritten.length ? `\n\nNot written (${notWritten.length} file(s)):\n${notWritten.join("\n")}` : "") +
+        (notUtf8.length ? `\n\nLeft as they are, not UTF-8:\n${notUtf8.join("\n")}` : "") +
         (nested ? `\n\n${nested} nested match(es) inside a replaced one were not replaced; run again to reach them.` : "") +
         (parseFailures ? `\n\n${parseFailures} file(s) could not be read or parsed and were skipped.` : "") +
         capNote;
@@ -695,7 +705,7 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
             {
               type: "text" as const,
               text:
-                (notWritten.length
+                (notWritten.length || notUtf8.length
                   ? "NOTHING WRITTEN"
                   : `No matches found for pattern: ${pattern}\n\nSearched ${files.length} ${language} file(s) in ${path}`) +
                 notes,

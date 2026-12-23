@@ -22902,19 +22902,26 @@ Error: ${sgLoadError}`
         Array.from(pattern.matchAll(META_VAR), (m) => m[1]).filter(Boolean)
       );
       const plans = [];
+      const notUtf8 = [];
       let parseFailures = 0;
       let nested = 0;
       for (const filePath of files) {
         let content;
         let matches;
+        let bytes;
         try {
-          content = (0, import_fs11.readFileSync)(filePath, "utf-8");
+          bytes = (0, import_fs11.readFileSync)(filePath);
+          content = bytes.toString("utf-8");
           matches = sg.parse(langEnum, content).root().findAll(pattern);
         } catch {
           parseFailures++;
           continue;
         }
         if (matches.length === 0) continue;
+        if (!Buffer.from(content, "utf-8").equals(bytes)) {
+          notUtf8.push(filePath);
+          continue;
+        }
         const outer = matches.map((match) => ({ match, range: match.range() })).sort((a, b) => a.range.start.index - b.range.start.index || b.range.end.index - a.range.end.index);
         let newContent = "";
         let copied = 0;
@@ -22950,7 +22957,10 @@ Error: ${sgLoadError}`
       const notes = (notWritten.length ? `
 
 Not written (${notWritten.length} file(s)):
-${notWritten.join("\n")}` : "") + (nested ? `
+${notWritten.join("\n")}` : "") + (notUtf8.length ? `
+
+Left as they are, not UTF-8:
+${notUtf8.join("\n")}` : "") + (nested ? `
 
 ${nested} nested match(es) inside a replaced one were not replaced; run again to reach them.` : "") + (parseFailures ? `
 
@@ -22960,7 +22970,7 @@ ${parseFailures} file(s) could not be read or parsed and were skipped.` : "") + 
           content: [
             {
               type: "text",
-              text: (notWritten.length ? "NOTHING WRITTEN" : `No matches found for pattern: ${pattern}
+              text: (notWritten.length || notUtf8.length ? "NOTHING WRITTEN" : `No matches found for pattern: ${pattern}
 
 Searched ${files.length} ${language} file(s) in ${path6}`) + notes
             }

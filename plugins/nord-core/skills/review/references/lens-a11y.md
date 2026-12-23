@@ -91,11 +91,13 @@ const VERDICT_SCHEMA = { type:'object', properties:{ isReal:{type:'boolean'}, re
 
 // ponytail: a verdict that contradicts itself is kept, unverified, because no real verdict yet shows which side errs. Upgrade path: let the side that proves right win.
 const contradicts = v => (v?.checked === 'confirmed' && v?.isReal === false) || (v?.checked === 'refuted' && v?.isReal === true)
-const failed = [] // agents that gave no answer: `verify:` = a finding nobody checked
+const failed = [] // agents that gave no answer: `review:` = a dimension not reviewed, `verify:` = a finding nobody checked
 const results = await pipeline(
   DIMENSIONS,
   d => agent(`Review this web UI for ${d.key} issues.\nTARGET: ${target}\nA11y tool-gate output the caller already collected (a tool run, do not re-argue it): ${toolFindings}\nFor a finding that restates a line of it, tag toolVerified:true and copy that line into toolEvidence. If you ran a tool yourself, tag toolVerified:true and put the command and the output line that proves it into toolEvidence. A finding without toolEvidence is verified like any other.\n${d.prompt}\nReport concrete findings with a precise location (selector / file:line / tile-path). Severity: blocker = fails a Level A criterion AND blocks a core citizen task; critical = Level A failure or task-blocking UX; high = Level AA failure; medium/low = lesser. No praise, no nits.`,
-        { label:`review:${d.key}`, phase:'Review', schema:FINDINGS_SCHEMA }),
+        { label:`review:${d.key}`, phase:'Review', schema:FINDINGS_SCHEMA })
+        .catch(() => null)
+        .then(r => { if (!Array.isArray(r?.findings)) failed.push(`review:${d.key}`); return r }),
   (review, d) => parallel(((review && review.findings) || []).map(f => () =>
     // ponytail: toolEvidence is taken as given - this script has no shell and cannot rerun the command, so an invented one still skips the verifier.
     // ponytail: upgrade path = match toolEvidence against args.toolFindings before it counts.
@@ -123,7 +125,7 @@ return { count: confirmed.length, findings: confirmed, failed }
 
 ## After the workflow returns
 
-If `failed` is not empty, say so first: a `verify:` entry is a finding nobody checked.
+If `failed` is not empty, say so first: a `review:` entry is a dimension that was not reviewed (a coverage gap, never a pass), a `verify:` entry is a finding nobody checked.
 
 1. **Conformance verdict** — estimate against WCAG 2.2 AA:
    `Fails A` (any unmitigated Level A failure) · `Fails AA` (A ok, AA gaps) · `AA with gaps` (minor/edge) ·

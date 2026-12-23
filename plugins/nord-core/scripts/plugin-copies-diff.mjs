@@ -28,12 +28,13 @@ const DEFAULT_PAYLOAD = join(homedir(), '.claude/plugins/marketplaces/nord/plugi
 const INSTALLED = join(homedir(), '.claude/plugins/installed_plugins.json');
 
 /**
- * Only these paths ship. `src/`, `docs/`, `scripts/` are repo-only by design.
+ * The paths that run. `mcp/` is copied too, but only its build outputs (`bridge/`, `dist/`) run.
+ * `scripts/` and `dist/` belong here: hooks load files from both at runtime.
  * Exported so the release script copies exactly the set this tool checks — two
  * copies of the list would drift, and the drift would show up as a release that
  * passes its own verification while shipping the wrong files.
  */
-export const SHIPPED_DIRS = ['agents', 'skills', 'commands', 'hooks', 'hud'];
+export const SHIPPED_DIRS = ['agents', 'skills', 'commands', 'hooks', 'hud', 'scripts', 'dist'];
 
 /**
  * One entry per shipped file, and each says whether the source copy is checked

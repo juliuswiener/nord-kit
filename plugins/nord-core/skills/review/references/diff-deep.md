@@ -68,7 +68,7 @@ of an argument alone caps at `medium`.
 
 ---
 
-After the workflow returns: if `failed` is not empty, say first that those dimensions were not reviewed (their reviewer gave no answer), and do not give an approving verdict on them. Then present `findings` grouped by severity (critical→low) as
+After the workflow returns: if `failed` is not empty, say so first. A `review:` entry is a dimension that was not reviewed (its reviewer gave no answer): do not give an approving verdict on it. A `verify:` entry is a finding nobody checked. Then present `findings` grouped by severity (critical→low) as
 `path:line — title. fix.`; a finding whose verdict reads `reproduced:unverified` (the verifier returned no verdict, or one whose `isReal` is neither true nor false) stays in the list, marked `(unverified: no verifier verdict)`, and is not counted as having survived the refute; if `--fix` was requested, apply the confirmed findings and leave the unverified ones.
 
 ```javascript
@@ -101,7 +101,7 @@ const VERDICT_SCHEMA = { type:'object', properties:{ isReal:{type:'boolean'}, co
 
 const ran = v => typeof v?.reproCmd === 'string' && v.reproCmd.trim() !== ''
 const reproduced = v => ran(v) && (v.reproduced === 'confirmed' || v.reproduced === 'refuted')
-const failed = [] // dimension reviewers without a findings list: not reviewed, which is not the same as 0 findings
+const failed = [] // agents that gave no answer: `review:` = a dimension not reviewed (not the same as 0 findings), `verify:` = a finding nobody checked
 const results = await pipeline(
   DIMENSIONS,
   d => agent(`Review ${target} for ${d.key} issues. ${d.prompt} Report concrete findings with exact file:line and a one-line fix. Annotate each finding with severity (critical/high/medium/low) AND confidence (high/medium/low). No praise, no nits.`,
@@ -115,6 +115,7 @@ const results = await pipeline(
           `Finding: "${f.title}" at ${f.file}:${f.line||'?'} — ${f.detail}`,
           { label:`verify:${f.file}`, phase:'Verify', schema:VERDICT_SCHEMA })
       .catch(() => null) // a dead verifier is no verdict: without this its thunk goes null and the finding vanishes
+      .then(v => { if (!v) failed.push(`verify:${f.file}: ${f.title}`); return v })
       // a verifier that returns null, or a verdict whose isReal is no boolean and that carries no reproduction, left no verdict: the finding stays, labelled reproduced:'unverified' (this script's own label, not in the verifier's enum)
       .then(v => ({ ...f, dimension:d.key, verdict: typeof v?.isReal === 'boolean' || reproduced(v) ? v : { isReal:true, reproduced:'unverified', reason:'the verifier returned no verdict; kept, unverified' } }))))
 )

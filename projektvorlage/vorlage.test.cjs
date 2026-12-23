@@ -86,6 +86,32 @@ if (has("command -v pytest")) {
   skipped.push("python: pytest fehlt");
 }
 
+// Rust: die Schritte der Anleitung bauen das neue Atom wirklich ein.
+{
+  const dir = project("rust");
+  const doc = read(dir, "CLAUDE.md");
+  check("rust: die Anleitung legt den Ordner an", doc.includes("mkdir -p src/atoms/<kategorie>"));
+  check("rust: die Anleitung nennt `pub mod <kategorie>;` in src/atoms.rs",
+    /`pub mod <kategorie>;`\s+in\s+`src\/atoms\.rs`/.test(doc));
+  if (has("command -v cargo")) {
+    const schritte = run(dir, [
+      "mkdir -p src/atoms/text",
+      "cp src/atoms/vorlage/example.rs src/atoms/text/count.rs",
+      "echo 'pub mod count;' >> src/atoms/text.rs",
+      "echo 'pub mod text;' >> src/atoms.rs",
+    ].join(" && "));
+    check("rust: die Schritte gehen", schritte.rc === 0, schritte.out);
+    const env = { CARGO_TARGET_DIR: path.join(TMP, "cargo-target"), CARGO_NET_OFFLINE: "true" };
+    const heil = run(dir, "cargo test", env);
+    check("rust: heiles neues Atom ist gruen und wird getestet", heil.rc === 0 && heil.out.includes("atoms::text::count::"), heil.out);
+    write(dir, "src/atoms/text/count.rs", "fn (\n");
+    const kaputt = run(dir, "cargo test", env);
+    check("rust: kaputtes neues Atom ist rot", kaputt.rc !== 0, kaputt.out);
+  } else {
+    skipped.push("rust: cargo fehlt, der Lauf nach Anleitung");
+  }
+}
+
 console.log(skipped.map((s) => `NICHT GEPRUEFT: ${s}`).join("\n"));
 fs.rmSync(TMP, { recursive: true, force: true });
 console.log(failed ? `${failed} FAIL` : skipped.length ? `gruen, aber ${skipped.length} Teil(e) NICHT GEPRUEFT` : "alles gruen");

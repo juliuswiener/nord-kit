@@ -163,7 +163,18 @@ const SYNTH_SCHEMA = {
 }
 
 // ---------- helpers ----------
-const j = (x, n = 7000) => JSON.stringify(x).slice(0, n)
+// j(): JSON for a prompt, cut to n characters. A cut is never silent: log() says it when it happens,
+// and the result's `coverage` lists it (label = which block goes to which agent).
+const cuts = new Map() // `${label}:${kept}:${of}` -> { block, kept, of }
+const j = (label, x, n = 7000) => {
+  const s = JSON.stringify(x)
+  if (s.length > n) {
+    const k = `${label}:${n}:${s.length}`
+    if (!cuts.has(k)) log(`Input cut: ${label} — ${n} of ${s.length} chars reach the agents`)
+    cuts.set(k, { block: label, kept: n, of: s.length })
+  }
+  return s.slice(0, n)
+}
 function ideaKey(i) {
   return String(i.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 }
@@ -173,7 +184,7 @@ phase('Frame')
 const frame = await agent(
   `You are opening a generative ideation lab. The goal is to EXPLORE and GENERATE ideas together, not to plan or filter.\n` +
     `Topic: ${topic}\n` +
-    (context ? `Background the panel should know: ${j(context, 4000)}\n` : '') +
+    (context ? `Background the panel should know: ${j('context → frame', context, 4000)}\n` : '') +
     `Write an inviting brief, list 3-6 distinct directions worth exploring (invitations, not walls), say what a good idea looks like here, and give seed questions to spark the first discussion and first research. Stay open — do not converge yet.`,
   { label: 'frame', phase: 'Frame', schema: FRAME_SCHEMA },
 )
@@ -197,10 +208,10 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
         `You are the "${t.name}" thinker at a collaborative ideation roundtable (round ${round}/${DISCUSS_ROUNDS}).\n` +
           `Spirit: YES-AND. Build on what is on the board, combine ideas, push them further, and add new ones. Do NOT criticize or filter — that is a later, separate job.\n` +
           `Your lens: ${t.brief}\n\n` +
-          `Frame (JSON): ${j(frame, 4000)}\n` +
-          `Current idea board (JSON): ${board.length ? j(board) : '(empty — this is the first round, generate freely)'}\n` +
-          `Latest research digest (JSON): ${researchDigest.length ? j(researchDigest) : '(none yet)'}\n` +
-          `Open questions in play: ${j(questions, 2000)}\n\n` +
+          `Frame (JSON): ${j('frame → thinkers', frame, 4000)}\n` +
+          `Current idea board (JSON): ${board.length ? j('board → thinkers', board) : '(empty — this is the first round, generate freely)'}\n` +
+          `Latest research digest (JSON): ${researchDigest.length ? j('research → thinkers', researchDigest) : '(none yet)'}\n` +
+          `Open questions in play: ${j('questions → thinkers', questions, 2000)}\n\n` +
           (isFirst
             ? `Generate 2-4 bold new ideas from your lens. `
             : `Mostly BUILD: extend or fuse existing board ideas using the new research, and add 1-2 genuinely new ideas the research unlocked. `) +
@@ -214,10 +225,10 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
   // ----- WEAVE (curator integrates the round into the board) -----
   const curated = await agent(
     `You are the curator of a collaborative ideation roundtable, integrating round ${round}.\n` +
-      `Frame (JSON): ${j(frame, 3000)}\n` +
-      `Board BEFORE this round (JSON): ${board.length ? j(board) : '(empty)'}\n` +
-      `This round's contributions from the panel (JSON): ${j(valid, 14000)}\n` +
-      `Latest research digest (JSON): ${researchDigest.length ? j(researchDigest, 4000) : '(none)'}\n\n` +
+      `Frame (JSON): ${j('frame → curator', frame, 3000)}\n` +
+      `Board BEFORE this round (JSON): ${board.length ? j('board → curator', board) : '(empty)'}\n` +
+      `This round's contributions from the panel (JSON): ${j('contributions → curator', valid, 14000)}\n` +
+      `Latest research digest (JSON): ${researchDigest.length ? j('research → curator', researchDigest, 4000) : '(none)'}\n\n` +
       `Merge everything into one coherent idea board: fold builds into the ideas they extend, fuse near-duplicates (preserve lineage), keep distinct ideas distinct, and DO NOT drop ideas just because they are early — this is generative. ` +
       `Then output the most valuable open questions to research next (deduped, ranked, most idea-unlocking first), and a one-line note on where the thinking moved.`,
     { label: `weave-r${round}`, phase: 'Discuss', schema: CURATOR_SCHEMA },
@@ -239,7 +250,7 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
               `Use your available web search and fetch tools (search the web, then read the most relevant sources) — load them via tool search if needed. Prefer concrete prior art, real products, papers, and patterns over generic advice.\n\n` +
               `Topic context: ${topic}\n` +
               `Question (focus #${i + 1}): ${q}\n` +
-              `Ideas currently in play (titles): ${j((board || []).map((b) => b.title), 2000)}\n\n` +
+              `Ideas currently in play (titles): ${j('board titles → researchers', (board || []).map((b) => b.title), 2000)}\n\n` +
               `Return a tight finding: what you learned, concrete prior art (name + what to steal/avoid + link), and the implications for our ideas (what to push, add, or reshape). Cite sources.`,
             { label: `research-r${round}:q${i + 1}`, phase: 'Research', model: 'sonnet', schema: RESEARCH_SCHEMA },
           ),
@@ -255,10 +266,10 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
 phase('Synthesize')
 const synthesis = await agent(
   `You are closing a generative ideation lab. Curate the final landscape — do not invent a plan, and do not throw ideas away; organize and illuminate them.\n` +
-    `Frame (JSON): ${j(frame, 3000)}\n` +
-    `Final idea board (JSON): ${j(board, 16000)}\n` +
-    `All research findings (JSON): ${j(researchDigest, 8000)}\n` +
-    `Round notes: ${j(roundNotes, 1500)}\n\n` +
+    `Frame (JSON): ${j('frame → synthesis', frame, 3000)}\n` +
+    `Final idea board (JSON): ${j('board → synthesis', board, 16000)}\n` +
+    `All research findings (JSON): ${j('research → synthesis', researchDigest, 8000)}\n` +
+    `Round notes: ${j('round notes → synthesis', roundNotes, 1500)}\n\n` +
     `Produce: themes (clusters of ideas + the insight each reveals); the most promising ideas with why + what research backed them; the most novel/surprising ideas; the real tensions/forks the space surfaces; the decisions the user must make before planning; ` +
     `and finally a self-contained markdown plan_brief the user can hand straight to plan --deep (chosen direction space, key ideas, constraints, open decisions). Keep the spirit generative — this is a map of a rich idea space, not a verdict.`,
   { label: 'synthesize', phase: 'Synthesize', schema: SYNTH_SCHEMA },
@@ -269,6 +280,7 @@ return {
   frame,
   rounds: { discuss: DISCUSS_ROUNDS, research: noResearch ? 0 : DISCUSS_ROUNDS - 1, thinkers: chosen.length },
   round_notes: roundNotes,
+  coverage: { complete: cuts.size === 0, cuts: [...cuts.values()] }, // every block j() cut: what the agents saw, of how much
   board,
   research: researchDigest,
   themes: synthesis.themes || [],

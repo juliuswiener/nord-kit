@@ -221,6 +221,29 @@ SECTIONS.links = function () {
   fs.symlinkSync("loop-root", lr); // points at itself
   const c3 = cli(["write", lr, "--source", "t"], { home });
   check("links: a looping ROOT link is refused with exit 2, no hang", c3.code === 2 && c3.signal === null, JSON.stringify(c3));
+
+  // A link out of the folder is neither hashed nor scanned, so `write` refuses to vouch for it.
+  put(home, ".claude/x.md", "hidden \u{E0041} text\n");
+  for (const [label, rel, target] of [
+    ["SKILL.md -> ../../x.md", "SKILL.md", "../../x.md"],
+    ["an absolute link to a file outside", "ln", out],
+    ["a link to the folder above", "up", ".."],
+    ["a dangling link to outside", "gone", "../../nirgends"],
+  ]) {
+    const h = fx(), od = mkSkill(h, "demo");
+    put(h, ".claude/x.md", "hidden \u{E0041} text\n");
+    fs.rmSync(path.join(od, rel), { force: true });
+    fs.symlinkSync(target, path.join(od, rel));
+    const w = cli(["write", od, "--source", "t"], { home: h });
+    check(`links: write refuses ${label} and writes no lock`, w.code === 1 && w.out.includes(rel) && !fs.existsSync(lockOf(h)), JSON.stringify(w));
+  }
+  const ih = fx(), id = mkSkill(ih, "demo");
+  fs.symlinkSync("scripts/run.sh", path.join(id, "ok"));
+  fs.symlinkSync(path.join(id, "scripts"), path.join(id, "okdir"));
+  fs.symlinkSync("scripts/fehlt", path.join(id, "leer"));
+  fs.symlinkSync(".", path.join(id, "self"));
+  const wi = cli(["write", id, "--source", "t"], { home: ih });
+  check("links: write accepts links that stay inside the folder", wi.code === 0, JSON.stringify(wi));
 };
 
 // AK5 — lock file edge cases: missing, broken, unknown version -> exit 2; write leaves the file alone.

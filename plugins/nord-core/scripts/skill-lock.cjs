@@ -86,6 +86,19 @@ function hashSkillDir(dir) {
   return { files: Object.fromEntries(pairs), hash: sha(JSON.stringify(pairs)) };
 }
 
+// Links whose target lies outside the skill folder: what they point at is neither hashed nor scanned.
+function outsideLinks(dir, files) {
+  const root = fs.realpathSync(dir);
+  return Object.keys(files).filter((rel) => {
+    if (!files[rel].startsWith("symlink:")) return false;
+    const p = path.join(root, rel);
+    let target;
+    try { target = fs.realpathSync(p); } catch { target = path.resolve(path.dirname(p), fs.readlinkSync(p)); } // dangling or loop
+    const back = path.relative(root, target);
+    return back === ".." || back.startsWith("../");
+  });
+}
+
 // Hidden characters in one text: [{ block, cat, cps }], one entry per category, code points as "U+XXXX" in order of
 // first appearance. block = SPERRE, else HINWEIS. 0x034F is the lowest code point of either class.
 function scanText(text) {
@@ -262,6 +275,11 @@ function cmdWrite(pos, opt) {
   const file = lockFileFor(dir);
   const lock = lockOrExit(file) || { version: 1, skills: {} };
   const h = hashSkillDir(dir);
+  const out = outsideLinks(dir, h.files);
+  if (out.length) {
+    console.log(`skill-lock: ${clean(slug, 60)} NICHT gesperrt: Link zeigt aus dem Skill-Ordner: ${out.slice(0, 5).map((f) => clean(f)).join(", ")}`);
+    return 1;
+  }
   const found = scanSkillDir(dir, h.files), blocked = found.filter((f) => f.block);
   if (found.length) console.log(findingLines(found).join("\n"));
   if (blocked.length) {

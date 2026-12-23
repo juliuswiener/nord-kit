@@ -305,7 +305,7 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   const long = 'aNameThatIsMuchLongerThanFiftyCharactersSoThePreviewCutIt';
   const r = project('rename', { 'r.ts': 'export const v = 1;\n' });
   t = await s.call('lsp_rename', { file: join(r, 'r.ts'), line: 1, character: 13, newName: long });
-  check('5d the rename preview shows the whole new name', t.includes(`"${long}"`), t);
+  check('5d the rename preview shows the whole new name', t.includes(`1:14-1:15: "${long}"`), t);
   s.stop();
 }
 // The edit hook asks the same clients through dist/.

@@ -180,10 +180,13 @@ const A11Y_SRC = block(A11Y, "javascript");
         SEND.length > 0 && KILL.length > 0 && !after.includes("HIT") && alive === "user", [`exit codes ${verbatim.map((r) => r.code)} ; pane shows: ${JSON.stringify(after.slice(-200))} ; sessions left: ${alive || "(none)"}`]);
       if (alive !== "user") mux("tmux new-session -ds user -x 120 -y 30 bash");
 
-      const five = section(rungs, "# 5 ", "```").split("\n").slice(1).join("\n");
-      const made = mux(five);
+      const rung = (n) => mux(section(`${rungs}\n\n`, `# ${n} `, "\n\n").split("\n").slice(1).join("\n"));
+      const others = [1, 3].map(rung);
+      for (const r of others) { const m = /^%\d+/.exec(r.out); if (m) mux(`tmux kill-pane -t '${m[0]}'`); }
+      const made = rung(5);
       const id = made.out.trim();
-      kase("P2", "interactive rung 5: the command prints the pane id, one line, ready to be typed into the next call", /^%\d+$/.test(id), [JSON.stringify(made)]);
+      kase("P2", "interactive rungs 1, 3 and 5: the command prints the pane id (rung 3 also the session), ready to be typed into the next call",
+        /^%\d+$/.test(id) && /^%\d+$/.test(others[0].out.trim()) && /^%\d+ user$/.test(others[1].out.trim()), [JSON.stringify([...others, made])]);
 
       const fill = (c, n, cmd) => (c || "").split("<pane>").join(id).split("<n>").join(String(n)).split("<cmd>").join(cmd);
       mux(fill(SEND[0], 1, "true"));

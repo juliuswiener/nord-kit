@@ -67,24 +67,26 @@ a TUI needs a real terminal — go to rung 1.
 
 ```sh
 # 1  inside tmux
-PANE=$(tmux split-window -dv -PF '#{pane_id}' bash)
+tmux split-window -dv -PF '#{pane_id}' bash
 
-# 3  server running, we are outside
-SESH=$(tmux ls -F '#{session_name}' | head -1)
-PANE=$(tmux new-window -adt "$SESH" -PF '#{pane_id}' bash)
+# 3  server running, we are outside; prints the session name too
+tmux new-window -adt "$(tmux ls -F '#{session_name}' | head -1)" -PF '#{pane_id} #{session_name}' bash
 
 # 4  no session, but a GUI — create one AND make it visible
-tmux new-session -ds nord-run bash
-PANE=$(tmux list-panes -t nord-run -F '#{pane_id}')
+tmux new-session -ds nord-run -PF '#{pane_id}' bash
 if   command -v kitty     >/dev/null; then kitty --detach -e tmux attach -t nord-run
 elif command -v alacritty >/dev/null; then setsid -f alacritty -e tmux attach -t nord-run
 elif command -v xterm     >/dev/null; then setsid -f xterm -e tmux attach -t nord-run
 fi
 
 # 5  headless — same session, no window; tell the user to attach
-tmux new-session -ds nord-run bash
-PANE=$(tmux list-panes -t nord-run -F '#{pane_id}')
+tmux new-session -ds nord-run -PF '#{pane_id}' bash
 ```
+
+Each prints the pane id (`%7`). **Type that id in place of `<pane>` below, never keep it in a
+variable:** every call is a new shell, the variable is empty there, and tmux reads `-t ""` as
+the active pane — it would type into the user's window, or close it. No id printed → no pane
+exists: report the error and stop.
 
 Spawn panes with an explicit `bash`: the user's default shell is fish, where `$?` does
 not carry and the marker below breaks.
@@ -97,28 +99,29 @@ unchanged, and if the user closes the window the session survives.
 
 ```sh
 # escape $ so the marker carries digits at runtime; the echoed command line then shows a
-# literal $? and cannot false-match the grep below
-tmux send-keys -t "$PANE" "<cmd>; echo NORD_RC=\$?" Enter
+# literal $? and cannot false-match the grep below. <n> counts the commands in this pane (1, 2, …):
+# a marker used twice would answer with the exit code of the command before
+tmux send-keys -t '<pane>' "<cmd>; echo NORD_RC_<n>=\$?" Enter
 ```
 
 Poll every ~3 s, up to 300 s — a human is in the loop, be patient:
 
 ```sh
-tmux capture-pane -pt "$PANE" -S -100 | grep -oE 'NORD_RC=[0-9]+' | tail -1
+tmux capture-pane -pt '<pane>' -S -100 | grep -oE 'NORD_RC_<n>=[0-9]+'
 ```
 
 - Capture shows a pending prompt (`[sudo] password`, `(yes/no)`, …) → say what is being
   asked and **where to type it** (which session, window, or that a terminal just opened),
   then keep polling.
 - Timeout → report the last ~20 captured lines, leave the pane open, stop.
-- `RC=0` → `tmux kill-pane -t "$PANE"` and report. `RC≠0` → leave the pane open for
+- `RC=0` → `tmux kill-pane -t '<pane>'` and report. `RC≠0` → leave the pane open for
   inspection, report the code and the last ~20 lines.
 
 ## Notes
 
 - **Long output.** `capture-pane` sees only the last ~100 scrollback lines — fine for
   prompts and short results, lossy beyond that. Redirect inside the pane and read the file
-  after the marker: `send-keys "<cmd> > /tmp/nord-run-out.txt 2>&1; echo NORD_RC=\$?"`,
+  after the marker: `send-keys "<cmd> > ~/.cache/nord-run-out.txt 2>&1; echo NORD_RC_<n>=\$?"`,
   then read that file. Only the prompt needs the TTY; the output does not. Rung 0 has no
   such limit.
 - Captured output contains no secrets — password input is not echoed.

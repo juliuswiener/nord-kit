@@ -224,7 +224,8 @@ DATE=$(date -I)  # YYYY-MM-DD
 mkdir -p "<repo>/.audit/$DATE"
 ```
 
-- `findings.json` ← `JSON.stringify({ vitals, blast, findings, report, laneSummaries, coverage }, null, 2)` — `coverage.rows` has one row per lane (13 core + 6 conditional), each in `covered`, `partial`, `not_run` or `no_result`; `coverage.complete` is false when a core lane left no result or was not asked, or when `coverage.errors` is not empty; `coverage.rows[].unverified` lists the ids of findings that got no verdict: the batch verifier returned none for them, or with `thorough` none of their three skeptics answered (they stay in `findings`, unverified; the lane stays `covered`)
+- If `failed` is not empty, say so first: `blast-radius` (the hotspot data is missing) or `synthesis` (`report` is null: write `findings.json` only, and say that there is no verdict or summary).
+- `findings.json` ← `JSON.stringify({ vitals, blast, findings, report, laneSummaries, coverage, failed }, null, 2)` — `coverage.rows` has one row per lane (13 core + 6 conditional), each in `covered`, `partial`, `not_run` or `no_result`; `coverage.complete` is false when a core lane left no result or was not asked, or when `coverage.errors` is not empty; `coverage.rows[].unverified` lists the ids of findings that got no verdict: the batch verifier returned none for them, or with `thorough` none of their three skeptics answered (they stay in `findings`, unverified; the lane stays `covered`)
 - `report.md` ← assemble from `report.{verdict, verdict_rationale, executive_summary, top_risks, clusters, quarter_plan, methodology_notes}` + a markdown table of every finding (id, severity, lane, file:lines, title)
 - `summary.md` ← `report.summary_markdown` verbatim
 

@@ -1011,7 +1011,8 @@ Investigate (read-only git + filesystem):
 Return a BlastRadius object.
 `
 
-const blast = await agent(BLAST_PROMPT, { schema: BLAST_SCHEMA, label: 'blast-radius', phase: 'Blast Radius' })
+// blast and synthesis run after the paid lanes: a throw here must not lose them (null = no answer, named in `failed`)
+const blast = await agent(BLAST_PROMPT, { schema: BLAST_SCHEMA, label: 'blast-radius', phase: 'Blast Radius' }).catch(() => null)
 
 // ─── PHASE 5: Synthesis ───────────────────────────────────────────────────────
 
@@ -1140,7 +1141,7 @@ Files touched by 4+ lanes (highest risk):
 Be concrete. Every claim must reference a finding ID. No "should be considered" — say what to do, who decides, how long it takes.
 `
 
-const report = await agent(SYNTH_PROMPT, { schema: REPORT_SCHEMA, label: 'synthesis', phase: 'Synthesize' })
+const report = await agent(SYNTH_PROMPT, { schema: REPORT_SCHEMA, label: 'synthesis', phase: 'Synthesize' }).catch(() => null)
 // The table heads the summary without the synthesis model: it cannot leave a gap out.
 if (report) report.summary_markdown = `${coverageMarkdown(coverage)}\n${report.summary_markdown ?? ''}`
 
@@ -1152,6 +1153,7 @@ return {
   vitals,
   blast,
   coverage,
+  failed: [!blast && 'blast-radius', !report && 'synthesis'].filter(Boolean), // lanes and verifiers are in `coverage`
   laneSummaries,
   findings: allFindings,
   report,

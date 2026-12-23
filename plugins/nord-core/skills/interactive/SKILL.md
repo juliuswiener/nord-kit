@@ -44,7 +44,7 @@ NORD_SUDO_WHY='<one sentence, German, why this command is needed>' SUDO_ASKPASS=
 ```
 
 **`NORD_SUDO_WHY` is mandatory:** one concrete sentence, German, no secrets, no `'` in it. The
-dialog shows it as "Wofür:" above "Befehl:", the command sudo really received — read from
+dialog shows it as "Wofür:" below "Befehl:", the command sudo really received — read from
 `/proc`, not from you, so do not repeat the command in the reason. Without a reason the
 dialog says "NICHT ANGEGEBEN" and Julius approves a command blind.
 

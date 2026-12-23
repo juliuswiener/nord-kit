@@ -1,7 +1,7 @@
 #!/bin/sh
 # askpass.sh — SUDO_ASKPASS helper for Claude Code (skill "interactive", rung 0).
-# One dialog shows WHY sudo is asked for (NORD_SUDO_WHY, set by the agent: untrusted text) and
-# WHICH command it runs. The command is read from /proc/$PPID/cmdline — the sudo process that started
+# One dialog shows WHICH command sudo runs and, below it, WHY (NORD_SUDO_WHY, set by the agent: untrusted
+# text). The command comes first so that no reason can stand in front of it. It is read from /proc/$PPID/cmdline — the sudo process that started
 # this helper — never from the environment or an argument, so the agent cannot forge it.
 # The typed password goes to stdout and nowhere else. No readable command line -> no dialog, exit 1.
 #
@@ -38,9 +38,14 @@ BEGIN { safe = 1 }
 END { if (cur != "") flush(); if (total > 0) print out }')
 [ -n "$cmd" ] || { echo "askpass.sh: Befehlszeile von sudo (PID $PPID) nicht lesbar, kein Dialog" >&2; exit 1; }
 
-# One line, no control characters: the reason cannot add lines of its own (no fake "Befehl:").
-why=$(printf '%s' "${NORD_SUDO_WHY-}" | LC_ALL=C tr '[:cntrl:]' ' ' | sed -e 's/^ *//' -e 's/ *$//')
+# The reason is the agent's text. One line: control characters and the Unicode line breaks U+0085, U+2028
+# and U+2029 (Pango breaks there) become blanks, runs of blanks shrink to one. At most 240 bytes; iconv
+# drops invalid bytes and the character the cut split. So no fake "Befehl:" line, and nothing is pushed away.
+all=$(printf '%s' "${NORD_SUDO_WHY-}" | LC_ALL=C sed -e 's/\xe2\x80[\xa8\xa9]/ /g' -e 's/\xc2\x85/ /g' |
+  LC_ALL=C tr -s '[:cntrl:] ' '[ *]' | LC_ALL=C sed -e 's/^ *//' -e 's/ *$//')
+why=$(printf '%s' "$all" | head -c 240 | iconv -c -f UTF-8 -t UTF-8)
+[ "$why" = "$all" ] || why="$why … (gekürzt)"
 [ -n "$why" ] || why='NICHT ANGEGEBEN (der Agent hat keinen Grund genannt)'
 
-text=$(printf '%s\n%s\n%s' 'Claude Code fragt nach deinem sudo-Passwort.' "Wofür: $why" "Befehl: $cmd" | wrap | esc)
+text=$(printf '%s\n%s\n%s' 'Claude Code fragt nach deinem sudo-Passwort.' "Befehl: $cmd" "Wofür: $why" | wrap | esc)
 exec zenity --entry --hide-text --title='sudo-Passwort für Claude Code' --text="$text" 2>/dev/null

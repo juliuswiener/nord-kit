@@ -24,6 +24,7 @@ adversarially verified so plausible-but-wrong findings don't reach the user.
 | **Screenshot / design mock** | Visual + plain-language + hierarchy lenses only via `visual-read` tiles. Cannot judge keyboard/robust/ARIA from a picture — mark those `not_assessable (image only)`. |
 
 If the user names both a URL and source, do both: tool-gate + tiles from the URL, static analysis from source.
+`nord-web:visual-read` needs the plugin nord-web; without it there are no tiles, and what only a picture shows is a `coverage_gap`.
 
 ## Pre-pipeline: deterministic tool gate (mandatory when a page can be rendered)
 
@@ -47,6 +48,9 @@ like review --scope repo --deep's tool gate. Two tiers, both in `lens-a11y/tooli
 The exhaustive WCAG 2.2 A/AA success-criteria checklist + BITV 2.0 / EN 301 549 mapping + Leichte-Sprache
 criteria live in `lens-a11y/wcag-bitv-checklist.md` — the lens agents read it; you don't restate it here.
 
+Pass three `args` to the workflow; its agents see nothing of this conversation: `target` (URL and/or source paths),
+`toolFindings` (every failure of both tiers, one per line; if no tool ran, "not run: <why>"), `tiles` (the tile paths, if any).
+
 ```javascript
 export const meta = {
   name: 'review --lens a11y',
@@ -56,12 +60,16 @@ export const meta = {
     { title: 'Verify', detail: 'findings with a tool line in toolEvidence skip it; the rest are adversarially refuted' },
   ],
 }
-const target = (args && args.target) || 'the page/source described in the conversation'
-let toolFindings = (args && args.toolFindings) || 'none supplied (tool gate not run or page not renderable)'
+const target = String((args && args.target) || '').trim()
+if (!target) throw new Error('lens-a11y: args.target is missing (the URL and/or source paths under review)')
+const given = args && args.toolFindings
+let toolFindings = given || 'none supplied (tool gate not run or page not renderable)'
 // An object or array (axe/pa11y JSON) goes into the prompts as JSON text; a text stays as it is. What JSON.stringify cannot serialise (cycle, BigInt) stops the run here, before the first agent.
 if (typeof toolFindings === 'object') {
   try { toolFindings = JSON.stringify(toolFindings) } catch (e) { throw new Error(`lens-a11y: args.toolFindings cannot be serialised (${e.message}); pass it as text`) }
 }
+// What the tool reported, entry by entry: the lines of a text, the items of an array, an object as a whole.
+const toolLines = Array.isArray(given) ? given.map(e => typeof e === 'string' ? e : JSON.stringify(e)) : given ? String(toolFindings).split('\n').map(l => l.trim()).filter(Boolean) : []
 const tiles = (args && args.tiles) || 'no rendered tiles supplied'
 const CHECKLIST = 'Score against the exact success criteria in lens-a11y/wcag-bitv-checklist.md. Tag every finding with its WCAG SC number + level (e.g. "1.4.3 Contrast (Minimum)" AA) and, where it maps, the BITV 2.0 / EN 301 549 clause.'
 const DIMENSIONS = [
@@ -120,12 +128,15 @@ const confirmed = results.flat().filter(Boolean).filter(f => {
   return !!v.isReal
 })
 confirmed.sort((a,b) => (order[a.severity]??9) - (order[b.severity]??9))
-return { count: confirmed.length, findings: confirmed, failed }
+// a tool failure no lens repeated must not vanish: whatever no finding quotes in toolEvidence comes back as it is
+const toolOnly = toolLines.filter(l => !confirmed.some(f => String(f.toolEvidence ?? '').includes(l)))
+return { count: confirmed.length, findings: confirmed, failed, toolOnly }
 ```
 
 ## After the workflow returns
 
 If `failed` is not empty, say so first: a `review:` entry is a dimension that was not reviewed (a coverage gap, never a pass), a `verify:` entry is a finding nobody checked.
+`toolOnly` holds the tool output no finding quotes: each failure in it goes into the report as a confirmed finding (`toolVerified`, the line as evidence), unless a finding already states it.
 
 1. **Conformance verdict** — estimate against WCAG 2.2 AA:
    `Fails A` (any unmitigated Level A failure) · `Fails AA` (A ok, AA gaps) · `AA with gaps` (minor/edge) ·

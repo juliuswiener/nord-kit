@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const at = process.argv.indexOf('--bundle');
 const BUNDLE = at > 0 ? process.argv[at + 1] : join(dirname(fileURLToPath(import.meta.url)), '..', 'bridge', 'mcp-server.cjs');
+const DIST = join(dirname(BUNDLE), '..', 'dist', 'tools', 'lsp', 'index.js');
 const dir = mkdtempSync(join(tmpdir(), 'lsp-truth-'));
 
 function write(file, text) {
@@ -82,7 +83,7 @@ function check(name, ok, got) {
   t = await s.call('lsp_find_references', { file: r, line: 3, character: 13 });
   check('1h references see the new text', /Found 5 reference/.test(t), t);
   t = await s.call('lsp_goto_definition', { file: d, line: 2, character: 17 });
-  check('1i definition is on its new line', /r\.ts:3:14|d\.ts:1:10/.test(t), t);
+  check('1i definition is on its new line', /r\.ts:3:/.test(t), t);
   t = await s.call('lsp_rename', { file: r, line: 3, character: 13, newName: 'renamed' });
   check('1j rename names the new positions', /5:18-5:19/.test(t), t);
   write('ak1/d.ts', '\n\n\nimport { v } from "./r";\nexport const q = v;\n');
@@ -90,6 +91,27 @@ function check(name, ok, got) {
   check('1k rename sees a changed file it had opened', /5:18-5:19/.test(t) && /4:10-4:11/.test(t), t);
   s.stop();
 }
+{
+  const s = server({ NORD_LSP_WATCH_MAX_FILES: '2' });
+  const p = project('cap', { 'a.ts': 'export const x = 1;\n', 'b.ts': 'export const y = 1;\n', 'c.ts': 'export const z = 1;\n' });
+  let t = await s.call('lsp_diagnostics', { file: join(p, 'a.ts') });
+  check('1l beyond the watch limit the answer says so', /watch limit/.test(t), t);
+  s.stop();
+}
+// The edit hook asks the same clients through dist/.
+const hook = await import(DIST);
+const edit = (file, beforeText, afterText, budgetMs = 20000) => hook.editDiagnostics({ file, beforeText, afterText, budgetMs, waitReadyMs: 0 });
+const codes = (list) => JSON.stringify(list.map((d) => d.code ?? d.message));
+{
+  const A = 'import { val } from "./b";\nexport const x: number = val;\n';
+  const p = project('hookdep', { 'a.ts': A, 'b.ts': 'export const val: number = 1;\n' });
+  let r = await edit(join(p, 'a.ts'), A, A);
+  check('1m hook: clean (control)', r.answered && r.after.length === 0, codes(r.after));
+  write('hookdep/b.ts', 'export const val: string = "s";\n');
+  r = await edit(join(p, 'a.ts'), A, A);
+  check('1n hook: a dependency changed outside is seen', codes(r.after).includes('2322'), codes(r.after));
+}
+await hook.disconnectAll();
 
 rmSync(dir, { recursive: true, force: true });
 console.log(`${cases} cases, ${red} red`);

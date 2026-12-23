@@ -640,10 +640,13 @@ function containerPathToFileUri(filePath) {
   const encodedPath = normalizedPath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
   return `file://${encodedPath.startsWith("/") ? encodedPath : `/${encodedPath}`}`;
 }
+var DOCKER_TIMEOUT_MS = 5e3;
 function runDocker(args) {
   const result = (0, import_child_process2.spawnSync)("docker", args, {
     encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"]
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: DOCKER_TIMEOUT_MS,
+    killSignal: "SIGKILL"
   });
   if (result.error) {
     return null;

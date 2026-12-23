@@ -370,10 +370,18 @@ function containerPathToFileUri(filePath: string): string {
   return `file://${encodedPath.startsWith('/') ? encodedPath : `/${encodedPath}`}`;
 }
 
+// This call blocks the whole MCP server, the shell tools included. SIGKILL: spawnSync
+// waits for the exit, and a process may ignore SIGTERM.
+// ponytail: 5 s per docker command, so every LSP call of a devcontainer project waits again
+// while docker hangs. If that ever hurts, remember the timeout and pause the question.
+const DOCKER_TIMEOUT_MS = 5_000;
+
 function runDocker(args: string[]): ReturnType<typeof spawnSync> | null {
   const result = spawnSync('docker', args, {
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore']
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: DOCKER_TIMEOUT_MS,
+    killSignal: 'SIGKILL'
   });
 
   if (result.error) {

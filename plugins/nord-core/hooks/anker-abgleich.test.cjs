@@ -862,6 +862,15 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
     u12a.kept === "d1" && u12a.state === "covered" && u12a.unverified === "d1" && u12b.kept === "" && u12b.unverified === "",
     [`[null]: ${dShow(u12a)} (want kept=[d1], covered, unverified=[d1]) | [null, refutation]: ${dShow(u12b)} (want kept=[], unverified=[])`]);
 
+  // Review r-kit-hooks Nr. 4: prd.json and the state file are flat per checkout, a second loop ends the first one.
+  const b0 = flat(section(read("skills/implement/SKILL.md"), "## B0. Decompose", "## B0b."));
+  const guard = section(b0, "**Another session's loop first.**", "Split the goal");
+  kase("W1", "implement/SKILL.md B0: before prd.json is written, a fresh active state of another session (2 h, like gate-persist STALE_MS) stops the start, and abort is no way past it",
+    /\.nord\/state\/\*-state\.json/.test(guard) && /session_id/.test(guard) && /updatedAt/.test(guard) && /mtime of `\.nord\/prd\.json`/.test(guard)
+      && /younger than 2 h/.test(guard) && /do not start/i.test(guard) && /Do not run `abort`/.test(guard)
+      && /STALE_MS = 2 \* 60 \* 60 \* 1000/.test(read("hooks/gate-persist.cjs")),
+    [guard === "" ? "no 'Another session's loop first' paragraph ahead of 'Split the goal' in B0" : `says: ${guard}`]);
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

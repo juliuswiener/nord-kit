@@ -1,7 +1,7 @@
 // The LSP tools must never report "clean" (or a position) for a state they did not check.
 // Run: node lsp-diagnostics-truth.test.mjs [--bundle <file>]   (needs tsc 7 on PATH)
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -97,6 +97,39 @@ function check(name, ok, got) {
   let t = await s.call('lsp_diagnostics', { file: join(p, 'a.ts') });
   check('1l beyond the watch limit the answer says so', /watch limit/.test(t), t);
   s.stop();
+}
+// --- AK2: the tsc path never turns a failed run into "clean" ------------------------------
+{
+  const s = server();
+  const check_ = (d) => s.call('lsp_diagnostics_directory', { directory: d });
+  const clean = (t) => /check passed|All files are clean/.test(t);
+  const ok = project('tsc-ok', { 'a.ts': 'export const x = 1;\n' });
+  let t = await check_(ok);
+  check('2a clean project passes (control)', clean(t), t);
+  const types = project('tsc-types', { 'a.ts': 'export const x = 1;\n' });
+  write('tsc-types/tsconfig.json', '{"compilerOptions":{"strict":true,"noEmit":true,"types":["node"]}}');
+  t = await check_(types);
+  check('2b an error without a file is reported', !clean(t) && /TS2688/.test(t), t);
+  const solution = project('tsc-ref', {
+    'app/tsconfig.json': '{"compilerOptions":{"composite":true,"strict":true,"outDir":"out"}}',
+    'app/a.ts': 'export const x: number = "a";\n',
+  });
+  write('tsc-ref/tsconfig.json', '// solution file\n{"files":[],"references":[{"path":"./app"}]}');
+  t = await check_(solution);
+  check('2c a solution file with references is really checked', !clean(t) && /TS2322/.test(t), t);
+  write('tsc-ref/app/a.ts', 'export const x: number = 1;\n');
+  t = await check_(solution);
+  check('2d and passes once the code is right', clean(t), t);
+  s.stop();
+
+  const bin = join(dir, 'no-tsc');
+  mkdirSync(bin);
+  for (const c of ['node', 'git', 'sh']) symlinkSync(execFileSync('sh', ['-c', `command -v ${c}`]).toString().trim(), join(bin, c));
+  const n = server({ PATH: bin });
+  write('tsc-ok/a.ts', 'export const x: number = "a";\n');
+  t = await n.call('lsp_diagnostics_directory', { directory: ok });
+  check('2e without tsc the answer is an error, not a pass', !clean(t) && /isError/.test(t) && /tsc/.test(t), t);
+  n.stop();
 }
 // The edit hook asks the same clients through dist/.
 const hook = await import(DIST);

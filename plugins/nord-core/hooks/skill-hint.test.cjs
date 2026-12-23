@@ -124,10 +124,11 @@ async function main() {
   // Review r-kit-hooks Nr. 8: `disable-model-invocation: true` — Claude Code refuses the call.
   const skills = path.join(__dirname, "..", "skills");
   const userOnly = Object.keys(frage.criteria).filter((k) => {
-    try { return /^disable-model-invocation:\s*true\s*$/m.test(fs.readFileSync(path.join(skills, k, "SKILL.md"), "utf8")); }
+    try { return /^disable-model-invocation:\s*true\b/m.test(fs.readFileSync(path.join(skills, k, "SKILL.md"), "utf8")); }
     catch { return false; }
   });
-  check("there are user-only skills in the catalogue (else the next cases prove nothing)", userOnly.length > 0, "none");
+  check("the six user-only skills of the catalogue are found (two carry a comment behind `true`)",
+    userOnly.join(" ") === "author-skills deepinit find-deals install-skill manage-skills search-skills", userOnly.join(" "));
   for (const name of userOnly) {
     reply = () => ({ status: 200, body: answer(name, 0.9) });
     r = await run({ session: `useronly-${name}` });

@@ -31,7 +31,7 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, realpathSync, statSync } from 'node:fs';
+import { accessSync, closeSync, constants, realpathSync, rmSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '../../tools/types.js';
@@ -46,6 +46,7 @@ import {
 import {
   countRunningJobs,
   createJobDir,
+  jobDir,
   jobExitPath,
   isValidJobId,
   newShellJobId,
@@ -119,6 +120,19 @@ class OutsideRootError extends Error {
   }
 }
 
+/** Exit code of a command that never started (bash: "cannot execute"). Never 0. */
+const START_FAILED_EXIT = 126;
+
+/** False for a directory that is gone or cannot be entered: a spawn there fails. */
+function canEnter(dir: string): boolean {
+  try {
+    accessSync(dir, constants.X_OK);
+    return statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Prelude prepended to every command.
  *
@@ -172,6 +186,7 @@ interface ForegroundResult {
   stderr: ReturnType<ReturnType<typeof createStreamCollector>['result']>;
   reportedCwd: string | null;
   timedOut: boolean;
+  startFailed: boolean;
   memNotice: string | null;
 }
 
@@ -194,6 +209,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
     const stderr = createStreamCollector({ maxBytes: DEFAULT_STDERR_MAX_BYTES });
     const cwdChunks: Buffer[] = [];
     let timedOut = false;
+    let startFailed = false;
     let settled = false;
 
     child.stdout?.on('data', (b: Buffer) => stdout.push(b));
@@ -216,6 +232,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
         stderr: stderr.result(),
         reportedCwd: reported || null,
         timedOut,
+        startFailed,
         memNotice: inv?.notice ?? null,
       });
     };
@@ -236,6 +253,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number): Promise
     child.on('close', (code, signal) => finish(code, signal));
     child.on('error', (err) => {
       stderr.push(Buffer.from(`failed to start command: ${err.message}\n`));
+      startFailed = true;
       finish(null, null);
     });
   });
@@ -251,7 +269,9 @@ function renderForeground(
   const lines: string[] = [];
   if (warning) lines.push(`[safety] ${warning}`);
 
-  const exitCode = result.timedOut ? 124 : (result.code ?? (result.signal ? 137 : 0));
+  const exitCode = result.startFailed
+    ? START_FAILED_EXIT
+    : result.timedOut ? 124 : (result.code ?? (result.signal ? 137 : 0));
   // Literal form matches /exit code: [1-9]/i in src/openclaw/signal.ts, so a
   // failing command is classified as failed there without extra plumbing.
   lines.push(`Exit code: ${exitCode}`);
@@ -331,6 +351,24 @@ export const bashTool: ToolDefinition<{
       return text(error instanceof Error ? error.message : String(error), true);
     }
 
+    // The remembered directory can vanish under us. Running the command somewhere else would be
+    // worse than not running it, so say so once and fall back to the root.
+    if (!args?.cwd && sessionCwd && !canEnter(sessionCwd)) {
+      const lost = sessionCwd;
+      sessionCwd = null;
+      return text(
+        [
+          `Exit code: ${START_FAILED_EXIT}`,
+          `[cwd: ${root}]`,
+          '--- stdout ---',
+          '(empty)',
+          '--- stderr ---',
+          `failed to start command: the working directory ${lost} is gone or cannot be entered. The command was not run; the next call starts in ${root}.`,
+        ].join('\n'),
+        true,
+      );
+    }
+
     const timeoutMs = _clampTimeout(args?.timeout);
 
     if (args?.run_in_background === true) {
@@ -405,10 +443,16 @@ async function startBackground(
       stdio: ['ignore', logFd, logFd],
       detached: true,
     });
+    // Without a listener a failed spawn is an unhandled 'error' event and ends the whole server.
+    const spawnError = new Promise<Error>((report) => child.on('error', report));
     child.unref();
 
     const pid = child.pid ?? 0;
-    if (!pid) return text('Could not start the background command.', true);
+    if (!pid) {
+      const error = await spawnError;
+      rmSync(jobDir(jobId, root), { recursive: true, force: true });
+      return text(`Could not start the background command: ${error.message}`, true);
+    }
 
     const record: ShellJobRecord = {
       jobId,

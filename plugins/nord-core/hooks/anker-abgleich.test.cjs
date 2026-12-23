@@ -594,6 +594,30 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
     qLead !== "" && qLead.includes("noAnswer") && /detector[^.]*no answer|no answer[^.]*detector/i.test(qLead) && qLead.includes("noJudgement"),
     [qLead === "" ? "paragraph not found" : `says: ${qLead.slice(0, 500)}`]);
 
+  // ---- Q17, Q18: a candidate the verifier answered and the filter drops is named in `refused`, with the reason (ticket "skills-von-nord-core-verlieren-ergebnisse-still-...", audit r-kit-skills Nr. 1) ----
+  // A duplicate or a one-caller indirection has a reference by nature, so those detectors' candidates are dropped by the unchanged filter and were named nowhere. The plan stays exactly as strict (Q6).
+  const q17of = async (v) => {
+    const agent = async (prompt, opts) => {
+      if (opts.label === "detect:duplication") return { candidates: [{ file: "a.js", lines: "1-3", what: "fn foo", why: "dup" }, { file: "b.js", lines: "4-6", what: "fn bar", why: "dup" }] };
+      if (opts.label.startsWith("detect:")) return { candidates: [] };
+      if (opts.label === "safe:a.js") return qV();
+      if (opts.label === "safe:b.js") return v;
+      return {};
+    };
+    return REMOVE ? (await runScript(REMOVE, { target: "x" }, agent)).out : {};
+  };
+  const q17 = { "safe=true, 2 refs": await q17of(qV({ refsFound: 2, reason: "two callers" })), "safe=false, 0 refs": await q17of(qV({ safeToRemove: false, reason: "public API" })) };
+  const q17want = { "safe=true, 2 refs": { refsFound: 2, reason: "two callers" }, "safe=false, 0 refs": { refsFound: 0, reason: "public API" } };
+  const q17none = await q17of(null);
+  const q17clean = await q17of(qV());
+  kase("Q17", "remove.md: a candidate the verifier answered and the filter drops (a reference count above 0, or safeToRemove false) is in `refused` with file, lines, what, detector, reason and refsFound; it is not in the plan and not in noJudgement; a kept one and one without a judgement are not in `refused`",
+    Object.entries(q17).every(([k, o]) => Array.isArray(o.refused) && o.refused.length === 1 && q11at(o.refused[0], { file: "b.js", lines: "4-6", what: "fn bar", detector: "duplication", ...q17want[k] }) && o.plan.map((c) => c.file).join() === "a.js" && o.noJudgement.length === 0)
+      && Array.isArray(q17none.refused) && q17none.refused.length === 0 && q17none.noJudgement.length === 1 && Array.isArray(q17clean.refused) && q17clean.refused.length === 0 && q17clean.plan.length === 2,
+    [`${Object.entries(q17).map(([k, o]) => `${k}: refused=${JSON.stringify(o.refused) || "(missing)"}`).join(" | ")} ; no judgement: refused=${JSON.stringify(q17none.refused) || "(missing)"} ; clean: refused=${JSON.stringify(q17clean.refused) || "(missing)"}`]);
+  kase("Q18", "remove.md prose (REPORT-FIRST paragraph): says that a refused candidate is named in the report with its reason (refused)",
+    qLead !== "" && qLead.includes("`refused`") && /refused[^.]*reason|reason[^.]*refused/i.test(qLead),
+    [qLead === "" ? "paragraph not found" : `says: ${qLead.slice(0, 700)}`]);
+
   // ---- W0..W9: the words the scripts hand to the agents and to the progress display ----
   // One run of audit.workflow.js shows what the lanes and the synthesis are told: a high finding (verified), a medium one (passes
   // the threshold unverified) and a tool finding with its command (skips the verifier); the verifier approves what it is shown.

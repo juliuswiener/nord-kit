@@ -440,7 +440,7 @@ async function startBackground(
 
   pruneShellJobs(root);
   const limit = Number(process.env.NORD_MAX_BACKGROUND_TASKS) || DEFAULT_MAX_BACKGROUND_JOBS;
-  const running = countRunningJobs(root);
+  const running = await countRunningJobs(root);
   if (running >= limit) {
     return text(`Background limit reached (${running}/${limit}). Stop one with KillShell or wait.`, true);
   }

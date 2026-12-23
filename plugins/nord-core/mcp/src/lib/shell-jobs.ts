@@ -23,7 +23,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { atomicWriteJsonSync } from './atomic-write.js';
 import { getNordRoot } from './worktree-paths.js';
-import { isProcessIdentityLive } from '../platform/process-utils.js';
+import { isProcessAlive, isProcessIdentityLive } from '../platform/process-utils.js';
 import {
   createStreamCollector,
   DEFAULT_STDOUT_MAX_BYTES,
@@ -119,8 +119,23 @@ export function listJobRecords(root?: string): ShellJobRecord[] {
   return records;
 }
 
-export function countRunningJobs(root?: string): number {
-  return listJobRecords(root).filter((r) => r.status === 'running').length;
+/**
+ * Jobs that are still running now. A record only learns that its job ended when somebody
+ * reconciles it, so without doing that here five never-polled jobs blocked the limit for good.
+ */
+export async function countRunningJobs(root?: string): Promise<number> {
+  let running = 0;
+  for (const rec of listJobRecords(root)) {
+    if (rec.status !== 'running') continue;
+    const now = await reconcileJob(rec, root);
+    if (now.status === 'running') {
+      running++;
+      continue;
+    }
+    // A poll may have moved the cursor while we were looking; do not move it back.
+    writeJobRecord({ ...now, readOffset: readJobRecord(rec.jobId, root)?.readOffset ?? now.readOffset }, root);
+  }
+  return running;
 }
 
 /**
@@ -133,9 +148,10 @@ export function countRunningJobs(root?: string): number {
 export async function reconcileJob(rec: ShellJobRecord, root?: string): Promise<ShellJobRecord> {
   if (rec.status !== 'running') return rec;
 
+  // No start identity: the job may have ended before it could be read. A dead pid is dead.
   const liveness = rec.startIdentity
     ? await isProcessIdentityLive(rec.pid, rec.startIdentity)
-    : ('unknown' as const);
+    : isProcessAlive(rec.pid) ? ('unknown' as const) : ('dead' as const);
 
   if (liveness === 'live') return rec;
   if (liveness === 'unknown') return rec; // retry on the next poll rather than guess

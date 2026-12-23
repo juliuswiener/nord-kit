@@ -14,7 +14,7 @@
  * behind is killed at the end.
  */
 import { spawn, execFileSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,6 +60,13 @@ function killStrays() {
     } catch { /* not ours, or gone */ }
   }
 }
+
+// A case that hangs must end the run, not the caller's patience.
+setTimeout(() => {
+  console.error('bash-exit-status: could not run: no end within 4 minutes');
+  killStrays();
+  process.exit(2);
+}, 240_000).unref();
 
 /** One server per experiment. */
 async function withServer(body, serverEnv = {}) {
@@ -234,6 +241,28 @@ try {
     await sleep(500);
     const k = await call('KillShell', { shell_id: job.jobId });
     check('4b KillShell kills a child that ignores SIGTERM', !running(pidOf('bg')) && /forced/.test(k.text), k.text);
+  });
+
+  // ── 5: an ended job is not a running one, polled or not ───────────────────────────────────────
+  await withServer(async ({ root, bash, background }) => {
+    for (let i = 0; i < 5; i++) await background('echo quick');
+    await sleep(1000);
+    const sixth = await background('echo sixth');
+    check('5a five ended, never polled jobs leave room for a sixth', !!sixth.jobId, sixth.text);
+    await sleep(500);
+    // A record without a start identity: the job was gone before the server could read it.
+    const jobs = join(root, '.nord', 'state', 'shell-jobs');
+    for (let i = 0; i < 5; i++) {
+      const jobId = `0000000${i}`;
+      mkdirSync(join(jobs, jobId), { recursive: true });
+      writeFileSync(join(jobs, jobId, 'meta.json'), JSON.stringify({ jobId, command: 'x', cwd: root, pid: 999999999, startIdentity: null, startedAt: new Date().toISOString(), readOffset: 0, status: 'running' }));
+    }
+    const after = await background('echo after');
+    check('5b a dead job without a start identity is not running', !!after.jobId, after.text);
+    await sleep(500);
+    for (let i = 0; i < 5; i++) await background('sleep 45');
+    const full = await bash('echo full', { run_in_background: true });
+    check('5c five live jobs still fill the limit', failed(full) && /limit reached \(5\/5\)/.test(full.text), full.text);
   });
 } catch (e) {
   console.error(`bash-exit-status: could not run: ${e?.stack ?? e}`);

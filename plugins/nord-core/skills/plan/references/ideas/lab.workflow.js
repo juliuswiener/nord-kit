@@ -202,7 +202,8 @@ log(`Framed. Directions: ${(frame.directions || []).length}, seed questions: ${(
 // ---------- shared evolving state ----------
 let board = [] // [{title, summary, lineage, promise_note}]
 let questions = frame.seed_questions || []
-let researchDigest = [] // [{question, summary, prior_art, implications}]
+let researchDigest = [] // the latest round's findings, for the next thinkers and curator: [{question, summary, prior_art, implications}]
+const research = [] // every round's findings, for the synthesis and the result
 const chosen = THINKERS.slice(0, N_THINKERS)
 const roundNotes = []
 
@@ -281,6 +282,7 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
       )
       const answered = findings.filter(Boolean)
       if (answered.length) researchDigest = answered // a round without any answer keeps the earlier findings
+      research.push(...answered)
       log(`Round ${round} research: ${answered.length} questions investigated online`)
     }
   }
@@ -292,7 +294,7 @@ const synthesis = await ask(
   `You are closing a generative ideation lab. Curate the final landscape — do not invent a plan, and do not throw ideas away; organize and illuminate them.\n` +
     `Frame (JSON): ${j('frame → synthesis', frame, 3000)}\n` +
     `Final idea board (JSON): ${j('board → synthesis', board, 16000)}\n` +
-    `All research findings (JSON): ${j('research → synthesis', researchDigest, 8000)}\n` +
+    `All research findings, newest first (JSON): ${j('research → synthesis', [...research].reverse(), 8000)}\n` + // a cut takes the oldest
     `Round notes: ${j('round notes → synthesis', roundNotes, 1500)}\n\n` +
     `Produce: themes (clusters of ideas + the insight each reveals); the most promising ideas with why + what research backed them; the most novel/surprising ideas; the real tensions/forks the space surfaces; the decisions the user must make before planning; ` +
     `and finally a self-contained markdown plan_brief the user can hand straight to plan --deep (chosen direction space, key ideas, constraints, open decisions). Keep the spirit generative — this is a map of a rich idea space, not a verdict.`,
@@ -307,7 +309,7 @@ return {
   coverage: { complete: cuts.size === 0, cuts: [...cuts.values()] }, // every block j() cut: what the agents saw, of how much
   failed,
   board,
-  research: researchDigest,
+  research,
   themes: synthesis?.themes || [],
   most_promising: synthesis?.most_promising || [],
   most_novel: synthesis?.most_novel || [],

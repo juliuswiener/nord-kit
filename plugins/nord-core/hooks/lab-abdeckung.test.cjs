@@ -185,7 +185,7 @@ const blocks = (r) => keys(r.cut.map((s) => s.block));
 
   const syn = await both("synthesize");
   kase("F1", "synthesis dead: board and research come back, themes and plan_brief are empty, failed names synthesize",
-    Object.values(syn).every((r) => names(r, "synthesize") && boardHas(r, "board-r3") && r.research.length === 1 && r.themes.length === 0 && r.plan_brief === ""), fshow(syn));
+    Object.values(syn).every((r) => names(r, "synthesize") && boardHas(r, "board-r3") && r.research.length === 2 && r.themes.length === 0 && r.plan_brief === ""), fshow(syn));
   const weave = await both("weave-r2");
   const weaveLast = await both("weave-r3");
   kase("F2", "a curator dead: the run goes on, and that round's new ideas and builds stay on the board uncurated next to the earlier board; failed names it",

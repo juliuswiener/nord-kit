@@ -683,7 +683,8 @@ export const pythonReplTool = {
     'Execute Python code in a persistent REPL environment. ' +
     'Variables and state persist between calls within the same session. ' +
     'Actions: execute (run code), interrupt (stop execution), reset (clear state), get_state (view memory/variables). ' +
-    'Supports scientific computing with pandas, numpy, matplotlib.',
+    'The code runs sandboxed: import statements are refused, so only Python built-ins are available ' +
+    '(no pandas, numpy or matplotlib).',
   schema: pythonReplSchema.shape,
   handler: async (args: unknown) => {
     const output = await pythonReplHandler(args as PythonReplInput);

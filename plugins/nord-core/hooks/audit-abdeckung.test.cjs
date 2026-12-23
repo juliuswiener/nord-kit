@@ -310,6 +310,37 @@ const brief = (r) => (r ? `${r.state}${r.reason ? ` (${r.reason})` : ""}` : "(no
       [`files exist: ${exists} ; prompt line: ${first.slice(0, 220)}`]);
   }
 
+  // ---- X*: a thrown agent after the lanes ran loses nothing (a null already did not) ----
+  const boom = () => { throw new Error("agent died"); };
+  const finding = { id: "f1", title: "t", severity: "high", category: "security", file: "a.js", lines: "1", description: "d", impact: "i", recommendation: "r", effort: "small" };
+  // `answers` maps a label to a value or a function that may throw; the security lane reports one high finding.
+  const xgo = async (answers, args = {}) => {
+    const s = scenario({ security: { lane: "security", summary: "s", findings: [finding], skipped: [] } });
+    const agent = async (prompt, opts) => {
+      const hit = Object.keys(answers).find((p) => opts.label === p || (p.endsWith(":") && opts.label.startsWith(p)));
+      if (hit) return typeof answers[hit] === "function" ? answers[hit]() : answers[hit];
+      return s.agent(prompt, opts);
+    };
+    try { return (await runScript(SRC, { path: "/no/such/repo", ...args }, agent)).out; } catch (e) { return { threw: String(e && e.message || e) }; }
+  };
+  const xshow = (r) => `threw=${r.threw} findings=${JSON.stringify((r.findings || []).map((f) => f.id))} security=${brief(r.coverage?.rows.find((x) => x.lane === "security"))} failed=${JSON.stringify(r.failed) || "(missing)"}`;
+  const srowOf = (r) => r.coverage?.rows.find((x) => x.lane === "security");
+  const bv = await xgo({ "verify:security": boom });
+  kase("X1", "the batch verifier dies (throws): the lane's finding stays and its row names it as unverified, as for a null verdict",
+    !bv.threw && bv.findings.map((f) => f.id).join() === "f1" && srowOf(bv)?.state === "covered" && srowOf(bv).unverified.join() === "f1", [xshow(bv)]);
+  const tv = await xgo({ "verify:security:": boom }, { verifyIntensity: "thorough" });
+  kase("X2", "control: all three skeptics die (thorough): the finding stays, named unverified",
+    !tv.threw && tv.findings.map((f) => f.id).join() === "f1" && srowOf(tv)?.unverified.join() === "f1", [xshow(tv)]);
+  for (const [id, label] of [["X3", "blast-radius"], ["X4", "synthesis"]]) {
+    const r = { null: await xgo({ [label]: null }), throws: await xgo({ [label]: boom }) };
+    kase(id, `${label} gives no answer (null or a throw): the run returns the findings and the coverage table, and \`failed\` names it`,
+      Object.values(r).every((o) => !o.threw && o.findings.map((f) => f.id).join() === "f1" && o.coverage.rows.length === 19 && Array.isArray(o.failed) && o.failed.join() === label),
+      Object.entries(r).map(([k, o]) => `${k}: ${xshow(o)}`));
+  }
+  const xc = await xgo({ "verify:security": { verdicts: [{ findingId: "f1", isReal: true, reasoning: "r" }] } });
+  kase("X5", "control: a clean run has an empty `failed`", Array.isArray(xc.failed) && xc.failed.length === 0, [xshow(xc)]);
+  kase("X6", "repo-deep.md tells the caller to say what `failed` names", /`failed`/.test(doc), ["repo-deep.md: output step"]);
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness crashed: ${e && e.stack || e}`); process.exit(2); });

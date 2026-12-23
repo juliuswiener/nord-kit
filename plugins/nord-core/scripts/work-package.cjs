@@ -799,7 +799,9 @@ function decompose(auftrag, { model = "sonnet" } = {}) {
     required: ["symbols", "affected", "terms", "subsystems"] };
   const r = spawnSync("claude", ["-p", `Auftrag: ${auftrag}`, "--model", model, "--safe-mode",
     "--no-session-persistence", "--tools", "", "--system-prompt", system, "--json-schema", JSON.stringify(schema),
-    "--output-format", "json"], { encoding: "utf8", maxBuffer: 1 << 26 });
+    "--output-format", "json"], { encoding: "utf8", maxBuffer: 1 << 26,
+    // Below the 80 s hooks/work-package-dispatch.cjs gives this whole process: its SIGTERM would not reach claude.
+    timeout: 75000, killSignal: "SIGKILL" });
   // claude says why a call failed on STDOUT: "Not logged in" is a JSON result with is_error and an empty stderr.
   let outer = null;
   try { outer = JSON.parse(r.stdout); } catch { /* not JSON, said below */ }

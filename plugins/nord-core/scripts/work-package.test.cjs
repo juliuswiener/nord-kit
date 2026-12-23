@@ -477,6 +477,48 @@ const SECTIONS = {
   },
 };
 
+// Review b1-5 (2026-12-23): throwaway Go repos with hand-written graphs, because the cases
+// (a same-named type in a subfolder, no ast-grep, a cut budget) do not occur in the history.
+function klein(dir) { // dir = "" (repo root) or "internal/router"
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), "wp-klein-"));
+  const at = (f) => path.posix.join(dir, f);
+  const src = {
+    "amock/router.go": "package amock\n\n// Router is a TEST DOUBLE.\ntype Router struct {\n\tcalls int\n}\n",
+    "router.go": "package router\n\n// Router is the real one.\ntype Router struct {\n\tmu int\n}\n",
+    "overview.go": "package router\n\nfunc (r *Router) Overview() string {\n\treturn helper(r)\n}\n",
+    "helper.go": "package router\n\nfunc helper(r *Router) string {\n\treturn \"x\"\n}\n",
+  };
+  for (const [f, text] of Object.entries(src)) {
+    fs.mkdirSync(path.dirname(path.join(repo, at(f))), { recursive: true });
+    fs.writeFileSync(path.join(repo, at(f)), text);
+  }
+  const g = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+  g("init", "-q");
+  g("add", "-A", "--", ".");
+  g("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "klein");
+  const node = (id, label, f) => ({ id, label, file_type: "code", source_file: at(f), source_location: "L3" });
+  fs.mkdirSync(path.join(repo, "graphify-out"));
+  fs.writeFileSync(path.join(repo, "graphify-out/graph.json"), JSON.stringify({
+    built_at_commit: g("rev-parse", "HEAD").trim(),
+    nodes: [node("router", "Router", "overview.go"), node("overview", ".Overview()", "overview.go"), node("helper", "helper()", "helper.go")],
+    links: [{ source: "router", target: "overview", relation: "method", confidence: "EXTRACTED" },
+      { source: "overview", target: "helper", relation: "calls", confidence: "EXTRACTED" }],
+  }));
+  return repo;
+}
+const KLEIN_Q = { symbols: ["Router.Overview"], affected: [], terms: [], subsystems: [] };
+
+SECTIONS.typordner = function () {
+  for (const dir of ["internal/router", ""]) {
+    const repo = klein(dir);
+    const router = wp.buildPackage({ repo, questions: KLEIN_Q }).tiers.aendern.find((i) => i.symbol === "Router");
+    check(`typordner: the type comes from its own folder, not from a subfolder (${dir || "repo root"})`,
+      router?.file === path.posix.join(dir, "router.go") && router.code.includes("the real one"),
+      JSON.stringify(router && { file: router.file, code: (router.code || "").slice(0, 60) }));
+    fs.rmSync(repo, { recursive: true, force: true });
+  }
+};
+
 const only = process.argv[2];
 for (const [name, fn] of Object.entries(SECTIONS)) {
   if (only && only !== name) continue;

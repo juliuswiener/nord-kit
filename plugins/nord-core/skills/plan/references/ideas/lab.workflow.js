@@ -37,6 +37,7 @@ const N_THINKERS = clamp(cfg.thinkers ?? 5, 2, THINKERS.length)
 const N_RESEARCH = clamp(cfg.researchers ?? 4, 1, 8) // research questions chased per research round
 const context = cfg.context || null // optional caller-supplied background (codebase facts, prior decisions)
 const noResearch = cfg.research === false
+const BOARD_CAP = 7000 // characters of the board the curator is shown
 
 // ---------- schemas ----------
 const FRAME_SCHEMA = {
@@ -226,14 +227,20 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
   const curated = await agent(
     `You are the curator of a collaborative ideation roundtable, integrating round ${round}.\n` +
       `Frame (JSON): ${j('frame → curator', frame, 3000)}\n` +
-      `Board BEFORE this round (JSON): ${board.length ? j('board → curator', board) : '(empty)'}\n` +
+      `Board BEFORE this round (JSON): ${board.length ? j('board → curator', board, BOARD_CAP) : '(empty)'}\n` +
       `This round's contributions from the panel (JSON): ${j('contributions → curator', valid, 14000)}\n` +
       `Latest research digest (JSON): ${researchDigest.length ? j('research → curator', researchDigest, 4000) : '(none)'}\n\n` +
       `Merge everything into one coherent idea board: fold builds into the ideas they extend, fuse near-duplicates (preserve lineage), keep distinct ideas distinct, and DO NOT drop ideas just because they are early — this is generative. ` +
       `Then output the most valuable open questions to research next (deduped, ranked, most idea-unlocking first), and a one-line note on where the thinking moved.`,
     { label: `weave-r${round}`, phase: 'Discuss', schema: CURATOR_SCHEMA },
   )
-  board = curated.board || board
+  // the curator's answer replaces the board, so a card it was not shown whole is put back
+  // ponytail: a card cut in the middle and returned under the same title keeps the curator's text, not the old one
+  const unseen = board.filter((_, i) => JSON.stringify(board.slice(0, i + 1)).length - 1 > BOARD_CAP)
+  if (curated.board) {
+    const kept = new Set(curated.board.map(ideaKey))
+    board = [...curated.board, ...unseen.filter((c) => !kept.has(ideaKey(c)))]
+  }
   questions = curated.questions || questions
   if (curated.round_note) roundNotes.push(`R${round}: ${curated.round_note}`)
   log(`Round ${round} discuss: board=${board.length} ideas, ${questions.length} open questions${curated.round_note ? ' — ' + curated.round_note : ''}`)

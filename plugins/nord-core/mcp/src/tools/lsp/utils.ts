@@ -304,10 +304,7 @@ export function formatWorkspaceEdit(edit: WorkspaceEdit | null): string {
       lines.push(`File: ${path}`);
       for (const change of changes) {
         const range = formatRange(change.range);
-        const preview = change.newText.length > 50
-          ? change.newText.slice(0, 50) + '...'
-          : change.newText;
-        lines.push(`  ${range}: "${preview}"`);
+        lines.push(`  ${range}: "${change.newText}"`);
       }
     }
   }
@@ -318,10 +315,7 @@ export function formatWorkspaceEdit(edit: WorkspaceEdit | null): string {
       lines.push(`File: ${path}`);
       for (const change of docChange.edits) {
         const range = formatRange(change.range);
-        const preview = change.newText.length > 50
-          ? change.newText.slice(0, 50) + '...'
-          : change.newText;
-        lines.push(`  ${range}: "${preview}"`);
+        lines.push(`  ${range}: "${change.newText}"`);
       }
     }
   }

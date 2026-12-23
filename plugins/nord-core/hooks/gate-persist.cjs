@@ -7,8 +7,8 @@
 // On a stop attempt: if an active .nord/state/<mode>-state.json has unfinished PRD
 // stories (passes:false) in .nord/prd.json, BLOCK the stop, atomically bump iteration,
 // and re-inject what to do next — forcing escalation for any story stuck at >=3 reds.
-// ALLOW the stop on: all stories green, iteration cap, or staleness. There is no other
-// bypass — Claude Code's Stop hook payload carries no stop-reason field (measured on
+// ALLOW the stop on: all stories green, iteration cap, staleness, or a helper that still
+// runs in the background. There is no other bypass — Claude Code's Stop hook payload carries no stop-reason field (measured on
 // 2.1.261: session_id, transcript_path, cwd, prompt_id, permission_mode, hook_event_name,
 // stop_hook_active, last_assistant_message, background_tasks, session_crons — nothing
 // else), and the host already ends the turn before this hook runs on prompt-too-long,
@@ -41,6 +41,12 @@ function atomicWrite(file, obj) {
 
 let input = {};
 try { input = JSON.parse(readStdin() || "{}"); } catch {}
+
+// Paused, not done: a helper still runs and its end wakes the session again (d-1067). Blocking here
+// only burns iterations and asks for the same helper twice. A shell is no helper: it may run forever.
+const HELPERS = new Set(["subagent", "workflow"]);
+const tasks = Array.isArray(input.background_tasks) ? input.background_tasks : [];
+if (tasks.some((t) => t && HELPERS.has(t.type) && t.status === "running")) allow();
 
 // resolve the repo root from cwd: walk up to the dir holding .nord (preferred, so a
 // subproject's own loop wins) or .git; fallback = cwd (old behaviour). Fixes the

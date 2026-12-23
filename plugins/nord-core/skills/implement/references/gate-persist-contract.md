@@ -18,7 +18,9 @@ The continuation guarantee behind Part B is a Claude Code **Stop hook**,
   `passes:true`, when there is no active state, when a state carries no `session_id`
   (not this session's loop), when there are **no stories at all** (`prd.json` missing or
   `stories: []` — no gate to enforce, so the hook fails open; see below), when the cap is
-  hit, or when the state is stale (neither the state nor `prd.json` was written for 2 h).
+  hit, or when the state is stale (neither the state nor `prd.json` was written for 2 h),
+  or when `background_tasks` holds a running `subagent` or `workflow`: the session waits and is
+  woken when the helper ends, so the pause costs no iteration (d-1067; a `shell` does not count).
   There is no other bypass: the Stop payload carries no stop-reason field to key one on (measured on
   CC 2.1.261 — ten keys, none of them a reason), and the host already ends the turn before
   this hook runs on prompt-too-long, API/auth errors and Ctrl+C, and overrides a Stop hook

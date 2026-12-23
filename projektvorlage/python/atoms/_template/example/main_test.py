@@ -2,7 +2,7 @@
 
 import pytest
 
-from atoms._template.example.main import run
+from .main import run
 
 
 def test_gibt_die_eingabe_zurueck():

@@ -1,6 +1,7 @@
 [tool.pytest.ini_options]
-# Ein Importstil im ganzen Baum: from atoms.<kategorie>.<name>.main import run —
-# derselbe im Test wie im Feature. Dafuer muss die Projektwurzel auf sys.path.
+# Zwischen Ordnern absolut (from atoms.<kategorie>.<name>.main import run), dafuer muss
+# die Projektwurzel auf sys.path. Im selben Ordner relativ (from .main import run), damit
+# eine Kopie sich selbst testet und nicht die Vorlage.
 pythonpath = ["."]
 testpaths = ["atoms", "features"]
 python_files = ["*_test.py"]

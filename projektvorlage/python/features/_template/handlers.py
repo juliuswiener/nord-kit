@@ -2,7 +2,7 @@
 
 from atoms._template.example.main import run as identity
 
-from features._template.models import Example
+from .models import Example
 
 
 def handle(value: int) -> Example:

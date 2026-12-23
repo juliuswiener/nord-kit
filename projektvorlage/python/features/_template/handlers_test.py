@@ -1,6 +1,6 @@
 """Test der Handler. Laeuft unveraendert gruen."""
 
-from features._template.handlers import handle
+from .handlers import handle
 
 
 def test_baut_das_modell():

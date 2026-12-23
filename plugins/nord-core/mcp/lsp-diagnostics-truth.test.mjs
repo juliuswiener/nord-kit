@@ -1,7 +1,7 @@
 // The LSP tools must never report "clean" (or a position) for a state they did not check.
 // Run: node lsp-diagnostics-truth.test.mjs [--bundle <file>]   (needs tsc 7 on PATH)
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -140,6 +140,92 @@ function check(name, ok, got) {
   check('2e without tsc the answer is an error, not a pass', !clean(t) && /isError/.test(t) && /tsc/.test(t), t);
   n.stop();
 }
+// --- Stand-ins for servers this machine does not have (yaml, rust-analyzer) --------------
+// One script, installed under the server's name. It reports every line holding "ERR".
+//   yaml-language-server  push only; says nothing about a text holding SILENT
+//   rust-analyzer         pull is always empty; errors come as rustc's after didSave.
+//                         A crate path holding "loading" never reports it is ready.
+const fakes = join(dir, 'fakes');
+mkdirSync(fakes);
+const FAKE = `#!${process.execPath}
+const { basename } = require('path');
+const rust = basename(process.argv[1]) === 'rust-analyzer';
+require('fs').appendFileSync(${JSON.stringify(join(dir, 'fake.pids'))}, process.pid + '\\n');
+let buf = Buffer.alloc(0), loading = false;
+const texts = new Map();
+const send = (m) => { const s = JSON.stringify({ jsonrpc: '2.0', ...m }); process.stdout.write('Content-Length: ' + Buffer.byteLength(s) + '\\r\\n\\r\\n' + s); };
+const errors = (uri, source) => texts.get(uri).split('\\n').flatMap((l, line) => l.includes('ERR')
+  ? [{ range: { start: { line, character: 0 }, end: { line, character: 1 } }, severity: 1, source, message: source + ' says ERR' }] : []);
+const publish = (uri, diagnostics) => send({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics } });
+const changed = (uri, text) => { texts.set(uri, text); if (!rust && !text.includes('SILENT')) setTimeout(() => publish(uri, errors(uri, 'fake')), 200); };
+function handle({ id, method, params }) {
+  if (method === 'initialize') {
+    loading = rust && params.rootUri.includes('loading');
+    send({ id, result: { capabilities: rust ? { diagnosticProvider: {} } : {} } });
+    if (loading) send({ method: 'experimental/serverStatus', params: { quiescent: false } });
+    else if (rust) send({ method: 'experimental/serverStatus', params: { quiescent: true } });
+  } else if (method === 'textDocument/didOpen') changed(params.textDocument.uri, params.textDocument.text);
+  else if (method === 'textDocument/didChange') changed(params.textDocument.uri, params.contentChanges[0].text);
+  else if (method === 'textDocument/diagnostic') send({ id, result: { kind: 'full', items: [] } });
+  else if (method === 'textDocument/didSave' && rust && !loading) {
+    const uri = params.textDocument.uri, progress = (kind) => send({ method: '$/progress', params: { token: 'rustAnalyzer/flycheck/0', value: { kind } } });
+    progress('begin');
+    setTimeout(() => { publish(uri, errors(uri, 'rustc')); progress('end'); }, 300);
+  } else if (id !== undefined) send({ id, result: null });
+}
+process.stdin.on('data', (d) => {
+  buf = Buffer.concat([buf, d]);
+  for (;;) {
+    const head = buf.indexOf('\\r\\n\\r\\n');
+    if (head < 0) return;
+    const length = Number(/Content-Length: (\\d+)/.exec(buf.subarray(0, head))[1]);
+    if (buf.length < head + 4 + length) return;
+    const message = JSON.parse(buf.subarray(head + 4, head + 4 + length));
+    buf = buf.subarray(head + 4 + length);
+    handle(message);
+  }
+});
+process.stdin.on('end', () => process.exit(0));
+`;
+for (const name of ['yaml-language-server', 'rust-analyzer']) writeFileSync(join(fakes, name), FAKE, { mode: 0o755 });
+const fakeEnv = { PATH: `${fakes}:${process.env.PATH}`, NORD_LSP_TIMEOUT_MS: '3000', NORD_LSP_INDEX_RETRY_BUDGET_MS: '1000' };
+const killFakes = () => { for (const pid of readFileSync(join(dir, 'fake.pids'), 'utf8').split('\n').filter(Boolean)) { try { process.kill(Number(pid), 'SIGKILL'); } catch { /* gone */ } } };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const clean = (t) => /No (\w+ )?diagnostics/.test(t);
+
+// --- AK3: a dead, silent or still loading server is not "clean" ----------------------------
+{
+  const s = server(fakeEnv);
+  const p = project('push', { 'a.yaml': 'a: 1\n', 'b.yaml': 'b: ERR\n', 'c.yaml': 'c: SILENT\n' });
+  const ask = (f) => s.call('lsp_diagnostics', { file: join(p, f) });
+  let t = await ask('a.yaml');
+  check('3a push server, clean file (control)', clean(t), t);
+  t = await ask('c.yaml');
+  check('3b a server that never answers: not checked', !clean(t) && /not checked/i.test(t), t);
+  write('push/a.yaml', 'a: SILENT\n');
+  t = await ask('a.yaml');
+  check('3c no answer about the new text: the old verdict does not count', !clean(t) && /not checked/i.test(t), t);
+  killFakes();
+  await sleep(300);
+  t = await ask('b.yaml');
+  check('3d a server that died is replaced (or an error), never clean', !clean(t) && /fake says ERR|isError/.test(t), t);
+  write('push/c.yaml', 'c: SILENT again\n');
+  const began = Date.now();
+  const waiting = ask('c.yaml');
+  await sleep(1000);
+  killFakes();
+  t = await waiting;
+  check('3e a crash during the wait ends the wait with an error', !clean(t) && /isError/.test(t) && /exited/.test(t) && Date.now() - began < 5000, `${Date.now() - began} ms ${t}`);
+  s.stop();
+}
+{
+  const s = server(fakeEnv);
+  const p = project('loading', { 'Cargo.toml': '[package]\nname = "x"\n', 'src/main.rs': 'fn main() {}\n' });
+  const t = await s.call('lsp_diagnostics', { file: join(p, 'src/main.rs') });
+  check('3f a server still loading: not checked', !clean(t) && /not checked/i.test(t), t);
+  s.stop();
+}
+
 // The edit hook asks the same clients through dist/.
 const hook = await import(DIST);
 const edit = (file, beforeText, afterText, budgetMs = 20000) => hook.editDiagnostics({ file, beforeText, afterText, budgetMs, waitReadyMs: 0 });

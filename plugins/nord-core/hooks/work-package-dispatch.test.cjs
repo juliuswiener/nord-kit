@@ -77,6 +77,28 @@ check("a prompt that already carries a package is not packed twice",
 const broken = run(impl, { env: { WORK_PACKAGE_QUESTIONS: path.join(tmp, "missing.json") } });
 check("a failing dispatch fails open: exit 0, no output", broken.status === 0 && broken.out === null, broken.stderr.slice(0, 200));
 
+// Review r-kit-hooks Nr. 7: the hook's timeout ends only the node child, so the model call has to end first by
+// itself. A preload records both timeouts and shortens the model call's to 1 s; the stub hangs and ignores TERM.
+const stubs = path.join(tmp, "stubs"), spawns = path.join(tmp, "spawns.log"), pidFile = path.join(tmp, "claude.pid");
+fs.mkdirSync(stubs);
+fs.writeFileSync(path.join(stubs, "claude"), `#!/bin/sh\ntrap '' TERM\necho $$ > '${pidFile}'\nexec sleep 30\n`, { mode: 0o755 });
+fs.writeFileSync(path.join(stubs, "preload.cjs"), `const cp = require("child_process"), fs = require("fs"), real = cp.spawnSync;
+cp.spawnSync = (cmd, args, opts) => {
+  if (cmd === "claude" || cmd === "node") fs.appendFileSync(${JSON.stringify(spawns)}, JSON.stringify([cmd, opts.timeout || 0]) + "\\n");
+  return real(cmd, args, cmd === "claude" && opts.timeout ? { ...opts, timeout: 1000 } : opts);
+};\n`);
+const t0 = Date.now();
+const hung = run(impl, { env: { WORK_PACKAGE_QUESTIONS: "", PATH: `${stubs}:${process.env.PATH}`,
+  NODE_OPTIONS: `--require ${path.join(stubs, "preload.cjs")}` } });
+const took = Date.now() - t0;
+const limit = Object.fromEntries(fs.readFileSync(spawns, "utf8").trim().split("\n").map((l) => JSON.parse(l)));
+check("the model call has a limit below the hook's own limit for the dispatch",
+  limit.claude > 0 && limit.claude < limit.node, JSON.stringify(limit));
+let alive = true;
+try { process.kill(Number(fs.readFileSync(pidFile, "utf8")), 0); } catch { alive = false; }
+check("a hanging model call is killed, no claude process stays behind", !alive && took < 20000, `alive ${alive}, ${took} ms`);
+check("...and the spawn passes untouched", hung.status === 0 && hung.out === null, hung.stderr.slice(0, 200));
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");
 process.exit(failed ? 1 : 0);

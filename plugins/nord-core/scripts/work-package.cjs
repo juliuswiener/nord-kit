@@ -671,7 +671,8 @@ function buildPackage({ repo, commit = "HEAD", questions = {}, budgetTokens = 12
 
   // Only aendern/wahrscheinlich carry content the worker was already handed; pruefen is a
   // path+symbol pointer, so a read of it is not a re-read and the guard must not gate it.
-  pkg.files = fileHashes(repo, [...pkg.tiers.aendern, ...pkg.tiers.wahrscheinlich]);
+  // Only what really arrived: an item cut by the budget or not found by ast-grep is a pointer too.
+  pkg.files = fileHashes(repo, [...pkg.tiers.aendern, ...pkg.tiers.wahrscheinlich].filter((it) => it.code || it.signature));
   pkg.ranges = codeRanges(repo, pkg.tiers.aendern);
   return pkg;
 }

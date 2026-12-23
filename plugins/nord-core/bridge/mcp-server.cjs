@@ -22896,6 +22896,7 @@ Error: ${sgLoadError}`
       );
       const plans = [];
       let parseFailures = 0;
+      let nested = 0;
       for (const filePath of files) {
         let content;
         let matches;
@@ -22907,14 +22908,21 @@ Error: ${sgLoadError}`
           continue;
         }
         if (matches.length === 0) continue;
-        let newContent = content;
+        const outer = matches.map((match) => ({ match, range: match.range() })).sort((a, b) => a.range.start.index - b.range.start.index || b.range.end.index - a.range.end.index);
+        let newContent = "";
+        let copied = 0;
         const changes2 = [];
-        const fromEnd = matches.map((match) => ({ match, range: match.range() })).sort((a, b) => b.range.start.index - a.range.start.index);
-        for (const { match, range } of fromEnd) {
+        for (const { match, range } of outer) {
+          if (range.start.index < copied) {
+            nested++;
+            continue;
+          }
           const after = fillReplacement(replacement, match, content, multiNames);
-          newContent = newContent.slice(0, range.start.index) + after + newContent.slice(range.end.index);
+          newContent += content.slice(copied, range.start.index) + after;
+          copied = range.end.index;
           changes2.push({ before: match.text(), after, line: range.start.line + 1 });
         }
+        newContent += content.slice(copied);
         plans.push({ file: filePath, content: newContent, changes: changes2 });
       }
       const changes = [];
@@ -22929,9 +22937,11 @@ Error: ${sgLoadError}`
         changedFiles++;
         for (const change of plan.changes) changes.push({ file: plan.file, ...change });
       }
-      const notes = parseFailures ? `
+      const notes = (nested ? `
 
-${parseFailures} file(s) could not be read or parsed and were skipped.` : "";
+${nested} nested match(es) inside a replaced one were not replaced; run again to reach them.` : "") + (parseFailures ? `
+
+${parseFailures} file(s) could not be read or parsed and were skipped.` : "");
       if (changes.length === 0) {
         return {
           content: [

@@ -627,6 +627,7 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
         changes: { before: string; after: string; line: number }[];
       }[] = [];
       let parseFailures = 0;
+      let nested = 0;
 
       for (const filePath of files) {
         let content: string;
@@ -639,16 +640,24 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
           continue;
         }
         if (matches.length === 0) continue;
-        let newContent = content;
-        const changes: { before: string; after: string; line: number }[] = [];
-        const fromEnd = matches
+        // A match inside one that is being replaced has no place left of its own.
+        const outer = matches
           .map((match) => ({ match, range: match.range() }))
-          .sort((a, b) => b.range.start.index - a.range.start.index);
-        for (const { match, range } of fromEnd) {
+          .sort((a, b) => a.range.start.index - b.range.start.index || b.range.end.index - a.range.end.index);
+        let newContent = "";
+        let copied = 0;
+        const changes: { before: string; after: string; line: number }[] = [];
+        for (const { match, range } of outer) {
+          if (range.start.index < copied) {
+            nested++;
+            continue;
+          }
           const after = fillReplacement(replacement, match, content, multiNames);
-          newContent = newContent.slice(0, range.start.index) + after + newContent.slice(range.end.index);
+          newContent += content.slice(copied, range.start.index) + after;
+          copied = range.end.index;
           changes.push({ before: match.text(), after, line: range.start.line + 1 });
         }
+        newContent += content.slice(copied);
         plans.push({ file: filePath, content: newContent, changes });
       }
 
@@ -667,6 +676,7 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
       }
 
       const notes =
+        (nested ? `\n\n${nested} nested match(es) inside a replaced one were not replaced; run again to reach them.` : "") +
         (parseFailures ? `\n\n${parseFailures} file(s) could not be read or parsed and were skipped.` : "");
 
       if (changes.length === 0) {

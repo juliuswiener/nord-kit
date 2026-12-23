@@ -660,7 +660,8 @@ def execute_code(
     old_handler = None
     if timeout and hasattr(signal, "SIGALRM"):
         old_handler = signal.signal(signal.SIGALRM, _timeout_handler)
-        signal.alarm(int(timeout))
+        # setitimer, not alarm(int(timeout)): that is alarm(0), no limit, below 1 s.
+        signal.setitimer(signal.ITIMER_REAL, timeout)
 
     try:
         # Redirect stdout/stderr for user code
@@ -706,7 +707,7 @@ def execute_code(
 
     finally:
         if timeout and hasattr(signal, "SIGALRM"):
-            signal.alarm(0)
+            signal.setitimer(signal.ITIMER_REAL, 0)
             if old_handler is not None:
                 signal.signal(signal.SIGALRM, old_handler)
 

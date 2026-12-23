@@ -23398,8 +23398,9 @@ async function sendSocketRequest(socketPath, method, params, timeout = 6e4) {
     socket.on("connect", () => {
       socket.write(requestLine);
     });
+    socket.setEncoding("utf8");
     socket.on("data", (chunk) => {
-      responseBuffer += chunk.toString();
+      responseBuffer += chunk;
       if (responseBuffer.length > MAX_RESPONSE_SIZE) {
         if (!settled) {
           settled = true;

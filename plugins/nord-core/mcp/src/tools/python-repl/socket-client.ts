@@ -110,9 +110,10 @@ export async function sendSocketRequest<T>(
       socket.write(requestLine);
     });
 
-    // Receive data
-    socket.on('data', (chunk: Buffer) => {
-      responseBuffer += chunk.toString();
+    // Receive data. setEncoding keeps a character split over two packets whole.
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => {
+      responseBuffer += chunk;
 
       // Prevent memory exhaustion from huge responses
       if (responseBuffer.length > MAX_RESPONSE_SIZE) {

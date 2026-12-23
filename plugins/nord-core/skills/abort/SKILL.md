@@ -23,9 +23,9 @@ for f in .nord/state/*-state.json; do
 done
 ```
 
-Delete `prd.json` with the file tools, **not with `rm`** — this device's `guard-rm.py`
-blocks a deletion whose target it cannot resolve against the protected list, and the loop
-inside a shell variable is exactly that case.
+Delete `prd.json` with `rm -- <repo>/.nord/prd.json`, **the path typed out** — this device's
+`guard-rm.py` blocks a deletion whose target it cannot resolve against the protected list,
+and a path in a shell variable is exactly that case.
 
 ## Verify
 

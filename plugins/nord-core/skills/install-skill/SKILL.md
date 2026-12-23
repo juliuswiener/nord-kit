@@ -25,7 +25,9 @@ tools are absent, say so and stop — do not fabricate results.
    - **Show before writing:** print the path and the full content of every file that is not Markdown (`*.md`) and of everything under `scripts/`, then wait for the user's explicit "ja" (or "yes"). No answer, no write.
    - Write `SKILL.md` + every accompanying file to the chosen dir.
    - Lock it: `node "${CLAUDE_PLUGIN_ROOT}/scripts/skill-lock.cjs" write <skill-dir> --source "prompts.chat:<id>"` (`<skill-dir>` = the dir just written; must exit 0). The lock records a hash per file, so a later change is reported at session start.
-   - If `write` exits 1, it found hidden Unicode characters (invisible text a model reads but an editor does not show; the output names file, category and U+XXXX) and did not lock: delete the folder you just wrote (with the file tools, not `rm`), show the findings to the user and report "not installed". Do not continue to step 5.
+   - If `write` exits 1, it did not lock. The last line of its output names the cause; do not continue to step 5.
+     - `unsichtbare Zeichen der Klasse SPERRE`: hidden Unicode characters (invisible text a model reads but an editor does not show; the output names file, category and U+XXXX). Delete the folder you just wrote with `rm -r -- <skill-dir>`, the path typed out (`guard-rm.py` blocks a path it cannot resolve), show the findings to the user and report "not installed".
+     - `Link zeigt aus dem Skill-Ordner`: a link leads out of the skill folder, so the lock would not cover what it points to. Delete nothing, show the line to the user and ask.
 5. **Verify** — read back `SKILL.md`, confirm frontmatter intact, state what it does + when it triggers.
    Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/skill-lock.cjs" verify <skill-dir>` must exit 0.
    Claude Code loads a new skill into the running session within seconds, no restart needed. If it does not show up, tell the user to run `/reload-skills`.

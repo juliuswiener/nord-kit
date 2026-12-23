@@ -221,26 +221,28 @@ const EXT_TO_LANG: Record<string, string> = {
   ".yml": "yaml",
 };
 
+/** Most files one call looks at. */
+const MAX_FILES = 1000;
+
 /**
  * Get files matching the language in a directory
  */
 function getFilesForLanguage(
   dirPath: string,
   language: string,
-  maxFiles = 1000,
-): string[] {
+): { files: string[]; capNote: string } {
   const files: string[] = [];
   const extensions = Object.entries(EXT_TO_LANG)
     .filter(([_, lang]) => lang === language)
     .map(([ext]) => ext);
 
   function walk(dir: string) {
-    if (files.length >= maxFiles) return;
+    if (files.length > MAX_FILES) return;
 
     try {
       const entries = readdirSync(dir, { withFileTypes: true });
       for (const entry of entries) {
-        if (files.length >= maxFiles) return;
+        if (files.length > MAX_FILES) return;
 
         const fullPath = join(dir, entry.name);
 
@@ -280,11 +282,15 @@ function getFilesForLanguage(
   }
 
   if (stat.isFile()) {
-    return [resolvedPath];
+    return { files: [resolvedPath], capNote: "" };
   }
 
   walk(resolvedPath);
-  return files;
+  if (files.length <= MAX_FILES) return { files, capNote: "" };
+  return {
+    files: files.slice(0, MAX_FILES),
+    capNote: `\n\nStopped at the limit of ${MAX_FILES} files: the rest of ${dirPath} was not looked at. Narrow the path.`,
+  };
 }
 
 /**
@@ -385,7 +391,7 @@ Note: Patterns must be valid AST nodes for the language.`,
           ],
         };
       }
-      const files = getFilesForLanguage(validatedPath, language);
+      const { files, capNote } = getFilesForLanguage(validatedPath, language);
 
       if (files.length === 0) {
         return {
@@ -474,7 +480,7 @@ Note: Patterns must be valid AST nodes for the language.`,
           content: [
             {
               type: "text" as const,
-              text: `No matches found for pattern: ${pattern}\n\nSearched ${files.length} ${language} file(s) in ${path}${skipped}\n\nTip: Ensure the pattern is a valid AST node. For example:\n- Use "function $NAME" not just "$NAME"\n- Use "console.log($X)" not "console.log"`,
+              text: `No matches found for pattern: ${pattern}\n\nSearched ${files.length} ${language} file(s) in ${path}${skipped}${capNote}\n\nTip: Ensure the pattern is a valid AST node. For example:\n- Use "function $NAME" not just "$NAME"\n- Use "console.log($X)" not "console.log"`,
             },
           ],
         };
@@ -485,7 +491,7 @@ Note: Patterns must be valid AST nodes for the language.`,
         content: [
           {
             type: "text" as const,
-            text: header + results.join("\n\n---\n\n"),
+            text: header + results.join("\n\n---\n\n") + capNote,
           },
         ],
       };
@@ -586,7 +592,7 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
           ],
         };
       }
-      const files = getFilesForLanguage(validatedPath, language);
+      const { files, capNote } = getFilesForLanguage(validatedPath, language);
 
       if (files.length === 0) {
         return {
@@ -662,13 +668,15 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
       }
 
       const changes: { file: string; before: string; after: string; line: number }[] = [];
+      const notWritten: string[] = [];
       let changedFiles = 0;
       for (const plan of plans) {
         if (!dryRun) {
           try {
             writeFileSync(plan.file, plan.content, "utf-8");
-          } catch {
-            // Skip files that cannot be written
+          } catch (error) {
+            notWritten.push(`${plan.file}: ${error instanceof Error ? error.message : String(error)}`);
+            continue;
           }
         }
         changedFiles++;
@@ -676,8 +684,10 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
       }
 
       const notes =
+        (notWritten.length ? `\n\nNot written (${notWritten.length} file(s)):\n${notWritten.join("\n")}` : "") +
         (nested ? `\n\n${nested} nested match(es) inside a replaced one were not replaced; run again to reach them.` : "") +
-        (parseFailures ? `\n\n${parseFailures} file(s) could not be read or parsed and were skipped.` : "");
+        (parseFailures ? `\n\n${parseFailures} file(s) could not be read or parsed and were skipped.` : "") +
+        capNote;
 
       if (changes.length === 0) {
         return {
@@ -685,7 +695,9 @@ IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to appl
             {
               type: "text" as const,
               text:
-                `No matches found for pattern: ${pattern}\n\nSearched ${files.length} ${language} file(s) in ${path}` +
+                (notWritten.length
+                  ? "NOTHING WRITTEN"
+                  : `No matches found for pattern: ${pattern}\n\nSearched ${files.length} ${language} file(s) in ${path}`) +
                 notes,
             },
           ],

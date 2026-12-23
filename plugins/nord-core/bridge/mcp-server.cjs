@@ -22600,15 +22600,16 @@ var EXT_TO_LANG = {
   ".yaml": "yaml",
   ".yml": "yaml"
 };
-function getFilesForLanguage(dirPath, language, maxFiles = 1e3) {
+var MAX_FILES = 1e3;
+function getFilesForLanguage(dirPath, language) {
   const files = [];
   const extensions = Object.entries(EXT_TO_LANG).filter(([_, lang]) => lang === language).map(([ext]) => ext);
   function walk(dir) {
-    if (files.length >= maxFiles) return;
+    if (files.length > MAX_FILES) return;
     try {
       const entries = (0, import_fs11.readdirSync)(dir, { withFileTypes: true });
       for (const entry of entries) {
-        if (files.length >= maxFiles) return;
+        if (files.length > MAX_FILES) return;
         const fullPath = (0, import_path12.join)(dir, entry.name);
         if (entry.isDirectory()) {
           if (![
@@ -22640,10 +22641,16 @@ function getFilesForLanguage(dirPath, language, maxFiles = 1e3) {
     throw new Error(`Cannot access path "${resolvedPath}": ${err.message}`);
   }
   if (stat.isFile()) {
-    return [resolvedPath];
+    return { files: [resolvedPath], capNote: "" };
   }
   walk(resolvedPath);
-  return files;
+  if (files.length <= MAX_FILES) return { files, capNote: "" };
+  return {
+    files: files.slice(0, MAX_FILES),
+    capNote: `
+
+Stopped at the limit of ${MAX_FILES} files: the rest of ${dirPath} was not looked at. Narrow the path.`
+  };
 }
 function formatMatch(filePath, matchText, startLine, endLine, context, fileContent) {
   const lines = fileContent.split("\n");
@@ -22704,7 +22711,7 @@ Error: ${sgLoadError}`
           ]
         };
       }
-      const files = getFilesForLanguage(validatedPath, language);
+      const { files, capNote } = getFilesForLanguage(validatedPath, language);
       if (files.length === 0) {
         return {
           content: [
@@ -22777,7 +22784,7 @@ ${parseFailures} of them could not be parsed and were skipped.` : "";
               type: "text",
               text: `No matches found for pattern: ${pattern}
 
-Searched ${files.length} ${language} file(s) in ${path6}${skipped}
+Searched ${files.length} ${language} file(s) in ${path6}${skipped}${capNote}
 
 Tip: Ensure the pattern is a valid AST node. For example:
 - Use "function $NAME" not just "$NAME"
@@ -22794,7 +22801,7 @@ Pattern: ${pattern}
         content: [
           {
             type: "text",
-            text: header + results.join("\n\n---\n\n")
+            text: header + results.join("\n\n---\n\n") + capNote
           }
         ]
       };
@@ -22867,7 +22874,7 @@ Error: ${sgLoadError}`
           ]
         };
       }
-      const files = getFilesForLanguage(validatedPath, language);
+      const { files, capNote } = getFilesForLanguage(validatedPath, language);
       if (files.length === 0) {
         return {
           content: [
@@ -22926,30 +22933,36 @@ Error: ${sgLoadError}`
         plans.push({ file: filePath, content: newContent, changes: changes2 });
       }
       const changes = [];
+      const notWritten = [];
       let changedFiles = 0;
       for (const plan of plans) {
         if (!dryRun) {
           try {
             (0, import_fs11.writeFileSync)(plan.file, plan.content, "utf-8");
-          } catch {
+          } catch (error2) {
+            notWritten.push(`${plan.file}: ${error2 instanceof Error ? error2.message : String(error2)}`);
+            continue;
           }
         }
         changedFiles++;
         for (const change of plan.changes) changes.push({ file: plan.file, ...change });
       }
-      const notes = (nested ? `
+      const notes = (notWritten.length ? `
+
+Not written (${notWritten.length} file(s)):
+${notWritten.join("\n")}` : "") + (nested ? `
 
 ${nested} nested match(es) inside a replaced one were not replaced; run again to reach them.` : "") + (parseFailures ? `
 
-${parseFailures} file(s) could not be read or parsed and were skipped.` : "");
+${parseFailures} file(s) could not be read or parsed and were skipped.` : "") + capNote;
       if (changes.length === 0) {
         return {
           content: [
             {
               type: "text",
-              text: `No matches found for pattern: ${pattern}
+              text: (notWritten.length ? "NOTHING WRITTEN" : `No matches found for pattern: ${pattern}
 
-Searched ${files.length} ${language} file(s) in ${path6}` + notes
+Searched ${files.length} ${language} file(s) in ${path6}`) + notes
             }
           ]
         };

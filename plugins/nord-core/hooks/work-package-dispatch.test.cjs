@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // work-package-dispatch.test.cjs — payload checks for the implementer-start hook.
 // Run: node work-package-dispatch.test.cjs [path-to-hook.cjs]
-// Real-shape PreToolUse(Agent) payloads against a throwaway clone of orch_tui with its
-// graph. The decomposition is pinned through WORK_PACKAGE_QUESTIONS so no model is
-// called. Vault: backlog/nord/implementierer-paket-aus-dem-graphen.
+// Real-shape PreToolUse(Agent) payloads against a throwaway Go repo with a graph of two
+// nodes: this gate must not depend on another project's checkout or its ignored graph
+// (scripts/work-package.test.cjs covers a real graph). The decomposition is pinned through
+// WORK_PACKAGE_QUESTIONS so no model is called. Needs ast-grep on PATH. Vault: backlog/nord/implementierer-paket-aus-dem-graphen.
 
 const fs = require("fs");
 const os = require("os");
@@ -11,13 +12,23 @@ const path = require("path");
 const { execFileSync, spawnSync } = require("child_process");
 
 const HOOK = path.resolve(process.argv[2] || path.join(__dirname, "work-package-dispatch.cjs"));
-const SRC = process.env.WP_TEST_REPO || path.join(os.homedir(), "00_projects/169_orch_tui/orch_tui");
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "wp-dispatch-"));
 const repo = path.join(tmp, "repo");
-execFileSync("git", ["clone", "-q", SRC, repo]);
+const git = (...a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8" });
+fs.mkdirSync(path.join(repo, "internal", "agent"), { recursive: true });
+fs.writeFileSync(path.join(repo, "internal", "agent", "agent.go"),
+  "package agent\n\ntype Agent struct{ inbox []string }\n\nfunc (a *Agent) Deliver(msg string) error {\n\ta.inbox = append(a.inbox, msg)\n\treturn nil\n}\n");
+git("init", "-q");
+git("add", "internal/agent/agent.go");
+git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "agent");
+const node = (id, label, line) => ({ id, label, file_type: "code", source_file: "internal/agent/agent.go", source_location: `L${line}` });
 fs.mkdirSync(path.join(repo, "graphify-out"));
-fs.copyFileSync(path.join(SRC, "graphify-out", "graph.json"), path.join(repo, "graphify-out", "graph.json"));
+fs.writeFileSync(path.join(repo, "graphify-out", "graph.json"), JSON.stringify({
+  built_at_commit: git("rev-parse", "HEAD").trim(),
+  nodes: [node("agent", "Agent", 3), node("deliver", ".Deliver()", 5)],
+  links: [{ source: "agent", target: "deliver", relation: "method", confidence: "EXTRACTED", source_location: "L5" }],
+}));
 const bare = path.join(tmp, "nograph");
 execFileSync("git", ["init", "-q", bare]);
 const qFile = path.join(tmp, "q.json");

@@ -167,6 +167,27 @@ const SECTIONS = {
     fs.rmSync(r.root, { recursive: true, force: true });
   },
 
+  // Review b1-5 Nr. 7: the commit an amend replaced stayed in the cache and counted beside its successor.
+  amend() {
+    const r = mkRepo();
+    r.commit(["A1", "B1"], 11, "initial"); // adds every symbol, over maxSymbols: forms no pair
+    r.commit(["A1", "B1"], 10, "c1");
+    r.commit(["A1", "B1"], 9, "c2");
+    writeGraph(r.root);
+    const o = { now: NOW, halfLifeDays: 180, maxSymbols: 4, minCount: 2 };
+    cc.build(r.root, o);
+    const date = `@${NOW - 9 * DAY} +0000`;
+    execFileSync("git", ["-C", r.root, "commit", "-q", "--amend", "-m", "c2 reworded"],
+      { env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } });
+    const up = cc.update(r.root, o);
+    const full = cc.build(r.root, o);
+    check("amend: update counts the change once, like a full rebuild",
+      cc.pair(up, "a_a1", "b_b1").count === 2 && JSON.stringify(up.pairs) === JSON.stringify(full.pairs)
+        && Object.keys(up.commits).length === 3,
+      `count ${cc.pair(up, "a_a1", "b_b1").count} vs ${cc.pair(full, "a_a1", "b_b1").count}, commits ${Object.keys(up.commits).length}`);
+    fs.rmSync(r.root, { recursive: true, force: true });
+  },
+
   // Review b1-5 Nr. 6: without ast-grep the run cached "no symbols" for every commit, for good.
   ohneastgrep() {
     const r = mkRepo();

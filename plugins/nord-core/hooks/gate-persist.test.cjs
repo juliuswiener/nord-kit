@@ -175,6 +175,20 @@ const redStory = [{ id: "s1", desc: "d1", passes: false, redCount: 0 }];
   fs.rmSync(root, { recursive: true, force: true });
 }
 
+// (g) (h) The 2 h window is about a dead loop, not a long one: only this hook writes updatedAt, and it
+// runs on a stop attempt only. A loop that worked for 3 h without one still writes prd.json.
+for (const [name, prdAgeH, want] of [["(g) state 3 h old, prd.json fresh -> block", 0, isBlock], ["(h) state and prd.json 3 h old -> allow", 3, isAllow]]) {
+  const root = mkRepo();
+  writePrd(root, redStory);
+  const at = new Date(Date.now() - prdAgeH * 3600e3);
+  fs.utimesSync(path.join(root, ".nord", "prd.json"), at, at);
+  writeState(root, "implement", { mode: "implement", active: true, session_id: "sess-g", iteration: 0, max: 8,
+    startedAt: new Date(Date.now() - 3 * 3600e3).toISOString() });
+  const r = runHook(payload({ cwd: root, session_id: "sess-g" }));
+  check(name, r.status === 0 && want(r), `exit=${r.status} stdout=${JSON.stringify(r.stdout)}`);
+  fs.rmSync(root, { recursive: true, force: true });
+}
+
 console.log(`gate-persist.test.cjs — hook under test: ${HOOK}\n`);
 let failed = 0;
 for (const { name, pass, detail } of results) {

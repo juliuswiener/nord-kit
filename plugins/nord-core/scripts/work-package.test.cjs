@@ -544,6 +544,26 @@ SECTIONS.ohneastgrep = function () {
   fs.rmSync(bin, { recursive: true, force: true });
 };
 
+// The Read guard refuses a full Read of every file in pkg.files, so only delivered content may put one there.
+SECTIONS.waechter = function () {
+  const repo = klein("internal/router");
+  const guard = (file) => spawnSync(process.execPath, [path.join(__dirname, "..", "hooks", "package-read-guard.cjs")], {
+    encoding: "utf8",
+    input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Read", cwd: repo, tool_input: { file_path: path.join(repo, file) } }),
+  }).stdout;
+  const full = dispatch(repo, []);
+  check("waechter: a file whose code the package carries is refused (positive control)",
+    guard("internal/router/helper.go").includes('"deny"'), full.r.stderr);
+  const cut = dispatch(repo, ["--budget", "1"]);
+  const pkg = JSON.parse(fs.readFileSync(path.join(cut.out, cut.run, "package.json"), "utf8"));
+  check("waechter: the cut budget leaves helper() without code or signature (precondition)",
+    pkg.tiers.wahrscheinlich.some((i) => i.symbol === "helper()" && !i.code && !i.signature), JSON.stringify(pkg.tiers.wahrscheinlich));
+  check("waechter: a file of which the package carries nothing may be read", guard("internal/router/helper.go") === "",
+    Object.keys(pkg.files).join(" "));
+  check("waechter: the change target stays refused", guard("internal/router/overview.go").includes('"deny"'));
+  fs.rmSync(repo, { recursive: true, force: true });
+};
+
 const only = process.argv[2];
 for (const [name, fn] of Object.entries(SECTIONS)) {
   if (only && only !== name) continue;

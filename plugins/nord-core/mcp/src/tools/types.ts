@@ -16,7 +16,7 @@ import type { ToolCategory } from '../constants/index.js';
  * - description: Human-readable description for tool discovery
  * - schema: Zod schema defining input parameters
  * - handler: Async function that processes the tool call
- * - category: Tool category for filtering (lsp, ast, state, etc.)
+ * - category: Tool category for filtering (lsp, custom)
  */
 /**
  * MCP Tool Annotations per the MCP specification.

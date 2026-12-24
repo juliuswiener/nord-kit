@@ -53,14 +53,11 @@ const SHIPPED_FILE_ENTRIES = [
   { path: 'prices.json', generated: false },
   { path: '.mcp.json', generated: false },
   { path: '.claude-plugin/plugin.json', generated: false },
-  // The bundle every `mcp__plugin_nord-core_t__*` tool runs (`.mcp.json` names it)
-  // and the script it spawns. Named as files, not as a SHIPPED_DIRS entry: the
-  // source `bridge/` holds ten build outputs, the payload ships these two, and
-  // walking the directory would report the other eight as permanent drift.
-  // mcp-server.cjs is built and gitignored; gyoshu_bridge.py is tracked source
-  // (38a2656b) and nothing generates it.
+  // The bundle every `mcp__plugin_nord-core_t__*` tool runs (`.mcp.json` names it).
+  // Named as a file, not as a SHIPPED_DIRS entry: the source `bridge/` holds ten
+  // build outputs, the payload ships this one, and walking the directory would
+  // report the others as permanent drift. mcp-server.cjs is built and gitignored.
   { path: 'bridge/mcp-server.cjs', generated: true },
-  { path: 'bridge/gyoshu_bridge.py', generated: false },
 ];
 
 export const SHIPPED_FILES = SHIPPED_FILE_ENTRIES.map((entry) => entry.path);

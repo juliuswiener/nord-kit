@@ -76,9 +76,6 @@ const IS_WINDOWS = process.platform === 'win32';
 /** Working directory carried between calls, like the native tool. */
 let sessionCwd: string | null = null;
 
-/** Test seams. */
-export function _resetShellSession(): void { sessionCwd = null; }
-export function _getShellSessionCwd(): string | null { return sessionCwd; }
 export function _clampTimeout(ms: number | undefined): number {
   if (typeof ms !== 'number' || !Number.isFinite(ms)) return DEFAULT_TIMEOUT_MS;
   return Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, Math.floor(ms)));

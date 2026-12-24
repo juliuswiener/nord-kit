@@ -167,10 +167,3 @@ export function createStreamCollector(limits: HeadTailLimits): StreamCollector {
     },
   };
 }
-
-/** One-shot form for output that is already fully in memory. */
-export function truncateHeadTail(input: Buffer, limits: HeadTailLimits): TruncatedOutput {
-  const collector = createStreamCollector(limits);
-  collector.push(input);
-  return collector.result();
-}

@@ -18,11 +18,6 @@ function isDeadlineExceeded(deadlineAt?: number): boolean {
   return deadlineAt !== undefined && remainingDeadlineMs(deadlineAt) === 0;
 }
 
-function parseDeadline(deadlineAt: string): number | undefined {
-  const value = Date.parse(deadlineAt);
-  return Number.isFinite(value) ? value : undefined;
-}
-
 /**
  * Kill a process and optionally its entire process tree.
  *
@@ -285,51 +280,4 @@ export async function isProcessIdentityLive(
   const identity = await getProcessStartIdentity(pid, deadlineAt);
   if (identity === null) return isProcessAlive(pid) ? 'unknown' : 'dead';
   return identity === expectedStartIdentity ? 'live' : 'mismatch';
-}
-
-export interface TerminateOwnedProcessTreeOptions {
-  pid: number;
-  expectedStartIdentity: string;
-  deadlineAt: string;
-  force?: boolean;
-}
-
-/**
- * Terminate only a process whose durable start identity still matches. The
- * Windows path is asynchronous and receives the worker's remaining deadline,
- * preventing taskkill from holding SessionEnd for its legacy five seconds.
- */
-export async function terminateOwnedProcessTree(
-  options: TerminateOwnedProcessTreeOptions,
-): Promise<'terminated' | 'already-dead' | 'identity-mismatch' | 'unknown' | 'deadline-exceeded'> {
-  const deadline = parseDeadline(options.deadlineAt);
-  if (deadline === undefined || isDeadlineExceeded(deadline)) return 'deadline-exceeded';
-
-  const liveness = await isProcessIdentityLive(options.pid, options.expectedStartIdentity, deadline);
-  if (liveness === 'dead') return 'already-dead';
-  if (liveness === 'mismatch') return 'identity-mismatch';
-  if (liveness === 'unknown') {
-    return isDeadlineExceeded(deadline) ? 'deadline-exceeded' : 'unknown';
-  }
-  if (isDeadlineExceeded(deadline)) return 'deadline-exceeded';
-
-  if (process.platform !== 'win32') {
-    return killProcessTreeUnix(options.pid, options.force ? 'SIGKILL' : 'SIGTERM')
-      ? 'terminated'
-      : (isProcessAlive(options.pid) ? 'unknown' : 'already-dead');
-  }
-
-  const timeout = remainingDeadlineMs(deadline);
-  if (!timeout) return 'deadline-exceeded';
-  try {
-    const args = ['/T', '/PID', String(options.pid)];
-    if (options.force) args.unshift('/F');
-    await execFileAsync('taskkill.exe', args, { windowsHide: true, timeout });
-    return 'terminated';
-  } catch (error: unknown) {
-    if (isDeadlineExceeded(deadline)) return 'deadline-exceeded';
-    const status = (error as { status?: number }).status;
-    if (status === 128 || !isProcessAlive(options.pid)) return 'already-dead';
-    return 'unknown';
-  }
 }

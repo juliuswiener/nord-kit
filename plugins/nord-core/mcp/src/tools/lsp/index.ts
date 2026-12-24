@@ -24,7 +24,6 @@ export type {
 export {
   LSP_SERVERS,
   getServerForFile,
-  getServerForLanguage,
   commandExists
 } from './servers.js';
 export type { LspServerConfig } from './servers.js';

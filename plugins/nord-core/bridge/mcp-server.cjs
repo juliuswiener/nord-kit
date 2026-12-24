@@ -420,11 +420,11 @@ var require_codegen = __commonJS({
         const rhs = this.rhs === void 0 ? "" : ` = ${this.rhs}`;
         return `${varKind} ${this.name}${rhs};` + _n;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants2) {
         if (!names[this.name.str])
           return;
         if (this.rhs)
-          this.rhs = optimizeExpr(this.rhs, names, constants3);
+          this.rhs = optimizeExpr(this.rhs, names, constants2);
         return this;
       }
       get names() {
@@ -441,10 +441,10 @@ var require_codegen = __commonJS({
       render({ _n }) {
         return `${this.lhs} = ${this.rhs};` + _n;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants2) {
         if (this.lhs instanceof code_1.Name && !names[this.lhs.str] && !this.sideEffects)
           return;
-        this.rhs = optimizeExpr(this.rhs, names, constants3);
+        this.rhs = optimizeExpr(this.rhs, names, constants2);
         return this;
       }
       get names() {
@@ -505,8 +505,8 @@ var require_codegen = __commonJS({
       optimizeNodes() {
         return `${this.code}` ? this : void 0;
       }
-      optimizeNames(names, constants3) {
-        this.code = optimizeExpr(this.code, names, constants3);
+      optimizeNames(names, constants2) {
+        this.code = optimizeExpr(this.code, names, constants2);
         return this;
       }
       get names() {
@@ -535,12 +535,12 @@ var require_codegen = __commonJS({
         }
         return nodes.length > 0 ? this : void 0;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants2) {
         const { nodes } = this;
         let i = nodes.length;
         while (i--) {
           const n = nodes[i];
-          if (n.optimizeNames(names, constants3))
+          if (n.optimizeNames(names, constants2))
             continue;
           subtractNames(names, n.names);
           nodes.splice(i, 1);
@@ -593,12 +593,12 @@ var require_codegen = __commonJS({
           return void 0;
         return this;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants2) {
         var _a;
-        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants3);
-        if (!(super.optimizeNames(names, constants3) || this.else))
+        this.else = (_a = this.else) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants2);
+        if (!(super.optimizeNames(names, constants2) || this.else))
           return;
-        this.condition = optimizeExpr(this.condition, names, constants3);
+        this.condition = optimizeExpr(this.condition, names, constants2);
         return this;
       }
       get names() {
@@ -621,10 +621,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.iteration})` + super.render(opts);
       }
-      optimizeNames(names, constants3) {
-        if (!super.optimizeNames(names, constants3))
+      optimizeNames(names, constants2) {
+        if (!super.optimizeNames(names, constants2))
           return;
-        this.iteration = optimizeExpr(this.iteration, names, constants3);
+        this.iteration = optimizeExpr(this.iteration, names, constants2);
         return this;
       }
       get names() {
@@ -660,10 +660,10 @@ var require_codegen = __commonJS({
       render(opts) {
         return `for(${this.varKind} ${this.name} ${this.loop} ${this.iterable})` + super.render(opts);
       }
-      optimizeNames(names, constants3) {
-        if (!super.optimizeNames(names, constants3))
+      optimizeNames(names, constants2) {
+        if (!super.optimizeNames(names, constants2))
           return;
-        this.iterable = optimizeExpr(this.iterable, names, constants3);
+        this.iterable = optimizeExpr(this.iterable, names, constants2);
         return this;
       }
       get names() {
@@ -705,11 +705,11 @@ var require_codegen = __commonJS({
         (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNodes();
         return this;
       }
-      optimizeNames(names, constants3) {
+      optimizeNames(names, constants2) {
         var _a, _b;
-        super.optimizeNames(names, constants3);
-        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants3);
-        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants3);
+        super.optimizeNames(names, constants2);
+        (_a = this.catch) === null || _a === void 0 ? void 0 : _a.optimizeNames(names, constants2);
+        (_b = this.finally) === null || _b === void 0 ? void 0 : _b.optimizeNames(names, constants2);
         return this;
       }
       get names() {
@@ -1010,7 +1010,7 @@ var require_codegen = __commonJS({
     function addExprNames(names, from) {
       return from instanceof code_1._CodeOrName ? addNames(names, from.names) : names;
     }
-    function optimizeExpr(expr, names, constants3) {
+    function optimizeExpr(expr, names, constants2) {
       if (expr instanceof code_1.Name)
         return replaceName(expr);
       if (!canOptimize(expr))
@@ -1025,14 +1025,14 @@ var require_codegen = __commonJS({
         return items;
       }, []));
       function replaceName(n) {
-        const c = constants3[n.str];
+        const c = constants2[n.str];
         if (c === void 0 || names[n.str] !== 1)
           return n;
         delete names[n.str];
         return c;
       }
       function canOptimize(e) {
-        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants3[c.str] !== void 0);
+        return e instanceof code_1._Code && e._items.some((c) => c instanceof code_1.Name && names[c.str] === 1 && constants2[c.str] !== void 0);
       }
     }
     function subtractNames(names, from) {
@@ -2245,8 +2245,8 @@ var require_resolve = __commonJS({
       }
       return count;
     }
-    function getFullPath(resolver, id = "", normalize4) {
-      if (normalize4 !== false)
+    function getFullPath(resolver, id = "", normalize3) {
+      if (normalize3 !== false)
         id = normalizeId(id);
       const p = resolver.parse(id);
       return _getFullPath(resolver, p);
@@ -2994,7 +2994,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve8.call(this, root, ref);
+      let _sch = resolve5.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -3021,7 +3021,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve8(root, ref) {
+    function resolve5(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3239,8 +3239,8 @@ var require_utils = __commonJS({
       }
       return ind;
     }
-    function removeDotSegments(path6) {
-      let input = path6;
+    function removeDotSegments(path2) {
+      let input = path2;
       const output = [];
       let nextSlash = -1;
       let len = 0;
@@ -3492,8 +3492,8 @@ var require_schemes = __commonJS({
         wsComponent.secure = void 0;
       }
       if (wsComponent.resourceName) {
-        const [path6, query] = wsComponent.resourceName.split("?");
-        wsComponent.path = path6 && path6 !== "/" ? path6 : void 0;
+        const [path2, query] = wsComponent.resourceName.split("?");
+        wsComponent.path = path2 && path2 !== "/" ? path2 : void 0;
         wsComponent.query = query;
         wsComponent.resourceName = void 0;
       }
@@ -3642,65 +3642,65 @@ var require_fast_uri = __commonJS({
     "use strict";
     var { normalizeIPv6, removeDotSegments, recomposeAuthority, normalizePercentEncoding, normalizePathEncoding, escapePreservingEscapes, reescapeHostDelimiters, isIPv4, nonSimpleDomain } = require_utils();
     var { SCHEMES, getSchemeHandler } = require_schemes();
-    function normalize4(uri, options) {
+    function normalize3(uri, options) {
       if (typeof uri === "string") {
         uri = /** @type {T} */
         normalizeString(uri, options);
       } else if (typeof uri === "object") {
         uri = /** @type {T} */
-        parse8(serialize(uri, options), options);
+        parse7(serialize(uri, options), options);
       }
       return uri;
     }
-    function resolve8(baseURI, relativeURI, options) {
+    function resolve5(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
-      const resolved = resolveComponent(parse8(baseURI, schemelessOptions), parse8(relativeURI, schemelessOptions), schemelessOptions, true);
+      const resolved = resolveComponent(parse7(baseURI, schemelessOptions), parse7(relativeURI, schemelessOptions), schemelessOptions, true);
       schemelessOptions.skipEscape = true;
       return serialize(resolved, schemelessOptions);
     }
-    function resolveComponent(base, relative5, options, skipNormalization) {
+    function resolveComponent(base, relative4, options, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
-        base = parse8(serialize(base, options), options);
-        relative5 = parse8(serialize(relative5, options), options);
+        base = parse7(serialize(base, options), options);
+        relative4 = parse7(serialize(relative4, options), options);
       }
       options = options || {};
-      if (!options.tolerant && relative5.scheme) {
-        target.scheme = relative5.scheme;
-        target.userinfo = relative5.userinfo;
-        target.host = relative5.host;
-        target.port = relative5.port;
-        target.path = removeDotSegments(relative5.path || "");
-        target.query = relative5.query;
+      if (!options.tolerant && relative4.scheme) {
+        target.scheme = relative4.scheme;
+        target.userinfo = relative4.userinfo;
+        target.host = relative4.host;
+        target.port = relative4.port;
+        target.path = removeDotSegments(relative4.path || "");
+        target.query = relative4.query;
       } else {
-        if (relative5.userinfo !== void 0 || relative5.host !== void 0 || relative5.port !== void 0) {
-          target.userinfo = relative5.userinfo;
-          target.host = relative5.host;
-          target.port = relative5.port;
-          target.path = removeDotSegments(relative5.path || "");
-          target.query = relative5.query;
+        if (relative4.userinfo !== void 0 || relative4.host !== void 0 || relative4.port !== void 0) {
+          target.userinfo = relative4.userinfo;
+          target.host = relative4.host;
+          target.port = relative4.port;
+          target.path = removeDotSegments(relative4.path || "");
+          target.query = relative4.query;
         } else {
-          if (!relative5.path) {
+          if (!relative4.path) {
             target.path = base.path;
-            if (relative5.query !== void 0) {
-              target.query = relative5.query;
+            if (relative4.query !== void 0) {
+              target.query = relative4.query;
             } else {
               target.query = base.query;
             }
           } else {
-            if (relative5.path[0] === "/") {
-              target.path = removeDotSegments(relative5.path);
+            if (relative4.path[0] === "/") {
+              target.path = removeDotSegments(relative4.path);
             } else {
               if ((base.userinfo !== void 0 || base.host !== void 0 || base.port !== void 0) && !base.path) {
-                target.path = "/" + relative5.path;
+                target.path = "/" + relative4.path;
               } else if (!base.path) {
-                target.path = relative5.path;
+                target.path = relative4.path;
               } else {
-                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative5.path;
+                target.path = base.path.slice(0, base.path.lastIndexOf("/") + 1) + relative4.path;
               }
               target.path = removeDotSegments(target.path);
             }
-            target.query = relative5.query;
+            target.query = relative4.query;
           }
           target.userinfo = base.userinfo;
           target.host = base.host;
@@ -3708,7 +3708,7 @@ var require_fast_uri = __commonJS({
         }
         target.scheme = base.scheme;
       }
-      target.fragment = relative5.fragment;
+      target.fragment = relative4.fragment;
       return target;
     }
     function equal(uriA, uriB, options) {
@@ -3885,7 +3885,7 @@ var require_fast_uri = __commonJS({
       }
       return { parsed, malformedAuthorityOrPort };
     }
-    function parse8(uri, opts) {
+    function parse7(uri, opts) {
       return parseWithStatus(uri, opts).parsed;
     }
     function normalizeString(uri, opts) {
@@ -3909,12 +3909,12 @@ var require_fast_uri = __commonJS({
     }
     var fastUri = {
       SCHEMES,
-      normalize: normalize4,
-      resolve: resolve8,
+      normalize: normalize3,
+      resolve: resolve5,
       resolveComponent,
       equal,
       serialize,
-      parse: parse8
+      parse: parse7
     };
     module2.exports = fastUri;
     module2.exports.default = fastUri;
@@ -4325,7 +4325,7 @@ var require_core = __commonJS({
       errorsText(errors = this.errors, { separator = ", ", dataVar = "data" } = {}) {
         if (!errors || errors.length === 0)
           return "No errors";
-        return errors.map((e) => `${dataVar}${e.instancePath} ${e.message}`).reduce((text3, msg) => text3 + separator + msg);
+        return errors.map((e) => `${dataVar}${e.instancePath} ${e.message}`).reduce((text2, msg) => text2 + separator + msg);
       }
       $dataMetaSchema(metaSchema, keywordsJsonPointers) {
         const rules = this.RULES.all;
@@ -6665,8 +6665,8 @@ var require_formats = __commonJS({
         return false;
       const year = +matches[1];
       const month = +matches[2];
-      const day2 = +matches[3];
-      return month >= 1 && month <= 12 && day2 >= 1 && day2 <= (month === 2 && isLeapYear(year) ? 29 : DAYS[month]);
+      const day = +matches[3];
+      return month >= 1 && month <= 12 && day >= 1 && day <= (month === 2 && isLeapYear(year) ? 29 : DAYS[month]);
     }
     function compareDate(d1, d2) {
       if (!(d1 && d2))
@@ -6886,12 +6886,12 @@ var require_dist = __commonJS({
         throw new Error(`Unknown format "${name}"`);
       return f;
     };
-    function addFormats(ajv, list, fs5, exportName) {
+    function addFormats(ajv, list, fs, exportName) {
       var _a;
       var _b;
       (_a = (_b = ajv.opts.code).formats) !== null && _a !== void 0 ? _a : _b.formats = (0, codegen_1._)`require("ajv-formats/dist/formats").${exportName}`;
       for (const f of list)
-        ajv.addFormat(f, fs5[f]);
+        ajv.addFormat(f, fs[f]);
     }
     module2.exports = exports2 = formatsPlugin;
     Object.defineProperty(exports2, "__esModule", { value: true });
@@ -7377,8 +7377,8 @@ function getErrorMap() {
 
 // node_modules/zod/v3/helpers/parseUtil.js
 var makeIssue = (params) => {
-  const { data, path: path6, errorMaps, issueData } = params;
-  const fullPath = [...path6, ...issueData.path || []];
+  const { data, path: path2, errorMaps, issueData } = params;
+  const fullPath = [...path2, ...issueData.path || []];
   const fullIssue = {
     ...issueData,
     path: fullPath
@@ -7494,11 +7494,11 @@ var errorUtil;
 
 // node_modules/zod/v3/types.js
 var ParseInputLazyPath = class {
-  constructor(parent, value, path6, key) {
+  constructor(parent, value, path2, key) {
     this._cachedPath = [];
     this.parent = parent;
     this.data = value;
-    this._path = path6;
+    this._path = path2;
     this._key = key;
   }
   get path() {
@@ -11135,10 +11135,10 @@ function assignProp(target, prop, value) {
     configurable: true
   });
 }
-function getElementAtPath(obj, path6) {
-  if (!path6)
+function getElementAtPath(obj, path2) {
+  if (!path2)
     return obj;
-  return path6.reduce((acc, key) => acc?.[key], obj);
+  return path2.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -11458,11 +11458,11 @@ function aborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path6, issues) {
+function prefixIssues(path2, issues) {
   return issues.map((iss) => {
     var _a;
     (_a = iss).path ?? (_a.path = []);
-    iss.path.unshift(path6);
+    iss.path.unshift(path2);
     return iss;
   });
 }
@@ -16761,7 +16761,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve8) => setTimeout(resolve8, pollInterval));
+        await new Promise((resolve5) => setTimeout(resolve5, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error2) {
@@ -16778,7 +16778,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve8, reject) => {
+    return new Promise((resolve5, reject) => {
       const earlyReject = (error2) => {
         reject(error2);
       };
@@ -16856,7 +16856,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve8(parseResult.data);
+            resolve5(parseResult.data);
           }
         } catch (error2) {
           reject(error2);
@@ -17117,12 +17117,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve8, reject) => {
+    return new Promise((resolve5, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve8, interval);
+      const timeoutId = setTimeout(resolve5, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -17851,12 +17851,12 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve8) => {
+    return new Promise((resolve5) => {
       const json = serializeMessage(message);
       if (this._stdout.write(json)) {
-        resolve8();
+        resolve5();
       } else {
-        this._stdout.once("drain", resolve8);
+        this._stdout.once("drain", resolve5);
       }
     });
   }
@@ -17926,123 +17926,18 @@ function registerStandaloneShutdownHandlers(options) {
   return { shutdown };
 }
 
-// src/tools/python-repl/bridge-manager.ts
-var import_child_process2 = require("child_process");
-var fs3 = __toESM(require("fs"), 1);
-var fsPromises2 = __toESM(require("fs/promises"), 1);
-var path4 = __toESM(require("path"), 1);
-var import_url = require("url");
+// src/tools/lsp/client.ts
 var import_child_process3 = require("child_process");
-var import_util6 = require("util");
+var import_fs3 = require("fs");
+var import_path4 = require("path");
+var import_url2 = require("url");
 
-// src/tools/python-repl/paths.ts
-var fs = __toESM(require("fs"), 1);
-var path = __toESM(require("path"), 1);
-var os = __toESM(require("os"), 1);
-var crypto = __toESM(require("crypto"), 1);
-var SHORT_SESSION_ID_LENGTH = 12;
-var WINDOWS_RESERVED_NAMES = /* @__PURE__ */ new Set([
-  // Standard reserved device names
-  "CON",
-  "PRN",
-  "AUX",
-  "NUL",
-  "COM1",
-  "COM2",
-  "COM3",
-  "COM4",
-  "COM5",
-  "COM6",
-  "COM7",
-  "COM8",
-  "COM9",
-  "LPT1",
-  "LPT2",
-  "LPT3",
-  "LPT4",
-  "LPT5",
-  "LPT6",
-  "LPT7",
-  "LPT8",
-  "LPT9"
-]);
-function isSecureRuntimeDir(dir) {
-  if (!path.isAbsolute(dir)) return false;
-  try {
-    const stat = fs.lstatSync(dir);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
-    if (stat.uid !== process.getuid?.()) return false;
-    if ((stat.mode & 511) !== 448) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
-function getRuntimeDir() {
-  const xdgRuntime = process.env.XDG_RUNTIME_DIR;
-  if (xdgRuntime && isSecureRuntimeDir(xdgRuntime)) {
-    return path.join(xdgRuntime, "nord");
-  }
-  const platform = process.platform;
-  if (platform === "darwin") {
-    return path.join(os.homedir(), "Library", "Caches", "nord", "runtime");
-  } else if (platform === "linux") {
-    return path.join("/tmp", "nord", "runtime");
-  } else if (platform === "win32") {
-    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
-    return path.join(localAppData, "nord", "runtime");
-  }
-  return path.join(os.tmpdir(), "nord", "runtime");
-}
-function shortenSessionId(sessionId) {
-  return crypto.createHash("sha256").update(sessionId).digest("hex").slice(0, SHORT_SESSION_ID_LENGTH);
-}
-function getSessionDir(sessionId) {
-  const shortId = shortenSessionId(sessionId);
-  return path.join(getRuntimeDir(), shortId);
-}
-function getBridgeSocketPath(sessionId) {
-  return path.join(getSessionDir(sessionId), "bridge.sock");
-}
-function getBridgeMetaPath(sessionId) {
-  return path.join(getSessionDir(sessionId), "bridge_meta.json");
-}
-function getBridgePortPath(sessionId) {
-  return path.join(getSessionDir(sessionId), "bridge.port");
-}
-function getSessionLockPath(sessionId) {
-  return path.join(getSessionDir(sessionId), "session.lock");
-}
-function validatePathSegment(segment, name) {
-  if (!segment || typeof segment !== "string") {
-    throw new Error(`${name} is required and must be a string`);
-  }
-  if (segment.trim().length === 0) {
-    throw new Error(`Invalid ${name}: cannot be empty or whitespace`);
-  }
-  const normalized = segment.normalize("NFC");
-  if (normalized.includes("..") || normalized.includes("/") || normalized.includes("\\")) {
-    throw new Error(`Invalid ${name}: contains path traversal characters`);
-  }
-  if (normalized.includes("\0")) {
-    throw new Error(`Invalid ${name}: contains null byte`);
-  }
-  if (Buffer.byteLength(normalized, "utf8") > 255) {
-    throw new Error(`Invalid ${name}: exceeds maximum length of 255 bytes`);
-  }
-  const upperSegment = normalized.toUpperCase();
-  const baseName = upperSegment.split(".")[0].replace(/[ .]+$/, "");
-  if (WINDOWS_RESERVED_NAMES.has(baseName)) {
-    throw new Error(`${name} contains Windows reserved name: ${segment}`);
-  }
-  if (normalized.endsWith(".") || normalized.endsWith(" ")) {
-    throw new Error(`${name} has trailing dot or space: ${segment}`);
-  }
-}
-
-// src/lib/security-config.ts
-var import_fs2 = require("fs");
-var import_path3 = require("path");
+// src/tools/lsp/devcontainer.ts
+var import_child_process = require("child_process");
+var import_fs = require("fs");
+var import_path = require("path");
+var import_path2 = require("path");
+var import_url = require("url");
 
 // src/utils/jsonc.ts
 function parseJsonc(content) {
@@ -18139,899 +18034,7 @@ function stripTrailingCommas(content) {
   return result;
 }
 
-// src/utils/paths.ts
-var import_path2 = require("path");
-var import_fs = require("fs");
-var import_os2 = require("os");
-
-// src/utils/config-dir.ts
-var import_path = require("path");
-var import_os = require("os");
-
-// src/utils/paths.ts
-function getConfigDir() {
-  if (process.platform === "win32") {
-    return process.env.APPDATA || (0, import_path2.join)((0, import_os2.homedir)(), "AppData", "Roaming");
-  }
-  return process.env.XDG_CONFIG_HOME || (0, import_path2.join)((0, import_os2.homedir)(), ".config");
-}
-var STALE_THRESHOLD_MS = 24 * 60 * 60 * 1e3;
-
-// src/lib/security-config.ts
-var DEFAULTS = {
-  restrictToolPaths: false,
-  pythonSandbox: false,
-  disableProjectSkills: false,
-  disableAutoUpdate: false,
-  hardMaxIterations: 500,
-  disableRemoteMcp: false,
-  disableExternalLLM: false
-};
-var STRICT_OVERRIDES = {
-  restrictToolPaths: true,
-  pythonSandbox: true,
-  disableProjectSkills: true,
-  disableAutoUpdate: true,
-  hardMaxIterations: 200,
-  disableRemoteMcp: true,
-  disableExternalLLM: true
-};
-var cachedConfig = null;
-function loadSecurityFromConfigFiles() {
-  const paths = [
-    (0, import_path3.join)(process.cwd(), ".claude", "nord.jsonc"),
-    (0, import_path3.join)(getConfigDir(), "claude-nord", "config.jsonc")
-  ];
-  for (const configPath of paths) {
-    if (!(0, import_fs2.existsSync)(configPath)) continue;
-    try {
-      const content = (0, import_fs2.readFileSync)(configPath, "utf-8");
-      const parsed = parseJsonc(content);
-      if (parsed?.security && typeof parsed.security === "object") {
-        return parsed.security;
-      }
-    } catch {
-    }
-  }
-  return {};
-}
-function getSecurityConfig() {
-  if (cachedConfig) return cachedConfig;
-  const isStrict = process.env.NORD_SECURITY === "strict";
-  const base = isStrict ? { ...STRICT_OVERRIDES } : { ...DEFAULTS };
-  const fileOverrides = loadSecurityFromConfigFiles();
-  if (isStrict) {
-    cachedConfig = {
-      restrictToolPaths: base.restrictToolPaths || (fileOverrides.restrictToolPaths ?? false),
-      pythonSandbox: base.pythonSandbox || (fileOverrides.pythonSandbox ?? false),
-      disableProjectSkills: base.disableProjectSkills || (fileOverrides.disableProjectSkills ?? false),
-      disableAutoUpdate: base.disableAutoUpdate || (fileOverrides.disableAutoUpdate ?? false),
-      disableRemoteMcp: base.disableRemoteMcp || (fileOverrides.disableRemoteMcp ?? false),
-      disableExternalLLM: base.disableExternalLLM || (fileOverrides.disableExternalLLM ?? false),
-      hardMaxIterations: Math.min(base.hardMaxIterations, typeof fileOverrides.hardMaxIterations === "number" && fileOverrides.hardMaxIterations > 0 ? fileOverrides.hardMaxIterations : base.hardMaxIterations)
-    };
-  } else {
-    cachedConfig = {
-      restrictToolPaths: fileOverrides.restrictToolPaths ?? base.restrictToolPaths,
-      pythonSandbox: fileOverrides.pythonSandbox ?? base.pythonSandbox,
-      disableProjectSkills: fileOverrides.disableProjectSkills ?? base.disableProjectSkills,
-      disableAutoUpdate: fileOverrides.disableAutoUpdate ?? base.disableAutoUpdate,
-      disableRemoteMcp: fileOverrides.disableRemoteMcp ?? base.disableRemoteMcp,
-      disableExternalLLM: fileOverrides.disableExternalLLM ?? base.disableExternalLLM,
-      hardMaxIterations: fileOverrides.hardMaxIterations ?? base.hardMaxIterations
-    };
-  }
-  return cachedConfig;
-}
-function isToolPathRestricted() {
-  return getSecurityConfig().restrictToolPaths;
-}
-function isPythonSandboxEnabled() {
-  return getSecurityConfig().pythonSandbox;
-}
-
-// src/lib/atomic-write.ts
-var fs2 = __toESM(require("fs/promises"), 1);
-var fsSync = __toESM(require("fs"), 1);
-var path2 = __toESM(require("path"), 1);
-var crypto2 = __toESM(require("crypto"), 1);
-function ensureDirSync(dir) {
-  if (fsSync.existsSync(dir)) {
-    return;
-  }
-  try {
-    fsSync.mkdirSync(dir, { recursive: true });
-  } catch (err) {
-    if (err.code === "EEXIST") {
-      return;
-    }
-    throw err;
-  }
-}
-function writeAllSync(fd, content, label) {
-  const bytes = Buffer.from(content, "utf-8");
-  let offset = 0;
-  while (offset < bytes.length) {
-    const written = fsSync.writeSync(fd, bytes, offset, bytes.length - offset);
-    if (!Number.isInteger(written) || written <= 0) {
-      throw new Error(`${label} made no progress`);
-    }
-    offset += written;
-  }
-  if (fsSync.fstatSync(fd).size !== bytes.length) {
-    throw new Error(`${label} size verification failed`);
-  }
-}
-async function atomicWriteJson(filePath, data) {
-  const dir = path2.dirname(filePath);
-  const base = path2.basename(filePath);
-  const tempPath = path2.join(dir, `.${base}.tmp.${crypto2.randomUUID()}`);
-  let success = false;
-  try {
-    ensureDirSync(dir);
-    const jsonContent = Buffer.from(JSON.stringify(data, null, 2), "utf-8");
-    const fd = await fs2.open(tempPath, "wx", 384);
-    try {
-      let offset = 0;
-      while (offset < jsonContent.length) {
-        const { bytesWritten } = await fd.write(
-          jsonContent,
-          offset,
-          jsonContent.length - offset,
-          offset
-        );
-        if (bytesWritten === 0) {
-          throw new Error("Failed to write complete JSON payload");
-        }
-        offset += bytesWritten;
-      }
-      await fd.sync();
-    } finally {
-      await fd.close();
-    }
-    await fs2.rename(tempPath, filePath);
-    success = true;
-    try {
-      const dirFd = await fs2.open(dir, "r");
-      try {
-        await dirFd.sync();
-      } finally {
-        await dirFd.close();
-      }
-    } catch {
-    }
-  } finally {
-    if (!success) {
-      await fs2.unlink(tempPath).catch(() => {
-      });
-    }
-  }
-}
-function atomicWriteFileSync(filePath, content) {
-  const dir = path2.dirname(filePath);
-  const base = path2.basename(filePath);
-  const tempPath = path2.join(dir, `.${base}.tmp.${crypto2.randomUUID()}`);
-  let fd = null;
-  let success = false;
-  try {
-    ensureDirSync(dir);
-    fd = fsSync.openSync(tempPath, "wx", 384);
-    writeAllSync(fd, content, "atomic write");
-    fsSync.fsyncSync(fd);
-    fsSync.closeSync(fd);
-    fd = null;
-    fsSync.renameSync(tempPath, filePath);
-    success = true;
-    try {
-      const dirFd = fsSync.openSync(dir, "r");
-      try {
-        fsSync.fsyncSync(dirFd);
-      } finally {
-        fsSync.closeSync(dirFd);
-      }
-    } catch {
-    }
-  } finally {
-    if (fd !== null) {
-      try {
-        fsSync.closeSync(fd);
-      } catch {
-      }
-    }
-    if (!success) {
-      try {
-        fsSync.unlinkSync(tempPath);
-      } catch {
-      }
-    }
-  }
-}
-function atomicWriteJsonSync(filePath, data) {
-  const jsonContent = JSON.stringify(data, null, 2);
-  atomicWriteFileSync(filePath, jsonContent);
-}
-var ATOMIC_BATCH_MAX_CONTENT_BYTES = 1024 * 1024;
-async function safeReadJson(filePath) {
-  try {
-    await fs2.access(filePath);
-    const content = await fs2.readFile(filePath, "utf-8");
-    return JSON.parse(content);
-  } catch (err) {
-    const error2 = err;
-    if (error2.code === "ENOENT") {
-      return null;
-    }
-    return null;
-  }
-}
-
-// src/platform/index.ts
-var path3 = __toESM(require("path"), 1);
-var import_fs3 = require("fs");
-
-// src/platform/process-utils.ts
-var import_child_process = require("child_process");
-var import_util5 = require("util");
-var fsPromises = __toESM(require("fs/promises"), 1);
-var execFileAsync = (0, import_util5.promisify)(import_child_process.execFile);
-function remainingDeadlineMs(deadlineAt) {
-  if (deadlineAt === void 0) return void 0;
-  return Math.max(0, deadlineAt - Date.now());
-}
-function isDeadlineExceeded(deadlineAt) {
-  return deadlineAt !== void 0 && remainingDeadlineMs(deadlineAt) === 0;
-}
-async function killProcessTree(pid, signal = "SIGTERM") {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  if (process.platform === "win32") {
-    return killProcessTreeWindows(pid, signal === "SIGKILL");
-  } else {
-    return killProcessTreeUnix(pid, signal);
-  }
-}
-async function killProcessTreeWindows(pid, force) {
-  try {
-    const args = ["/T", "/PID", String(pid)];
-    if (force) {
-      args.unshift("/F");
-    }
-    (0, import_child_process.execFileSync)("taskkill.exe", args, {
-      stdio: "ignore",
-      timeout: 5e3,
-      windowsHide: true
-    });
-    return true;
-  } catch (err) {
-    const error2 = err;
-    if (error2.status === 128) return true;
-    return false;
-  }
-}
-function killProcessTreeUnix(pid, signal) {
-  try {
-    process.kill(-pid, signal);
-    return true;
-  } catch {
-    try {
-      process.kill(pid, signal);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-}
-function isProcessAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    if (e && typeof e === "object" && "code" in e && e.code === "EPERM") {
-      return true;
-    }
-    return false;
-  }
-}
-async function getProcessStartTime(pid, deadlineAt) {
-  if (!Number.isInteger(pid) || pid <= 0 || isDeadlineExceeded(deadlineAt)) return void 0;
-  if (process.platform === "win32") {
-    return getProcessStartTimeWindows(pid, deadlineAt);
-  } else if (process.platform === "darwin") {
-    return getProcessStartTimeMacOS(pid, deadlineAt);
-  } else if (process.platform === "linux") {
-    return getProcessStartTimeLinux(pid, deadlineAt);
-  }
-  return void 0;
-}
-async function getProcessStartTimeWindows(pid, deadlineAt) {
-  try {
-    const { stdout } = await execFileAsync("wmic", [
-      "process",
-      "where",
-      `ProcessId=${pid}`,
-      "get",
-      "CreationDate",
-      "/format:csv"
-    ], { timeout: Math.max(1, Math.min(5e3, remainingDeadlineMs(deadlineAt) ?? 5e3)), windowsHide: true });
-    const wmicTime = parseWmicCreationDate(stdout);
-    if (wmicTime !== void 0) return wmicTime;
-  } catch {
-  }
-  if (isDeadlineExceeded(deadlineAt)) return void 0;
-  const cimTime = await getProcessStartTimeWindowsPowerShellCim(pid, deadlineAt);
-  if (cimTime !== void 0) return cimTime;
-  return isDeadlineExceeded(deadlineAt) ? void 0 : getProcessStartTimeWindowsPowerShellProcess(pid, deadlineAt);
-}
-function parseWmicCreationDate(stdout) {
-  const lines = stdout.trim().split(/\r?\n/).filter((l) => l.trim());
-  if (lines.length < 2) return void 0;
-  const candidate = lines.find((line) => /,\d{14}/.test(line)) ?? lines[1];
-  const match = candidate.match(/,(\d{14})/);
-  if (!match) return void 0;
-  const d = match[1];
-  const date3 = new Date(
-    parseInt(d.slice(0, 4), 10),
-    parseInt(d.slice(4, 6), 10) - 1,
-    parseInt(d.slice(6, 8), 10),
-    parseInt(d.slice(8, 10), 10),
-    parseInt(d.slice(10, 12), 10),
-    parseInt(d.slice(12, 14), 10)
-  );
-  const value = date3.getTime();
-  return Number.isNaN(value) ? void 0 : value;
-}
-function parseWindowsEpochMilliseconds(stdout) {
-  const match = stdout.trim().match(/-?\d+/);
-  if (!match) return void 0;
-  const value = parseInt(match[0], 10);
-  return Number.isFinite(value) ? value : void 0;
-}
-async function getProcessStartTimeWindowsPowerShellCim(pid, deadlineAt) {
-  try {
-    const { stdout } = await execFileAsync(
-      "powershell",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction Stop; if ($p -and $p.CreationDate) { [DateTimeOffset]$p.CreationDate | ForEach-Object { $_.ToUnixTimeMilliseconds() } }`
-      ],
-      { timeout: Math.max(1, Math.min(5e3, remainingDeadlineMs(deadlineAt) ?? 5e3)), windowsHide: true }
-    );
-    return parseWindowsEpochMilliseconds(stdout);
-  } catch {
-    return void 0;
-  }
-}
-async function getProcessStartTimeWindowsPowerShellProcess(pid, deadlineAt) {
-  try {
-    const { stdout } = await execFileAsync(
-      "powershell",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        `$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p -and $p.StartTime) { [DateTimeOffset]$p.StartTime | ForEach-Object { $_.ToUnixTimeMilliseconds() } }`
-      ],
-      { timeout: Math.max(1, Math.min(5e3, remainingDeadlineMs(deadlineAt) ?? 5e3)), windowsHide: true }
-    );
-    return parseWindowsEpochMilliseconds(stdout);
-  } catch {
-    return void 0;
-  }
-}
-async function getProcessStartTimeMacOS(pid, deadlineAt) {
-  try {
-    const { stdout } = await execFileAsync("ps", ["-p", String(pid), "-o", "lstart="], {
-      env: { ...process.env, LC_ALL: "C" },
-      timeout: Math.max(1, Math.min(5e3, remainingDeadlineMs(deadlineAt) ?? 5e3)),
-      windowsHide: true
-    });
-    const date3 = new Date(stdout.trim());
-    return isNaN(date3.getTime()) ? void 0 : date3.getTime();
-  } catch {
-    return void 0;
-  }
-}
-async function getProcessStartTimeLinux(pid, deadlineAt) {
-  if (isDeadlineExceeded(deadlineAt)) return void 0;
-  try {
-    const stat = await fsPromises.readFile(`/proc/${pid}/stat`, "utf8");
-    const closeParen = stat.lastIndexOf(")");
-    if (closeParen === -1) return void 0;
-    const fields = stat.substring(closeParen + 2).split(" ");
-    const startTime = parseInt(fields[19], 10);
-    return isNaN(startTime) ? void 0 : startTime;
-  } catch {
-    return void 0;
-  }
-}
-function isProcessTreeAlive(pid) {
-  if (process.platform !== "win32" && Number.isInteger(pid) && pid > 0) {
-    try {
-      process.kill(-pid, 0);
-      return true;
-    } catch (e) {
-      if (e.code === "EPERM") return true;
-    }
-  }
-  return isProcessAlive(pid);
-}
-async function gracefulKill(pid, gracePeriodMs = 5e3) {
-  if (!isProcessTreeAlive(pid)) return "graceful";
-  await killProcessTree(pid, "SIGTERM");
-  const deadline = Date.now() + gracePeriodMs;
-  while (Date.now() < deadline) {
-    if (!isProcessTreeAlive(pid)) return "graceful";
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  await killProcessTree(pid, "SIGKILL");
-  await new Promise((r) => setTimeout(r, 1e3));
-  return isProcessTreeAlive(pid) ? "failed" : "forced";
-}
-async function getProcessStartIdentity(pid, deadlineAt) {
-  const startTime = await getProcessStartTime(pid, deadlineAt);
-  return startTime === void 0 || isDeadlineExceeded(deadlineAt) ? null : String(startTime);
-}
-async function isProcessIdentityLive(pid, expectedStartIdentity, deadlineAt) {
-  if (!Number.isInteger(pid) || pid <= 0 || !expectedStartIdentity || isDeadlineExceeded(deadlineAt)) {
-    return isDeadlineExceeded(deadlineAt) ? "unknown" : "dead";
-  }
-  if (!isProcessAlive(pid)) return "dead";
-  const identity = await getProcessStartIdentity(pid, deadlineAt);
-  if (identity === null) return isProcessAlive(pid) ? "unknown" : "dead";
-  return identity === expectedStartIdentity ? "live" : "mismatch";
-}
-
-// src/platform/index.ts
-var PLATFORM = process.platform;
-
-// src/tools/python-repl/bridge-manager.ts
-var import_meta = {};
-var execFileAsync2 = (0, import_util6.promisify)(import_child_process3.execFile);
-var BRIDGE_SPAWN_TIMEOUT_MS = 3e4;
-var DEFAULT_GRACE_PERIOD_MS = 5e3;
-var SIGTERM_GRACE_MS = 2500;
-var ownedBridgeSessionIds = /* @__PURE__ */ new Set();
-function trackOwnedBridgeSession(sessionId) {
-  if (sessionId) {
-    ownedBridgeSessionIds.add(sessionId);
-  }
-}
-function getBridgeScriptPath() {
-  if (process.env.NORD_BRIDGE_SCRIPT) {
-    const override = path4.resolve(process.env.NORD_BRIDGE_SCRIPT);
-    const overrideBasename = path4.basename(override);
-    if (overrideBasename !== "gyoshu_bridge.py") {
-      throw new Error(`NORD_BRIDGE_SCRIPT must point to gyoshu_bridge.py, got: ${overrideBasename}`);
-    }
-    if (!fs3.existsSync(override)) {
-      throw new Error(`NORD_BRIDGE_SCRIPT file not found: ${override}`);
-    }
-    return override;
-  }
-  let moduleDir;
-  try {
-    if (import_meta.url) {
-      const __filename2 = (0, import_url.fileURLToPath)(import_meta.url);
-      moduleDir = path4.dirname(__filename2);
-    } else {
-      throw new Error("import.meta.url is empty");
-    }
-  } catch {
-    moduleDir = typeof __dirname !== "undefined" ? __dirname : process.cwd();
-  }
-  const packageRoot = path4.resolve(moduleDir, "..", "..", "..");
-  const bridgePath = path4.join(packageRoot, "bridge", "gyoshu_bridge.py");
-  if (!fs3.existsSync(bridgePath)) {
-    const bundledBridgePath = path4.join(moduleDir, "gyoshu_bridge.py");
-    if (fs3.existsSync(bundledBridgePath)) {
-      return bundledBridgePath;
-    }
-  }
-  return bridgePath;
-}
-function detectExistingPythonEnv(projectRoot) {
-  const isWindows = process.platform === "win32";
-  const binDir = isWindows ? "Scripts" : "bin";
-  const pythonExe = isWindows ? "python.exe" : "python";
-  const venvPython = path4.join(projectRoot, ".venv", binDir, pythonExe);
-  if (fs3.existsSync(venvPython)) {
-    return { pythonPath: venvPython, type: "venv" };
-  }
-  return null;
-}
-async function ensurePythonEnvironment(projectRoot) {
-  const existing = detectExistingPythonEnv(projectRoot);
-  if (existing) {
-    return existing;
-  }
-  try {
-    await execFileAsync2("python3", ["--version"]);
-    return { pythonPath: "python3", type: "venv" };
-  } catch {
-  }
-  throw new Error(
-    "No Python environment found. Create a virtual environment first:\n  python -m venv .venv\n  .venv/bin/pip install pandas numpy matplotlib"
-  );
-}
-async function verifyProcessIdentity(meta) {
-  if (!isProcessAlive(meta.pid)) {
-    return false;
-  }
-  if (meta.processStartTime !== void 0) {
-    const currentStartTime = await getProcessStartTime(meta.pid);
-    if (currentStartTime === void 0) {
-      return false;
-    }
-    if (currentStartTime !== meta.processStartTime) {
-      return false;
-    }
-  }
-  return true;
-}
-var USE_TCP_FALLBACK = process.platform === "win32";
-function isSocket(socketPath) {
-  try {
-    const stat = fs3.lstatSync(socketPath);
-    return stat.isSocket();
-  } catch {
-    return false;
-  }
-}
-function isBridgeReady(socketPath, sessionId) {
-  if (USE_TCP_FALLBACK) {
-    return fs3.existsSync(getBridgePortPath(sessionId));
-  }
-  return isSocket(socketPath);
-}
-function readTcpPort(sessionId) {
-  const portPath = getBridgePortPath(sessionId);
-  try {
-    const content = fs3.readFileSync(portPath, "utf-8").trim();
-    const port = parseInt(content, 10);
-    if (Number.isFinite(port) && port > 0 && port <= 65535) {
-      return port;
-    }
-  } catch {
-  }
-  return void 0;
-}
-function safeUnlinkSocket(socketPath) {
-  try {
-    if (fs3.existsSync(socketPath)) {
-      fs3.unlinkSync(socketPath);
-    }
-  } catch {
-  }
-}
-function safeUnlinkPortFile(sessionId) {
-  try {
-    const portPath = getBridgePortPath(sessionId);
-    if (fs3.existsSync(portPath)) {
-      fs3.unlinkSync(portPath);
-    }
-  } catch {
-  }
-}
-function isValidBridgeMeta(data) {
-  if (typeof data !== "object" || data === null) return false;
-  const obj = data;
-  return typeof obj.pid === "number" && Number.isInteger(obj.pid) && obj.pid > 0 && typeof obj.socketPath === "string" && typeof obj.startedAt === "string" && typeof obj.sessionId === "string" && typeof obj.pythonEnv === "object" && obj.pythonEnv !== null && typeof obj.pythonEnv.pythonPath === "string" && (obj.processStartTime === void 0 || typeof obj.processStartTime === "number");
-}
-function killProcessGroup(pid, signal) {
-  if (process.platform === "win32") {
-    try {
-      const force = signal === "SIGKILL";
-      const args = force ? "/F /T" : "/T";
-      (0, import_child_process2.execSync)(
-        `taskkill ${args} /PID ${pid}`,
-        { stdio: "ignore", timeout: 5e3, windowsHide: true }
-      );
-      return true;
-    } catch {
-      return false;
-    }
-  } else {
-    try {
-      process.kill(-pid, signal);
-      return true;
-    } catch {
-      try {
-        process.kill(pid, signal);
-        return true;
-      } catch {
-        return false;
-      }
-    }
-  }
-}
-async function spawnBridgeServer(sessionId, projectDir) {
-  const sessionDir = getSessionDir(sessionId);
-  ensureDirSync(sessionDir);
-  const socketPath = getBridgeSocketPath(sessionId);
-  const bridgePath = getBridgeScriptPath();
-  if (!fs3.existsSync(bridgePath)) {
-    throw new Error(`Bridge script not found: ${bridgePath}`);
-  }
-  safeUnlinkSocket(socketPath);
-  if (USE_TCP_FALLBACK) {
-    safeUnlinkPortFile(sessionId);
-  }
-  const effectiveProjectDir = projectDir || process.cwd();
-  const pythonEnv = await ensurePythonEnvironment(effectiveProjectDir);
-  const bridgeArgs = [bridgePath, socketPath];
-  const proc = (0, import_child_process2.spawn)(pythonEnv.pythonPath, bridgeArgs, {
-    stdio: ["ignore", "ignore", "pipe"],
-    cwd: effectiveProjectDir,
-    env: {
-      ...process.env,
-      PYTHONUNBUFFERED: "1",
-      NORD_PARENT_PID: String(process.pid),
-      ...isPythonSandboxEnabled() ? { NORD_PYTHON_SANDBOX: "1" } : {}
-    },
-    detached: true
-  });
-  proc.unref();
-  const MAX_STDERR_CHARS = 64 * 1024;
-  let stderrBuffer = "";
-  let stderrTruncated = false;
-  proc.stderr?.on("data", (chunk) => {
-    if (stderrTruncated) return;
-    const text3 = chunk.toString();
-    if (stderrBuffer.length + text3.length > MAX_STDERR_CHARS) {
-      stderrBuffer = stderrBuffer.slice(0, MAX_STDERR_CHARS - 20) + "\n...[truncated]";
-      stderrTruncated = true;
-    } else {
-      stderrBuffer += text3;
-    }
-  });
-  let procExitCode = null;
-  proc.on("exit", (code) => {
-    procExitCode = code ?? 1;
-  });
-  let spawnError = null;
-  proc.on("error", (error2) => {
-    spawnError = error2;
-  });
-  const startTime = Date.now();
-  while (!isBridgeReady(socketPath, sessionId)) {
-    if (spawnError) {
-      throw new Error(
-        fs3.existsSync(effectiveProjectDir) ? `Bridge could not start: ${spawnError.message}` : `Bridge could not start: the project directory ${effectiveProjectDir} does not exist`
-      );
-    }
-    if (procExitCode !== null) {
-      if (!USE_TCP_FALLBACK && fs3.existsSync(socketPath) && !isSocket(socketPath)) {
-        safeUnlinkSocket(socketPath);
-      }
-      if (USE_TCP_FALLBACK) {
-        safeUnlinkPortFile(sessionId);
-      }
-      throw new Error(
-        `Bridge process exited with code ${procExitCode} before creating socket. Stderr: ${stderrBuffer || "(empty)"}`
-      );
-    }
-    if (Date.now() - startTime > BRIDGE_SPAWN_TIMEOUT_MS) {
-      if (proc.pid) {
-        killProcessGroup(proc.pid, "SIGKILL");
-      }
-      if (!USE_TCP_FALLBACK && fs3.existsSync(socketPath) && !isSocket(socketPath)) {
-        safeUnlinkSocket(socketPath);
-      }
-      if (USE_TCP_FALLBACK) {
-        safeUnlinkPortFile(sessionId);
-      }
-      throw new Error(
-        `Bridge failed to create socket in ${BRIDGE_SPAWN_TIMEOUT_MS}ms. Stderr: ${stderrBuffer || "(empty)"}`
-      );
-    }
-    await sleep(100);
-  }
-  const processStartTime = proc.pid ? await getProcessStartTime(proc.pid) : void 0;
-  let effectiveSocketPath = socketPath;
-  if (USE_TCP_FALLBACK) {
-    const port = readTcpPort(sessionId);
-    if (port === void 0) {
-      throw new Error("Bridge created port file but content is invalid");
-    }
-    effectiveSocketPath = `tcp:${port}`;
-  }
-  if (proc.pid === void 0) {
-    throw new Error("Bridge process failed to spawn: pid is undefined");
-  }
-  const meta = {
-    pid: proc.pid,
-    socketPath: effectiveSocketPath,
-    startedAt: (/* @__PURE__ */ new Date()).toISOString(),
-    sessionId,
-    pythonEnv,
-    processStartTime
-  };
-  const metaPath = getBridgeMetaPath(sessionId);
-  await atomicWriteJson(metaPath, meta);
-  trackOwnedBridgeSession(sessionId);
-  return meta;
-}
-async function ensureBridge(sessionId, projectDir) {
-  const metaPath = getBridgeMetaPath(sessionId);
-  const expectedSocketPath = getBridgeSocketPath(sessionId);
-  const meta = await safeReadJson(metaPath);
-  if (meta && isValidBridgeMeta(meta)) {
-    if (meta.sessionId !== sessionId) {
-      await deleteBridgeMeta(sessionId);
-      return spawnBridgeServer(sessionId, projectDir);
-    }
-    const isTcpMeta = meta.socketPath.startsWith("tcp:");
-    if (!isTcpMeta && meta.socketPath !== expectedSocketPath) {
-      await deleteBridgeMeta(sessionId);
-      return spawnBridgeServer(sessionId, projectDir);
-    }
-    const stillOurs = await verifyProcessIdentity(meta);
-    if (stillOurs) {
-      if (meta.socketPath.startsWith("tcp:")) {
-        if (fs3.existsSync(getBridgePortPath(sessionId))) {
-          return meta;
-        }
-      } else if (isSocket(meta.socketPath)) {
-        return meta;
-      }
-      try {
-        process.kill(meta.pid, "SIGKILL");
-      } catch {
-      }
-    }
-    await deleteBridgeMeta(sessionId);
-  }
-  return spawnBridgeServer(sessionId, projectDir);
-}
-async function killBridgeWithEscalation(sessionId, options) {
-  const gracePeriod = options?.gracePeriodMs ?? DEFAULT_GRACE_PERIOD_MS;
-  const sigtermGraceMs = options?.sigtermGraceMs ?? SIGTERM_GRACE_MS;
-  const finalWaitMs = options?.finalWaitMs ?? 1e3;
-  const startTime = Date.now();
-  const metaPath = getBridgeMetaPath(sessionId);
-  const meta = await safeReadJson(metaPath);
-  if (!meta || !isValidBridgeMeta(meta)) {
-    ownedBridgeSessionIds.delete(sessionId);
-    return { terminated: true };
-  }
-  if (meta.sessionId !== sessionId) {
-    await deleteBridgeMeta(sessionId);
-    ownedBridgeSessionIds.delete(sessionId);
-    return { terminated: true };
-  }
-  if (!await verifyProcessIdentity(meta)) {
-    await deleteBridgeMeta(sessionId);
-    ownedBridgeSessionIds.delete(sessionId);
-    return { terminated: true };
-  }
-  const waitForExit = async (timeoutMs) => {
-    const checkStart = Date.now();
-    while (Date.now() - checkStart < timeoutMs) {
-      const stillOurs = await verifyProcessIdentity(meta);
-      if (!stillOurs) {
-        return true;
-      }
-      await sleep(100);
-    }
-    return false;
-  };
-  let terminatedBy = "SIGINT";
-  killProcessGroup(meta.pid, "SIGINT");
-  if (!await waitForExit(gracePeriod)) {
-    terminatedBy = "SIGTERM";
-    killProcessGroup(meta.pid, "SIGTERM");
-    if (!await waitForExit(sigtermGraceMs)) {
-      terminatedBy = "SIGKILL";
-      killProcessGroup(meta.pid, "SIGKILL");
-      await waitForExit(finalWaitMs);
-    }
-  }
-  await deleteBridgeMeta(sessionId);
-  ownedBridgeSessionIds.delete(sessionId);
-  const sessionDir = getSessionDir(sessionId);
-  const socketPath = meta.socketPath;
-  if (socketPath.startsWith("tcp:")) {
-    safeUnlinkPortFile(sessionId);
-  } else if (socketPath.startsWith(sessionDir)) {
-    safeUnlinkSocket(socketPath);
-  }
-  return {
-    terminated: true,
-    terminatedBy,
-    terminationTimeMs: Date.now() - startTime
-  };
-}
-async function cleanupBridgeSessions(sessionIds, options = {}) {
-  const uniqueSessionIds = [...new Set(Array.from(sessionIds).filter(Boolean))];
-  const result = {
-    requestedSessions: uniqueSessionIds.length,
-    foundSessions: 0,
-    terminatedSessions: 0,
-    errors: []
-  };
-  const cleanupOne = async (sessionId) => {
-    try {
-      ownedBridgeSessionIds.delete(sessionId);
-      const metaPath = getBridgeMetaPath(sessionId);
-      const socketPath = getBridgeSocketPath(sessionId);
-      const portPath = getBridgePortPath(sessionId);
-      const lockPath = getSessionLockPath(sessionId);
-      const hasArtifacts = fs3.existsSync(metaPath) || fs3.existsSync(socketPath) || fs3.existsSync(portPath) || fs3.existsSync(lockPath);
-      if (!hasArtifacts) {
-        return;
-      }
-      result.foundSessions++;
-      const meta = await safeReadJson(metaPath);
-      if (meta && isValidBridgeMeta(meta)) {
-        const escalation = await killBridgeWithEscalation(sessionId, options);
-        if (escalation.terminatedBy) {
-          result.terminatedSessions++;
-        }
-      } else {
-        await removeFileIfExists(metaPath);
-        await removeFileIfExists(socketPath);
-        await removeFileIfExists(portPath);
-      }
-      await removeFileIfExists(lockPath);
-    } catch (error2) {
-      result.errors.push(`session=${sessionId}: ${error2.message}`);
-    }
-  };
-  if (options.parallel) {
-    await Promise.all(uniqueSessionIds.map(cleanupOne));
-  } else {
-    for (const sessionId of uniqueSessionIds) {
-      await cleanupOne(sessionId);
-    }
-  }
-  return result;
-}
-async function cleanupOwnedBridgeSessions() {
-  const ownedSessions = [...ownedBridgeSessionIds];
-  ownedBridgeSessionIds.clear();
-  return cleanupBridgeSessions(ownedSessions, {
-    parallel: true,
-    gracePeriodMs: 1e3,
-    sigtermGraceMs: 500,
-    finalWaitMs: 500
-  });
-}
-async function deleteBridgeMeta(sessionId) {
-  const metaPath = getBridgeMetaPath(sessionId);
-  try {
-    await fsPromises2.unlink(metaPath);
-  } catch {
-  }
-}
-async function removeFileIfExists(filePath) {
-  try {
-    await fsPromises2.unlink(filePath);
-    return true;
-  } catch (error2) {
-    if (error2?.code === "ENOENT") {
-      return false;
-    }
-    throw error2;
-  }
-}
-function sleep(ms) {
-  return new Promise((resolve8) => setTimeout(resolve8, ms));
-}
-
-// src/tools/lsp/client.ts
-var import_child_process6 = require("child_process");
-var import_fs6 = require("fs");
-var import_path7 = require("path");
-var import_url3 = require("url");
-
 // src/tools/lsp/devcontainer.ts
-var import_child_process4 = require("child_process");
-var import_fs4 = require("fs");
-var import_path4 = require("path");
-var import_path5 = require("path");
-var import_url2 = require("url");
 var DEVCONTAINER_PRIMARY_CONFIG_PATH = [".devcontainer", "devcontainer.json"];
 var DEVCONTAINER_DOTFILE_NAME = ".devcontainer.json";
 var DEVCONTAINER_CONFIG_DIR = ".devcontainer";
@@ -19044,7 +18047,7 @@ var DEVCONTAINER_CONFIG_FILE_LABELS = [
   "vsch.config.file"
 ];
 function resolveDevContainerContext(workspaceRoot) {
-  const hostWorkspaceRoot = (0, import_path4.resolve)(workspaceRoot);
+  const hostWorkspaceRoot = (0, import_path.resolve)(workspaceRoot);
   const configFilePath = resolveDevContainerConfigPath(hostWorkspaceRoot);
   const config2 = readDevContainerConfig(configFilePath);
   const overrideContainerId = process.env.NORD_LSP_CONTAINER_ID?.trim();
@@ -19080,44 +18083,44 @@ function resolveDevContainerContext(workspaceRoot) {
 }
 function hostPathToContainerPath(filePath, context) {
   if (!context) {
-    return (0, import_path4.resolve)(filePath);
+    return (0, import_path.resolve)(filePath);
   }
-  const resolvedPath = (0, import_path4.resolve)(filePath);
-  const relativePath = (0, import_path4.relative)(context.hostWorkspaceRoot, resolvedPath);
+  const resolvedPath = (0, import_path.resolve)(filePath);
+  const relativePath = (0, import_path.relative)(context.hostWorkspaceRoot, resolvedPath);
   if (relativePath === "") {
     return context.containerWorkspaceRoot;
   }
-  if (relativePath.startsWith("..") || relativePath.includes(`..${import_path4.sep}`)) {
+  if (relativePath.startsWith("..") || relativePath.includes(`..${import_path.sep}`)) {
     return resolvedPath;
   }
-  const posixRelativePath = relativePath.split(import_path4.sep).join("/");
-  return import_path5.posix.join(context.containerWorkspaceRoot, posixRelativePath);
+  const posixRelativePath = relativePath.split(import_path.sep).join("/");
+  return import_path2.posix.join(context.containerWorkspaceRoot, posixRelativePath);
 }
 function containerPathToHostPath(filePath, context) {
   if (!context) {
-    return (0, import_path4.resolve)(filePath);
+    return (0, import_path.resolve)(filePath);
   }
   const normalizedContainerPath = normalizeContainerPath(filePath);
-  const relativePath = import_path5.posix.relative(context.containerWorkspaceRoot, normalizedContainerPath);
+  const relativePath = import_path2.posix.relative(context.containerWorkspaceRoot, normalizedContainerPath);
   if (relativePath === "") {
     return context.hostWorkspaceRoot;
   }
   if (relativePath.startsWith("..") || relativePath.includes("../")) {
     return normalizedContainerPath;
   }
-  return (0, import_path4.resolve)(context.hostWorkspaceRoot, ...relativePath.split("/"));
+  return (0, import_path.resolve)(context.hostWorkspaceRoot, ...relativePath.split("/"));
 }
 function hostUriToContainerUri(uri, context) {
   if (!context || !uri.startsWith("file://")) {
     return uri;
   }
-  return containerPathToFileUri(hostPathToContainerPath((0, import_url2.fileURLToPath)(uri), context));
+  return containerPathToFileUri(hostPathToContainerPath((0, import_url.fileURLToPath)(uri), context));
 }
 function containerUriToHostUri(uri, context) {
   if (!context || !uri.startsWith("file://")) {
     return uri;
   }
-  return (0, import_url2.pathToFileURL)(containerPathToHostPath((0, import_url2.fileURLToPath)(uri), context)).href;
+  return (0, import_url.pathToFileURL)(containerPathToHostPath((0, import_url.fileURLToPath)(uri), context)).href;
 }
 function resolveDevContainerConfigPath(workspaceRoot) {
   let dir = workspaceRoot;
@@ -19126,50 +18129,50 @@ function resolveDevContainerConfigPath(workspaceRoot) {
     if (configFilePath) {
       return configFilePath;
     }
-    const parsed = (0, import_path4.parse)(dir);
+    const parsed = (0, import_path.parse)(dir);
     if (parsed.root === dir) {
       return void 0;
     }
-    dir = (0, import_path4.dirname)(dir);
+    dir = (0, import_path.dirname)(dir);
   }
 }
 function resolveDevContainerConfigPathAt(dir) {
-  const primaryConfigPath = (0, import_path4.join)(dir, ...DEVCONTAINER_PRIMARY_CONFIG_PATH);
-  if ((0, import_fs4.existsSync)(primaryConfigPath)) {
+  const primaryConfigPath = (0, import_path.join)(dir, ...DEVCONTAINER_PRIMARY_CONFIG_PATH);
+  if ((0, import_fs.existsSync)(primaryConfigPath)) {
     return primaryConfigPath;
   }
-  const dotfileConfigPath = (0, import_path4.join)(dir, DEVCONTAINER_DOTFILE_NAME);
-  if ((0, import_fs4.existsSync)(dotfileConfigPath)) {
+  const dotfileConfigPath = (0, import_path.join)(dir, DEVCONTAINER_DOTFILE_NAME);
+  if ((0, import_fs.existsSync)(dotfileConfigPath)) {
     return dotfileConfigPath;
   }
-  const devcontainerDir = (0, import_path4.join)(dir, DEVCONTAINER_CONFIG_DIR);
-  if (!(0, import_fs4.existsSync)(devcontainerDir)) {
+  const devcontainerDir = (0, import_path.join)(dir, DEVCONTAINER_CONFIG_DIR);
+  if (!(0, import_fs.existsSync)(devcontainerDir)) {
     return void 0;
   }
-  const nestedConfigPaths = (0, import_fs4.readdirSync)(devcontainerDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => (0, import_path4.join)(devcontainerDir, entry.name, "devcontainer.json")).filter(import_fs4.existsSync).sort((left, right) => left.localeCompare(right));
+  const nestedConfigPaths = (0, import_fs.readdirSync)(devcontainerDir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => (0, import_path.join)(devcontainerDir, entry.name, "devcontainer.json")).filter(import_fs.existsSync).sort((left, right) => left.localeCompare(right));
   return nestedConfigPaths[0];
 }
 function deriveHostDevContainerRoot(configFilePath) {
-  const resolvedConfigPath = (0, import_path4.resolve)(configFilePath);
-  if ((0, import_path4.basename)(resolvedConfigPath) === DEVCONTAINER_DOTFILE_NAME) {
-    return (0, import_path4.dirname)(resolvedConfigPath);
+  const resolvedConfigPath = (0, import_path.resolve)(configFilePath);
+  if ((0, import_path.basename)(resolvedConfigPath) === DEVCONTAINER_DOTFILE_NAME) {
+    return (0, import_path.dirname)(resolvedConfigPath);
   }
-  const configParentDir = (0, import_path4.dirname)(resolvedConfigPath);
-  if ((0, import_path4.basename)(configParentDir) === DEVCONTAINER_CONFIG_DIR) {
-    return (0, import_path4.dirname)(configParentDir);
+  const configParentDir = (0, import_path.dirname)(resolvedConfigPath);
+  if ((0, import_path.basename)(configParentDir) === DEVCONTAINER_CONFIG_DIR) {
+    return (0, import_path.dirname)(configParentDir);
   }
-  const configGrandparentDir = (0, import_path4.dirname)(configParentDir);
-  if ((0, import_path4.basename)(configGrandparentDir) === DEVCONTAINER_CONFIG_DIR) {
-    return (0, import_path4.dirname)(configGrandparentDir);
+  const configGrandparentDir = (0, import_path.dirname)(configParentDir);
+  if ((0, import_path.basename)(configGrandparentDir) === DEVCONTAINER_CONFIG_DIR) {
+    return (0, import_path.dirname)(configGrandparentDir);
   }
-  return (0, import_path4.dirname)(configParentDir);
+  return (0, import_path.dirname)(configParentDir);
 }
 function readDevContainerConfig(configFilePath) {
-  if (!configFilePath || !(0, import_fs4.existsSync)(configFilePath)) {
+  if (!configFilePath || !(0, import_fs.existsSync)(configFilePath)) {
     return null;
   }
   try {
-    const parsed = parseJsonc((0, import_fs4.readFileSync)(configFilePath, "utf-8"));
+    const parsed = parseJsonc((0, import_fs.readFileSync)(configFilePath, "utf-8"));
     return typeof parsed === "object" && parsed !== null ? parsed : null;
   } catch {
     return null;
@@ -19223,7 +18226,7 @@ function deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot, workspaceFolde
   const mounts = Array.isArray(inspect.Mounts) ? inspect.Mounts : [];
   let bestMountMatch = null;
   for (const mount of mounts) {
-    const source = mount.Source ? (0, import_path4.resolve)(mount.Source) : "";
+    const source = mount.Source ? (0, import_path.resolve)(mount.Source) : "";
     const destination = mount.Destination ? normalizeContainerPath(mount.Destination) : "";
     if (!source || !destination) {
       continue;
@@ -19231,14 +18234,14 @@ function deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot, workspaceFolde
     if (source === hostWorkspaceRoot) {
       return destination;
     }
-    const relativePath = (0, import_path4.relative)(source, hostWorkspaceRoot);
-    if (relativePath === "" || relativePath.startsWith("..") || relativePath.includes(`..${import_path4.sep}`)) {
+    const relativePath = (0, import_path.relative)(source, hostWorkspaceRoot);
+    if (relativePath === "" || relativePath.startsWith("..") || relativePath.includes(`..${import_path.sep}`)) {
       continue;
     }
     if (!bestMountMatch || source.length > bestMountMatch.sourceLength) {
       bestMountMatch = {
         sourceLength: source.length,
-        destination: import_path5.posix.join(destination, relativePath.split(import_path4.sep).join("/"))
+        destination: import_path2.posix.join(destination, relativePath.split(import_path.sep).join("/"))
       };
     }
   }
@@ -19252,12 +18255,12 @@ function scoreContainerMatch(inspect, hostWorkspaceRoot, configFilePath) {
   let score = 0;
   const expectedLocalFolder = deriveHostDevContainerRoot(configFilePath);
   for (const label of DEVCONTAINER_LOCAL_FOLDER_LABELS) {
-    if (labels[label] && (0, import_path4.resolve)(labels[label]) === expectedLocalFolder) {
+    if (labels[label] && (0, import_path.resolve)(labels[label]) === expectedLocalFolder) {
       score += 4;
     }
   }
   for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
-    if (labels[label] && (0, import_path4.resolve)(labels[label]) === configFilePath) {
+    if (labels[label] && (0, import_path.resolve)(labels[label]) === configFilePath) {
       score += 3;
     }
   }
@@ -19267,7 +18270,7 @@ function scoreContainerMatch(inspect, hostWorkspaceRoot, configFilePath) {
   return score;
 }
 function normalizeContainerPath(filePath) {
-  return import_path5.posix.normalize(filePath.replace(/\\/g, "/"));
+  return import_path2.posix.normalize(filePath.replace(/\\/g, "/"));
 }
 function containerPathToFileUri(filePath) {
   const normalizedPath = normalizeContainerPath(filePath);
@@ -19276,7 +18279,7 @@ function containerPathToFileUri(filePath) {
 }
 var DOCKER_TIMEOUT_MS = 5e3;
 function runDocker(args) {
-  const result = (0, import_child_process4.spawnSync)("docker", args, {
+  const result = (0, import_child_process.spawnSync)("docker", args, {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     timeout: DOCKER_TIMEOUT_MS,
@@ -19289,9 +18292,9 @@ function runDocker(args) {
 }
 
 // src/tools/lsp/servers.ts
-var import_child_process5 = require("child_process");
-var import_fs5 = require("fs");
-var import_path6 = require("path");
+var import_child_process2 = require("child_process");
+var import_fs2 = require("fs");
+var import_path3 = require("path");
 var TYPESCRIPT_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"];
 var TYPESCRIPT_CLASSIC_SERVER = {
   name: "TypeScript Language Server",
@@ -19301,28 +18304,28 @@ var TYPESCRIPT_CLASSIC_SERVER = {
   installHint: "npm install -g typescript-language-server typescript"
 };
 function getTypeScriptNativeBin(packageRoot) {
-  const packageNodeModules = (0, import_path6.dirname)(packageRoot);
-  const workspaceRoot = (0, import_path6.dirname)(packageNodeModules);
+  const packageNodeModules = (0, import_path3.dirname)(packageRoot);
+  const workspaceRoot = (0, import_path3.dirname)(packageNodeModules);
   const executable = process.platform === "win32" ? "tsc.cmd" : "tsc";
-  return (0, import_path6.join)(workspaceRoot, "node_modules", ".bin", executable);
+  return (0, import_path3.join)(workspaceRoot, "node_modules", ".bin", executable);
 }
 function findTypeScriptPackageRoot(workspaceRoot) {
-  let dir = (0, import_path6.resolve)(workspaceRoot);
+  let dir = (0, import_path3.resolve)(workspaceRoot);
   while (true) {
-    const packageJsonPath = (0, import_path6.join)(dir, "node_modules", "typescript", "package.json");
-    if ((0, import_fs5.existsSync)(packageJsonPath)) {
-      return (0, import_path6.dirname)(packageJsonPath);
+    const packageJsonPath = (0, import_path3.join)(dir, "node_modules", "typescript", "package.json");
+    if ((0, import_fs2.existsSync)(packageJsonPath)) {
+      return (0, import_path3.dirname)(packageJsonPath);
     }
-    const parsed = (0, import_path6.parse)(dir);
+    const parsed = (0, import_path3.parse)(dir);
     if (parsed.root === dir) {
       return null;
     }
-    dir = (0, import_path6.dirname)(dir);
+    dir = (0, import_path3.dirname)(dir);
   }
 }
 function readTypeScriptMajorVersion(packageRoot) {
   try {
-    const packageJson = JSON.parse((0, import_fs5.readFileSync)((0, import_path6.join)(packageRoot, "package.json"), "utf8"));
+    const packageJson = JSON.parse((0, import_fs2.readFileSync)((0, import_path3.join)(packageRoot, "package.json"), "utf8"));
     if (typeof packageJson.version !== "string") {
       return null;
     }
@@ -19337,20 +18340,20 @@ function shouldUseNativeTypeScriptServer(packageRoot) {
   if (majorVersion !== null && majorVersion >= 7) {
     return true;
   }
-  if ((0, import_fs5.existsSync)((0, import_path6.join)(packageRoot, "lib", "getExePath.js"))) {
+  if ((0, import_fs2.existsSync)((0, import_path3.join)(packageRoot, "lib", "getExePath.js"))) {
     return true;
   }
-  return !(0, import_fs5.existsSync)((0, import_path6.join)(packageRoot, "lib", "tsserver.js"));
+  return !(0, import_fs2.existsSync)((0, import_path3.join)(packageRoot, "lib", "tsserver.js"));
 }
 function findGlobalNativeTsc() {
   const executable = process.platform === "win32" ? "tsc.cmd" : "tsc";
-  for (const dir of (process.env.PATH ?? "").split(import_path6.delimiter)) {
+  for (const dir of (process.env.PATH ?? "").split(import_path3.delimiter)) {
     if (!dir) continue;
-    const bin = (0, import_path6.join)(dir, executable);
-    if (!(0, import_fs5.existsSync)(bin)) continue;
+    const bin = (0, import_path3.join)(dir, executable);
+    if (!(0, import_fs2.existsSync)(bin)) continue;
     try {
-      const packageRoot = (0, import_path6.dirname)((0, import_path6.dirname)((0, import_fs5.realpathSync)(bin)));
-      if (!(0, import_fs5.existsSync)((0, import_path6.join)(packageRoot, "package.json"))) return null;
+      const packageRoot = (0, import_path3.dirname)((0, import_path3.dirname)((0, import_fs2.realpathSync)(bin)));
+      if (!(0, import_fs2.existsSync)((0, import_path3.join)(packageRoot, "package.json"))) return null;
       return shouldUseNativeTypeScriptServer(packageRoot) ? bin : null;
     } catch {
       return null;
@@ -19371,7 +18374,7 @@ function getTypeScriptServerForWorkspace(workspaceRoot) {
   const packageRoot = findTypeScriptPackageRoot(workspaceRoot);
   if (packageRoot && shouldUseNativeTypeScriptServer(packageRoot)) {
     const localTsc = getTypeScriptNativeBin(packageRoot);
-    if ((0, import_fs5.existsSync)(localTsc)) {
+    if ((0, import_fs2.existsSync)(localTsc)) {
       return nativeTypeScriptServer(localTsc);
     }
   }
@@ -19527,13 +18530,13 @@ var LSP_SERVERS = {
   }
 };
 function commandExists(command) {
-  if ((0, import_path6.isAbsolute)(command)) return (0, import_fs5.existsSync)(command);
+  if ((0, import_path3.isAbsolute)(command)) return (0, import_fs2.existsSync)(command);
   const checkCommand = process.platform === "win32" ? "where" : "which";
-  const result = (0, import_child_process5.spawnSync)(checkCommand, [command], { stdio: "ignore" });
+  const result = (0, import_child_process2.spawnSync)(checkCommand, [command], { stdio: "ignore" });
   return result.status === 0;
 }
 function getServerForFile(filePath, workspaceRoot) {
-  const ext = (0, import_path6.extname)(filePath).toLowerCase();
+  const ext = (0, import_path3.extname)(filePath).toLowerCase();
   if (TYPESCRIPT_EXTENSIONS.includes(ext) && workspaceRoot) {
     return getTypeScriptServerForWorkspace(workspaceRoot);
   }
@@ -19543,12 +18546,6 @@ function getServerForFile(filePath, workspaceRoot) {
     }
   }
   return null;
-}
-function getAllServers() {
-  return Object.values(LSP_SERVERS).map((config2) => ({
-    ...config2,
-    installed: commandExists(config2.command)
-  }));
 }
 
 // src/tools/lsp/client.ts
@@ -19574,20 +18571,8 @@ var LspResponseError = class extends Error {
     this.data = data;
   }
 };
-var INDEX_DEPENDENT_METHODS = /* @__PURE__ */ new Set([
-  "textDocument/implementation",
-  "textDocument/references",
-  "textDocument/prepareCallHierarchy",
-  "callHierarchy/incomingCalls",
-  "callHierarchy/outgoingCalls",
-  "workspace/symbol"
-]);
-function sleep2(ms) {
-  return new Promise((resolve8) => setTimeout(resolve8, ms));
-}
-function isEmptyLspResult(value) {
-  if (value === null || value === void 0) return true;
-  return Array.isArray(value) && value.length === 0;
+function sleep(ms) {
+  return new Promise((resolve5) => setTimeout(resolve5, ms));
 }
 function getLspRequestTimeout(serverConfig, method, baseTimeout = DEFAULT_LSP_REQUEST_TIMEOUT_MS) {
   if (method === "initialize" && serverConfig.initializeTimeoutMs) {
@@ -19604,7 +18589,7 @@ function readPositiveIntEnv(name, fallback) {
   return !isNaN(parsed) && parsed > 0 ? parsed : fallback;
 }
 function fileUri(filePath) {
-  return (0, import_url3.pathToFileURL)((0, import_path7.resolve)(filePath)).href;
+  return (0, import_url2.pathToFileURL)((0, import_path4.resolve)(filePath)).href;
 }
 var UNWATCHED_DIRS = /* @__PURE__ */ new Set(["node_modules", "dist", "target", "venv", "__pycache__"]);
 var PROJECT_FILES = /^(?:[tj]sconfig(?:\..+)?\.json|package\.json|go\.(?:mod|sum|work)|Cargo\.(?:toml|lock)|pyproject\.toml|compile_commands\.json)$/;
@@ -19616,22 +18601,22 @@ function scanSources(root, extensions) {
   for (let dir = pending.pop(); dir !== void 0; dir = pending.pop()) {
     let list;
     try {
-      list = (0, import_fs6.readdirSync)(dir, { withFileTypes: true });
+      list = (0, import_fs3.readdirSync)(dir, { withFileTypes: true });
     } catch {
       continue;
     }
     for (const entry of list) {
       if (++entries > WATCH_MAX_FILES * 5) return { files, capped: true };
-      const path6 = (0, import_path7.join)(dir, entry.name);
+      const path2 = (0, import_path4.join)(dir, entry.name);
       if (entry.isDirectory()) {
-        if (!UNWATCHED_DIRS.has(entry.name) && !entry.name.startsWith(".")) pending.push(path6);
+        if (!UNWATCHED_DIRS.has(entry.name) && !entry.name.startsWith(".")) pending.push(path2);
         continue;
       }
-      if (!extensions.includes((0, import_path7.extname)(entry.name).toLowerCase()) && !PROJECT_FILES.test(entry.name)) continue;
+      if (!extensions.includes((0, import_path4.extname)(entry.name).toLowerCase()) && !PROJECT_FILES.test(entry.name)) continue;
       if (files.size >= WATCH_MAX_FILES) return { files, capped: true };
       try {
-        const stat = (0, import_fs6.statSync)(path6);
-        files.set(path6, `${stat.mtimeMs}:${stat.size}`);
+        const stat = (0, import_fs3.statSync)(path2);
+        files.set(path2, `${stat.mtimeMs}:${stat.size}`);
       } catch {
       }
     }
@@ -19697,7 +18682,7 @@ var LspClient = class _LspClient {
   /** Latest readiness the server reported. Only meaningful once sawReadinessSignal is true. */
   serverQuiescent = false;
   constructor(workspaceRoot, serverConfig, devContainerContext = null) {
-    this.workspaceRoot = (0, import_path7.resolve)(workspaceRoot);
+    this.workspaceRoot = (0, import_path4.resolve)(workspaceRoot);
     this.serverConfig = serverConfig;
     this.devContainerContext = devContainerContext;
   }
@@ -19716,10 +18701,10 @@ Install with: ${this.serverConfig.installHint}`
       );
     }
     this.sources = scanSources(this.workspaceRoot, this.serverConfig.extensions);
-    return new Promise((resolve8, reject) => {
+    return new Promise((resolve5, reject) => {
       const command = this.devContainerContext ? "docker" : this.serverConfig.command;
       const args = this.devContainerContext ? ["exec", "-i", "-w", this.devContainerContext.containerWorkspaceRoot, this.devContainerContext.containerId, this.serverConfig.command, ...this.serverConfig.args] : this.serverConfig.args;
-      this.process = (0, import_child_process6.spawn)(command, args, {
+      this.process = (0, import_child_process3.spawn)(command, args, {
         cwd: this.workspaceRoot,
         // The server's own default first, the MCP server's environment last: the operator wins.
         env: { ...this.serverConfig.env, ...process.env },
@@ -19750,7 +18735,7 @@ Install with: ${this.serverConfig.installHint}`
       this.initialize().then(() => {
         this.initialized = true;
         this.connectedAt = Date.now();
-        resolve8();
+        resolve5();
       }).catch(reject);
     });
   }
@@ -20001,40 +18986,9 @@ ${content}`);
             wasCancelled ? `the server cancelled request '${method}' (LSP ServerCancelled) on all ${CONTENT_MODIFIED_MAX_ATTEMPTS} attempts. This normally happens while a workspace is being loaded and clears once indexing settles.` : `the server reported its content kept changing under request '${method}' (LSP ContentModified) on all ${CONTENT_MODIFIED_MAX_ATTEMPTS} attempts. This is normally transient and clears on its own; if the file is being written to continuously, retry once it settles.`
           );
         }
-        await sleep2(CONTENT_MODIFIED_BACKOFF_MS[attempt - 1] ?? 150);
+        await sleep(CONTENT_MODIFIED_BACKOFF_MS[attempt - 1] ?? 150);
       }
     }
-  }
-  /**
-   * Ask an index-dependent method, re-asking while the server says it is still
-   * indexing and the answer is empty.
-   *
-   * The shape matters: a non-empty answer returns on the first pass, and so does
-   * an empty one from a server that reports itself ready. Only the combination
-   * "empty AND the server SAYS it is indexing" waits — which is the one case
-   * where today's answer is simply wrong.
-   *
-   * A server that reports nothing ('unknown') is deliberately NOT retried. We
-   * have no evidence it is busy, and blindly re-asking cost a measured 5.2s on a
-   * genuinely empty clangd query instead of 0.23s. The caller is told the answer
-   * is inconclusive instead — see indexCaveat() — which is what we actually know.
-   */
-  async requestIndexed(method, params, timeout) {
-    let result = await this.request(method, params, timeout);
-    if (!isEmptyLspResult(result) || !INDEX_DEPENDENT_METHODS.has(method)) {
-      return result;
-    }
-    const deadline = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
-    let backoff = 150;
-    while (this.indexState === "indexing" && Date.now() < deadline) {
-      await sleep2(Math.min(backoff, Math.max(0, deadline - Date.now())));
-      backoff = Math.min(backoff * 2, 1e3);
-      result = await this.request(method, params, timeout);
-      if (!isEmptyLspResult(result)) {
-        return result;
-      }
-    }
-    return result;
   }
   /**
    * Send a request to the server (single attempt)
@@ -20055,13 +19009,13 @@ ${content}`);
     const message = `Content-Length: ${Buffer.byteLength(content)}\r
 \r
 ${content}`;
-    return new Promise((resolve8, reject) => {
+    return new Promise((resolve5, reject) => {
       const timeoutHandle = setTimeout(() => {
         this.pendingRequests.delete(id);
         reject(new Error(`LSP request '${method}' timed out after ${effectiveTimeout}ms`));
       }, effectiveTimeout);
       this.pendingRequests.set(id, {
-        resolve: resolve8,
+        resolve: resolve5,
         reject,
         timeout: timeoutHandle
       });
@@ -20101,7 +19055,7 @@ ${content}`;
       // about turns the same file into "conflicting keys" (severity 1).
       workspaceFolders: [{
         uri: this.getWorkspaceRootUri(),
-        name: (0, import_path7.basename)(this.getServerWorkspaceRoot()) || "workspace"
+        name: (0, import_path4.basename)(this.getServerWorkspaceRoot()) || "workspace"
       }],
       capabilities: {
         textDocument: {
@@ -20155,11 +19109,11 @@ ${content}`;
     const uri = this.toServerUri(hostUri);
     await this.heldDocuments.get(hostUri);
     const othersChanged = this.syncWithDisk(hostUri);
-    if (!(0, import_fs6.existsSync)(filePath)) {
+    if (!(0, import_fs3.existsSync)(filePath)) {
       this.closeDocument(filePath);
       throw new Error(`File not found: ${filePath}`);
     }
-    const content = (0, import_fs6.readFileSync)(filePath, "utf-8");
+    const content = (0, import_fs3.readFileSync)(filePath, "utf-8");
     const sent = this.openDocuments.get(hostUri);
     let seq = -1;
     if (sent === void 0) {
@@ -20180,7 +19134,7 @@ ${content}`;
     } else {
       return seq;
     }
-    await new Promise((resolve8) => setTimeout(resolve8, 100));
+    await new Promise((resolve5) => setTimeout(resolve5, 100));
     return seq;
   }
   /**
@@ -20211,8 +19165,8 @@ ${content}`;
   holdDocument(filePath) {
     const hostUri = fileUri(filePath);
     let release;
-    const held = new Promise((resolve8) => {
-      release = resolve8;
+    const held = new Promise((resolve5) => {
+      release = resolve5;
     });
     this.heldDocuments.set(hostUri, held);
     return () => {
@@ -20229,18 +19183,18 @@ ${content}`;
     let changed = this.reportChangedFiles();
     for (const [hostUri, sent] of this.openDocuments) {
       if (hostUri === requestedUri || this.heldDocuments.has(hostUri)) continue;
-      const path6 = (0, import_url3.fileURLToPath)(hostUri);
+      const path2 = (0, import_url2.fileURLToPath)(hostUri);
       let content;
       try {
-        content = (0, import_fs6.readFileSync)(path6, "utf-8");
+        content = (0, import_fs3.readFileSync)(path2, "utf-8");
       } catch {
-        this.closeDocument(path6);
+        this.closeDocument(path2);
         changed = true;
         continue;
       }
       if (content !== sent) {
         this.forgetVerdict(hostUri);
-        this.changeDocument(path6, content);
+        this.changeDocument(path2, content);
         changed = true;
       }
     }
@@ -20251,12 +19205,12 @@ ${content}`;
     this.sources = scanSources(this.workspaceRoot, this.serverConfig.extensions);
     if (!before) return false;
     const changes = [];
-    for (const [path6, stamp] of this.sources.files) {
-      const old = before.get(path6);
-      if (old !== stamp) changes.push({ uri: this.toServerUri(fileUri(path6)), type: old === void 0 ? 1 : 2 });
+    for (const [path2, stamp] of this.sources.files) {
+      const old = before.get(path2);
+      if (old !== stamp) changes.push({ uri: this.toServerUri(fileUri(path2)), type: old === void 0 ? 1 : 2 });
     }
-    for (const path6 of before.keys()) {
-      if (!this.sources.files.has(path6) && !(0, import_fs6.existsSync)(path6)) changes.push({ uri: this.toServerUri(fileUri(path6)), type: 3 });
+    for (const path2 of before.keys()) {
+      if (!this.sources.files.has(path2) && !(0, import_fs3.existsSync)(path2)) changes.push({ uri: this.toServerUri(fileUri(path2)), type: 3 });
     }
     if (changes.length > 0) this.notify("workspace/didChangeWatchedFiles", { changes });
     return changes.length > 0;
@@ -20289,7 +19243,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * Get the language ID for a file
    */
   getLanguageId(filePath) {
-    const ext = (0, import_path7.parse)(filePath).ext.slice(1).toLowerCase();
+    const ext = (0, import_path4.parse)(filePath).ext.slice(1).toLowerCase();
     const langMap = {
       "ts": "typescript",
       "tsx": "typescriptreact",
@@ -20330,77 +19284,6 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
       "cs": "csharp"
     };
     return langMap[ext] || ext;
-  }
-  /**
-   * Convert file path to URI and ensure document is open
-   */
-  async prepareDocument(filePath) {
-    await this.openDocument(filePath);
-    return this.toServerUri(fileUri(filePath));
-  }
-  // LSP Request Methods
-  /**
-   * Get hover information at a position
-   */
-  async hover(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/hover", {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Go to definition
-   */
-  async definition(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/definition", {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Go to implementation
-   */
-  async implementation(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.requestIndexed("textDocument/implementation", {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Find all references
-   */
-  async references(filePath, line, character, includeDeclaration = true) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.requestIndexed("textDocument/references", {
-      textDocument: { uri },
-      position: { line, character },
-      context: { includeDeclaration }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Get document symbols
-   */
-  async documentSymbols(filePath) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/documentSymbol", {
-      textDocument: { uri }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Search workspace symbols
-   */
-  async workspaceSymbols(query) {
-    this.syncWithDisk();
-    const result = await this.requestIndexed("workspace/symbol", { query });
-    return this.translateIncomingPayload(result);
   }
   /**
    * Get diagnostics for a file
@@ -20484,7 +19367,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
   async diagnose(filePath, waitMs = PUSH_WAIT_MS) {
     const since = await this.openDocument(filePath);
     const loaded = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
-    while (this.indexState === "indexing" && Date.now() < loaded) await sleep2(100);
+    while (this.indexState === "indexing" && Date.now() < loaded) await sleep(100);
     const flycheck = this.supportsFlycheck && this.indexState !== "indexing";
     const beginsAtSave = flycheck ? this.saveDocument(filePath) : 0;
     let diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
@@ -20505,7 +19388,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * and a server that has not looked yet both produce. This separates the two,
    * so a caller can decline to claim "clean" rather than guess. It is about
    * diagnostics specifically, unlike indexState, which describes the
-   * workspace-wide index that reference/implementation queries depend on.
+   * workspace-wide index.
    */
   diagnosticsAnswered(filePath) {
     return this.diagnosticsAnsweredFor.has(fileUri(filePath));
@@ -20535,7 +19418,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
       if (quietFor >= settleMs || remaining <= 0) {
         return;
       }
-      await sleep2(Math.min(settleMs - quietFor, remaining));
+      await sleep(Math.min(settleMs - quietFor, remaining));
     }
   }
   /**
@@ -20547,16 +19430,16 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * The real path is still used, so imports, tsconfig and crate layout resolve
    * exactly as they do for the actual file.
    */
-  async openDocumentWithText(filePath, text3) {
+  async openDocumentWithText(filePath, text2) {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
     if (this.openDocuments.has(hostUri)) {
-      return this.changeDocument(filePath, text3);
+      return this.changeDocument(filePath, text2);
     }
     this.notify("textDocument/didOpen", {
-      textDocument: { uri, languageId: this.getLanguageId(filePath), version: 1, text: text3 }
+      textDocument: { uri, languageId: this.getLanguageId(filePath), version: 1, text: text2 }
     });
-    this.openDocuments.set(hostUri, text3);
+    this.openDocuments.set(hostUri, text2);
     this.documentVersions.set(hostUri, 1);
     return -1;
   }
@@ -20565,17 +19448,17 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * Returns the moment the change was sent, so a caller can tell a publish that
    * answers this change apart from one that answered the previous content.
    */
-  changeDocument(filePath, text3) {
+  changeDocument(filePath, text2) {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
     const version2 = (this.documentVersions.get(hostUri) ?? 1) + 1;
     const seenSeq = this.diagnosticsSeq.get(hostUri) ?? 0;
     this.notify("textDocument/didChange", {
       textDocument: { uri, version: version2 },
-      contentChanges: [{ text: text3 }]
+      contentChanges: [{ text: text2 }]
     });
     this.documentVersions.set(hostUri, version2);
-    this.openDocuments.set(hostUri, text3);
+    this.openDocuments.set(hostUri, text2);
     return seenSeq;
   }
   /**
@@ -20634,11 +19517,11 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         }
         break;
       }
-      await new Promise((resolve8) => {
-        const t = setTimeout(resolve8, left);
+      await new Promise((resolve5) => {
+        const t = setTimeout(resolve5, left);
         this.flycheckWaiters.push(() => {
           clearTimeout(t);
-          resolve8();
+          resolve5();
         });
       });
     }
@@ -20649,7 +19532,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         const quietFor = Date.now() - Math.max(endedAt, this.diagnosticsUpdatedAt.get(uri) ?? 0);
         const left = Math.min(DIAGNOSTICS_SETTLE_MS - quietFor, deadline - Date.now());
         if (left <= 0) break;
-        await sleep2(left);
+        await sleep(left);
       }
       this.rustcAtLastFlycheck.set(uri, this.rustcDiagnostics(filePath));
     }
@@ -20693,13 +19576,13 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * verdict about text the server has already been told to forget.
    */
   awaitPublish(uri, timeoutMs) {
-    return new Promise((resolve8) => {
+    return new Promise((resolve5) => {
       let resolved = false;
       const timer = setTimeout(() => {
         if (!resolved) {
           resolved = true;
           this.diagnosticWaiters.delete(uri);
-          resolve8();
+          resolve5();
         }
       }, timeoutMs);
       const existing = this.diagnosticWaiters.get(uri) || [];
@@ -20707,111 +19590,17 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         if (!resolved) {
           resolved = true;
           clearTimeout(timer);
-          resolve8();
+          resolve5();
         }
       });
       this.diagnosticWaiters.set(uri, existing);
     });
   }
-  /**
-   * Prepare rename (check if rename is valid)
-   */
-  async prepareRename(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    try {
-      const result = await this.request("textDocument/prepareRename", {
-        textDocument: { uri },
-        position: { line, character }
-      });
-      if (!result) return null;
-      return "range" in result ? result.range : result;
-    } catch {
-      return null;
-    }
-  }
-  /**
-   * Rename a symbol
-   */
-  async rename(filePath, line, character, newName) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/rename", {
-      textDocument: { uri },
-      position: { line, character },
-      newName
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Get code actions
-   */
-  async codeActions(filePath, range, diagnostics = []) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/codeAction", {
-      textDocument: { uri },
-      range,
-      context: { diagnostics }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Resolve the call-hierarchy symbol at a position, leaving URIs untranslated.
-   *
-   * The raw item is what has to go back to the server on the follow-up request:
-   * translateIncomingPayload rewrites `uri` to the host namespace, and a
-   * container-hosted server would not recognise a host URI it never issued.
-   */
-  async prepareCallHierarchyRaw(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    return this.requestIndexed("textDocument/prepareCallHierarchy", {
-      textDocument: { uri },
-      position: { line, character }
-    });
-  }
-  /**
-   * Resolve the call-hierarchy item(s) at a position.
-   */
-  async prepareCallHierarchy(filePath, line, character) {
-    const result = await this.prepareCallHierarchyRaw(filePath, line, character);
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Find the callers of the symbol at a position.
-   *
-   * Takes a position and re-prepares internally rather than accepting a
-   * CallHierarchyItem, even though that costs one extra round-trip against an
-   * already-open document. Two reasons, in order of weight:
-   *
-   *   1. CallHierarchyItem.data is server-defined opaque state. Clients are
-   *      pooled and evicted after IDLE_TIMEOUT_MS, so an item handed back later
-   *      can reach a *different* server process than the one that minted it.
-   *      A position always means the same thing; an opaque blob does not.
-   *   2. A caller that has to thread JSON from one tool call into the next will
-   *      eventually thread it wrong, and a malformed item fails as an obscure
-   *      server error rather than as "no symbol there".
-   */
-  async incomingCalls(filePath, line, character) {
-    const items = await this.prepareCallHierarchyRaw(filePath, line, character);
-    const item = items?.[0];
-    if (!item) return null;
-    const result = await this.requestIndexed("callHierarchy/incomingCalls", { item });
-    return this.translateIncomingPayload({ item, calls: result ?? [] });
-  }
-  /**
-   * Find what the symbol at a position calls. Position-based for the same
-   * reasons as incomingCalls().
-   */
-  async outgoingCalls(filePath, line, character) {
-    const items = await this.prepareCallHierarchyRaw(filePath, line, character);
-    const item = items?.[0];
-    if (!item) return null;
-    const result = await this.requestIndexed("callHierarchy/outgoingCalls", { item });
-    return this.translateIncomingPayload({ item, calls: result ?? [] });
-  }
   getServerWorkspaceRoot() {
     return this.devContainerContext?.containerWorkspaceRoot ?? this.workspaceRoot;
   }
   getWorkspaceRootUri() {
-    return this.toServerUri((0, import_url3.pathToFileURL)(this.workspaceRoot).href);
+    return this.toServerUri((0, import_url2.pathToFileURL)(this.workspaceRoot).href);
   }
   toServerUri(uri) {
     return hostUriToContainerUri(uri, this.devContainerContext);
@@ -21060,7 +19849,7 @@ var LspClientManager = class {
    * Find the workspace root for a file
    */
   findWorkspaceRoot(filePath) {
-    let dir = (0, import_path7.dirname)((0, import_path7.resolve)(filePath));
+    let dir = (0, import_path4.dirname)((0, import_path4.resolve)(filePath));
     const markers = [
       "build.gradle",
       "build.gradle.kts",
@@ -21075,19 +19864,19 @@ var LspClientManager = class {
       ".git"
     ];
     while (true) {
-      const parsed = (0, import_path7.parse)(dir);
+      const parsed = (0, import_path4.parse)(dir);
       if (parsed.root === dir) {
         break;
       }
       for (const marker of markers) {
-        const markerPath = (0, import_path7.join)(dir, marker);
-        if ((0, import_fs6.existsSync)(markerPath)) {
-          return (0, import_path7.extname)(filePath).toLowerCase() === ".rs" ? this.cargoWorkspaceRoot(dir) : dir;
+        const markerPath = (0, import_path4.join)(dir, marker);
+        if ((0, import_fs3.existsSync)(markerPath)) {
+          return (0, import_path4.extname)(filePath).toLowerCase() === ".rs" ? this.cargoWorkspaceRoot(dir) : dir;
         }
       }
-      dir = (0, import_path7.dirname)(dir);
+      dir = (0, import_path4.dirname)(dir);
     }
-    return (0, import_path7.dirname)((0, import_path7.resolve)(filePath));
+    return (0, import_path4.dirname)((0, import_path4.resolve)(filePath));
   }
   /**
    * The directory rust-analyzer is started in for a Rust file whose nearest
@@ -21102,15 +19891,15 @@ var LspClientManager = class {
   cargoWorkspaceRoot(crateDir) {
     const hasWorkspaceTable = (dir) => {
       try {
-        return /^\s*\[workspace[\].]/m.test((0, import_fs6.readFileSync)((0, import_path7.join)(dir, "Cargo.toml"), "utf8"));
+        return /^\s*\[workspace[\].]/m.test((0, import_fs3.readFileSync)((0, import_path4.join)(dir, "Cargo.toml"), "utf8"));
       } catch {
         return false;
       }
     };
-    if (!(0, import_fs6.existsSync)((0, import_path7.join)(crateDir, "Cargo.toml")) || hasWorkspaceTable(crateDir)) {
+    if (!(0, import_fs3.existsSync)((0, import_path4.join)(crateDir, "Cargo.toml")) || hasWorkspaceTable(crateDir)) {
       return crateDir;
     }
-    for (let dir = (0, import_path7.dirname)(crateDir); (0, import_path7.parse)(dir).root !== dir; dir = (0, import_path7.dirname)(dir)) {
+    for (let dir = (0, import_path4.dirname)(crateDir); (0, import_path4.parse)(dir).root !== dir; dir = (0, import_path4.dirname)(dir)) {
       if (hasWorkspaceTable(dir)) {
         return dir;
       }
@@ -21242,61 +20031,12 @@ async function disconnectAll() {
 }
 
 // src/tools/lsp/utils.ts
-function indexCaveat(state) {
-  if (state === "indexing") {
-    return `
-
-NOTE: the language server was STILL BUILDING ITS INDEX when it answered, and it was re-asked until it either answered or the retry budget ran out. This empty result reflects the server's state, NOT the code \u2014 do not read it as "nothing found". Ask again in a few seconds.`;
-  }
-  if (state === "unknown") {
-    return "\n\nNOTE: this server reports no readiness signal and was connected moments ago, so it may still have been indexing. An empty result is not conclusive yet \u2014 ask again in a few seconds to confirm.";
-  }
-  return "";
-}
-var SYMBOL_KINDS = {
-  1: "File",
-  2: "Module",
-  3: "Namespace",
-  4: "Package",
-  5: "Class",
-  6: "Method",
-  7: "Property",
-  8: "Field",
-  9: "Constructor",
-  10: "Enum",
-  11: "Interface",
-  12: "Function",
-  13: "Variable",
-  14: "Constant",
-  15: "String",
-  16: "Number",
-  17: "Boolean",
-  18: "Array",
-  19: "Object",
-  20: "Key",
-  21: "Null",
-  22: "EnumMember",
-  23: "Struct",
-  24: "Event",
-  25: "Operator",
-  26: "TypeParameter"
-};
 var SEVERITY_NAMES = {
   1: "Error",
   2: "Warning",
   3: "Information",
   4: "Hint"
 };
-function uriToPath(uri) {
-  if (uri.startsWith("file://")) {
-    try {
-      return decodeURIComponent(uri.slice(7));
-    } catch {
-      return uri.slice(7);
-    }
-  }
-  return uri;
-}
 function formatPosition(line, character) {
   return `${line + 1}:${character + 1}`;
 }
@@ -21304,106 +20044,6 @@ function formatRange(range) {
   const start = formatPosition(range.start.line, range.start.character);
   const end = formatPosition(range.end.line, range.end.character);
   return start === end ? start : `${start}-${end}`;
-}
-function formatLocation(location) {
-  const uri = location.uri || location.targetUri;
-  if (!uri) return "Unknown location";
-  const path6 = uriToPath(uri);
-  const locationRange = location.range || location.targetRange || location.targetSelectionRange;
-  if (!locationRange) return path6;
-  const range = formatRange(locationRange);
-  return `${path6}:${range}`;
-}
-function formatHover(hover) {
-  if (!hover) return "No hover information available";
-  let text3 = "";
-  if (typeof hover.contents === "string") {
-    text3 = hover.contents;
-  } else if (Array.isArray(hover.contents)) {
-    text3 = hover.contents.map((c) => {
-      if (typeof c === "string") return c;
-      return c.value;
-    }).join("\n\n");
-  } else if ("value" in hover.contents) {
-    text3 = hover.contents.value;
-  }
-  if (hover.range) {
-    text3 += `
-
-Range: ${formatRange(hover.range)}`;
-  }
-  return text3 || "No hover information available";
-}
-function formatLocations(locations, indexState) {
-  const locs = locations ? Array.isArray(locations) ? locations : [locations] : [];
-  if (locs.length === 0) return `No locations found${indexCaveat(indexState)}`;
-  return locs.map((loc) => formatLocation(loc)).join("\n");
-}
-function formatDocumentSymbols(symbols, indent = 0) {
-  if (!symbols || symbols.length === 0) return "No symbols found";
-  const lines = [];
-  const prefix = "  ".repeat(indent);
-  for (const symbol of symbols) {
-    const kind = SYMBOL_KINDS[symbol.kind] || "Unknown";
-    if ("range" in symbol) {
-      const range = formatRange(symbol.range);
-      lines.push(`${prefix}${kind}: ${symbol.name} [${range}]`);
-      if (symbol.children && symbol.children.length > 0) {
-        lines.push(formatDocumentSymbols(symbol.children, indent + 1));
-      }
-    } else {
-      const loc = formatLocation(symbol.location);
-      const container = symbol.containerName ? ` (in ${symbol.containerName})` : "";
-      lines.push(`${prefix}${kind}: ${symbol.name}${container} [${loc}]`);
-    }
-  }
-  return lines.join("\n");
-}
-function formatWorkspaceSymbols(symbols, indexState) {
-  if (!symbols || symbols.length === 0) return `No symbols found${indexCaveat(indexState)}`;
-  const lines = symbols.map((symbol) => {
-    const kind = SYMBOL_KINDS[symbol.kind] || "Unknown";
-    const loc = formatLocation(symbol.location);
-    const container = symbol.containerName ? ` (in ${symbol.containerName})` : "";
-    return `${kind}: ${symbol.name}${container}
-  ${loc}`;
-  });
-  return lines.join("\n\n");
-}
-function formatCallHierarchyItem(item) {
-  const kind = SYMBOL_KINDS[item.kind] || "Unknown";
-  const detail = item.detail ? ` (${item.detail})` : "";
-  const loc = `${uriToPath(item.uri)}:${formatRange(item.selectionRange || item.range)}`;
-  return `${kind}: ${item.name}${detail} [${loc}]`;
-}
-function formatCallHierarchyItems(items, indexState) {
-  if (!items || items.length === 0) {
-    return `No call hierarchy item at that position${indexCaveat(indexState)}`;
-  }
-  return items.map((item) => formatCallHierarchyItem(item)).join("\n");
-}
-function formatCallHierarchyCalls(result, direction, indexState) {
-  if (!result) {
-    return `No call hierarchy item at that position (is the position on a function name?)${indexCaveat(indexState)}`;
-  }
-  const subject = formatCallHierarchyItem(result.item);
-  const label = direction === "incoming" ? "Called by" : "Calls";
-  if (result.calls.length === 0) {
-    const none = direction === "incoming" ? "No callers found" : "No outgoing calls found";
-    return `${subject}
-
-${none}${indexCaveat(indexState)}`;
-  }
-  const lines = result.calls.map((call) => {
-    const other = "from" in call ? call.from : call.to;
-    const sites = call.fromRanges?.length ? `
-  call site(s): ${call.fromRanges.map((r) => formatRange(r)).join(", ")}` : "";
-    return `  ${formatCallHierarchyItem(other)}${sites}`;
-  });
-  return `${subject}
-
-${label} (${result.calls.length}):
-${lines.join("\n")}`;
 }
 function formatDiagnostics(diagnostics, filePath) {
   if (diagnostics.length === 0) return "No diagnostics";
@@ -21418,326 +20058,6 @@ function formatDiagnostics(diagnostics, filePath) {
   });
   return lines.join("\n\n");
 }
-function formatCodeActions(actions) {
-  if (!actions || actions.length === 0) return "No code actions available";
-  const lines = actions.map((action, index) => {
-    const preferred = action.isPreferred ? " (preferred)" : "";
-    const kind = action.kind ? ` [${action.kind}]` : "";
-    return `${index + 1}. ${action.title}${kind}${preferred}`;
-  });
-  return lines.join("\n");
-}
-function formatWorkspaceEdit(edit) {
-  if (!edit) return "No edits";
-  const lines = [];
-  if (edit.changes) {
-    for (const [uri, changes] of Object.entries(edit.changes)) {
-      const path6 = uriToPath(uri);
-      lines.push(`File: ${path6}`);
-      for (const change of changes) {
-        const range = formatRange(change.range);
-        lines.push(`  ${range}: "${change.newText}"`);
-      }
-    }
-  }
-  if (edit.documentChanges) {
-    for (const docChange of edit.documentChanges) {
-      const path6 = uriToPath(docChange.textDocument.uri);
-      lines.push(`File: ${path6}`);
-      for (const change of docChange.edits) {
-        const range = formatRange(change.range);
-        lines.push(`  ${range}: "${change.newText}"`);
-      }
-    }
-  }
-  return lines.length > 0 ? lines.join("\n") : "No edits";
-}
-function countEdits(edit) {
-  if (!edit) return { files: 0, edits: 0 };
-  let files = 0;
-  let edits = 0;
-  if (edit.changes) {
-    files += Object.keys(edit.changes).length;
-    edits += Object.values(edit.changes).reduce((sum, changes) => sum + changes.length, 0);
-  }
-  if (edit.documentChanges) {
-    files += edit.documentChanges.length;
-    edits += edit.documentChanges.reduce((sum, doc) => sum + doc.edits.length, 0);
-  }
-  return { files, edits };
-}
-
-// src/tools/diagnostics/index.ts
-var import_fs9 = require("fs");
-var import_path10 = require("path");
-
-// src/tools/diagnostics/tsc-runner.ts
-var import_child_process7 = require("child_process");
-var import_fs7 = require("fs");
-var import_path8 = require("path");
-function runTscDiagnostics(directory) {
-  const tsconfigPath = (0, import_path8.join)(directory, "tsconfig.json");
-  if (!(0, import_fs7.existsSync)(tsconfigPath)) {
-    return {
-      success: true,
-      diagnostics: [],
-      errorCount: 0,
-      warningCount: 0
-    };
-  }
-  const args = hasReferences(tsconfigPath) ? ["--build", "--noEmit", "--pretty", "false"] : ["--noEmit", "--pretty", "false"];
-  try {
-    (0, import_child_process7.execFileSync)("tsc", args, {
-      cwd: directory,
-      encoding: "utf-8",
-      stdio: "pipe"
-    });
-    return {
-      success: true,
-      diagnostics: [],
-      errorCount: 0,
-      warningCount: 0
-    };
-  } catch (error2) {
-    const output = `${error2.stdout || ""}${error2.stderr || ""}`;
-    const result = parseTscOutput(output);
-    if (result.errorCount === 0 || /^error TS\d+/m.test(output)) {
-      throw new Error(`not (fully) checked, tsc said: ${output.trim().slice(0, 4e3) || error2.message}`);
-    }
-    return result;
-  }
-}
-function hasReferences(tsconfigPath) {
-  const json = (0, import_fs7.readFileSync)(tsconfigPath, "utf-8").replace(/("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_match, text3) => text3 ?? "");
-  return /"references"\s*:\s*\[\s*\{/.test(json);
-}
-function parseTscOutput(output) {
-  const diagnostics = [];
-  const regex = /^(.+)\((\d+),(\d+)\):\s+(error|warning)\s+(TS\d+):\s+(.+)$/gm;
-  let match;
-  while ((match = regex.exec(output)) !== null) {
-    diagnostics.push({
-      file: match[1],
-      line: parseInt(match[2], 10),
-      column: parseInt(match[3], 10),
-      severity: match[4],
-      code: match[5],
-      message: match[6]
-    });
-  }
-  const errorCount = diagnostics.filter((d) => d.severity === "error").length;
-  const warningCount = diagnostics.filter((d) => d.severity === "warning").length;
-  return {
-    success: errorCount === 0,
-    diagnostics,
-    errorCount,
-    warningCount
-  };
-}
-
-// src/tools/diagnostics/lsp-aggregator.ts
-var import_fs8 = require("fs");
-var import_path9 = require("path");
-function findFiles(directory, extensions, ignoreDirs = []) {
-  const results = [];
-  const ignoreDirSet = new Set(ignoreDirs);
-  function walk(dir) {
-    try {
-      const entries = (0, import_fs8.readdirSync)(dir);
-      for (const entry of entries) {
-        const fullPath = (0, import_path9.join)(dir, entry);
-        try {
-          const stat = (0, import_fs8.statSync)(fullPath);
-          if (stat.isDirectory()) {
-            if (!ignoreDirSet.has(entry)) {
-              walk(fullPath);
-            }
-          } else if (stat.isFile()) {
-            const ext = (0, import_path9.extname)(fullPath);
-            if (extensions.includes(ext)) {
-              results.push(fullPath);
-            }
-          }
-        } catch (_error) {
-          continue;
-        }
-      }
-    } catch (_error) {
-      return;
-    }
-  }
-  walk(directory);
-  return results;
-}
-async function runLspAggregatedDiagnostics(directory, extensions = [".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs"]) {
-  if (!(0, import_fs8.statSync)(directory, { throwIfNoEntry: false })?.isDirectory()) {
-    throw new Error(`Directory not found: ${directory}; nothing was checked`);
-  }
-  const files = findFiles(directory, extensions, ["node_modules", "dist", "build", ".git"]);
-  const allDiagnostics = [];
-  let filesChecked = 0;
-  const skippedFiles = [];
-  const installHintSet = /* @__PURE__ */ new Set();
-  const notes = /* @__PURE__ */ new Set();
-  let unanswered = 0;
-  for (const file of files) {
-    if (!getServerForFile(file)) {
-      skippedFiles.push({ file, reason: "no language server registered for extension" });
-      continue;
-    }
-    try {
-      await lspClientManager.runWithClientLease(file, async (client) => {
-        const { diagnostics, unchecked } = await client.diagnose(file, unanswered < 2 ? LSP_DIAGNOSTICS_WAIT_MS : 300);
-        if (client.unwatchedNote) notes.add(client.unwatchedNote.trim());
-        if (unchecked && diagnostics.length === 0) {
-          unanswered++;
-          skippedFiles.push({ file, reason: unchecked });
-          return;
-        }
-        unanswered = 0;
-        for (const diagnostic of diagnostics) {
-          allDiagnostics.push({
-            file,
-            diagnostic
-          });
-        }
-        filesChecked++;
-      });
-    } catch (error2) {
-      const message = error2 instanceof Error ? error2.message : String(error2);
-      const match = message.match(/^Language server '([^']+)' not found\.\nInstall with: (.+)$/s);
-      if (match) {
-        installHintSet.add(match[2].trim());
-        skippedFiles.push({ file, reason: `missing language server: ${match[1]}` });
-      } else {
-        skippedFiles.push({ file, reason: message });
-      }
-    }
-  }
-  const errorCount = allDiagnostics.filter((d) => d.diagnostic.severity === 1).length;
-  const warningCount = allDiagnostics.filter((d) => d.diagnostic.severity === 2).length;
-  const installHints = Array.from(installHintSet);
-  const allFilesSkipped = filesChecked === 0 && files.length > 0;
-  return {
-    success: errorCount === 0 && !allFilesSkipped && filesChecked > 0,
-    diagnostics: allDiagnostics,
-    errorCount,
-    warningCount,
-    filesChecked,
-    skippedFiles,
-    installHints,
-    notes: Array.from(notes)
-  };
-}
-
-// src/tools/diagnostics/index.ts
-var LSP_DIAGNOSTICS_WAIT_MS = 5e3;
-async function runDirectoryDiagnostics(directory, strategy = "auto") {
-  const tsconfigPath = (0, import_path10.join)(directory, "tsconfig.json");
-  const hasTsconfig = (0, import_fs9.existsSync)(tsconfigPath);
-  let useStrategy;
-  if (strategy === "auto") {
-    useStrategy = hasTsconfig ? "tsc" : "lsp";
-  } else {
-    useStrategy = strategy;
-  }
-  if (useStrategy === "tsc" && hasTsconfig) {
-    return formatTscResult(runTscDiagnostics(directory));
-  } else {
-    return formatLspResult(await runLspAggregatedDiagnostics(directory));
-  }
-}
-function formatTscResult(result) {
-  let diagnostics = "";
-  let summary = "";
-  if (result.diagnostics.length === 0) {
-    diagnostics = "No diagnostics found. All files are clean!";
-    summary = "TypeScript check passed: 0 errors, 0 warnings";
-  } else {
-    const byFile = /* @__PURE__ */ new Map();
-    for (const diag of result.diagnostics) {
-      if (!byFile.has(diag.file)) {
-        byFile.set(diag.file, []);
-      }
-      byFile.get(diag.file).push(diag);
-    }
-    const fileOutputs = [];
-    for (const [file, diags] of byFile) {
-      let fileOutput = `${file}:
-`;
-      for (const diag of diags) {
-        fileOutput += `  ${diag.line}:${diag.column} - ${diag.severity} ${diag.code}: ${diag.message}
-`;
-      }
-      fileOutputs.push(fileOutput);
-    }
-    diagnostics = fileOutputs.join("\n");
-    summary = `TypeScript check ${result.success ? "passed" : "failed"}: ${result.errorCount} errors, ${result.warningCount} warnings`;
-  }
-  return {
-    strategy: "tsc",
-    success: result.success,
-    errorCount: result.errorCount,
-    warningCount: result.warningCount,
-    diagnostics,
-    summary
-  };
-}
-function formatLspResult(result) {
-  let diagnostics = "";
-  let summary = "";
-  if (result.filesChecked === 0 && result.skippedFiles.length === 0) {
-    diagnostics = "No TypeScript/JavaScript file found in this directory.";
-    summary = "LSP check: nothing checked (0 files)";
-  } else if (result.diagnostics.length === 0 && result.installHints.length === 0 && result.skippedFiles.length === 0) {
-    diagnostics = `Checked ${result.filesChecked} files. No diagnostics found!`;
-    summary = `LSP check passed: 0 errors, 0 warnings (${result.filesChecked} files)`;
-  } else {
-    const hasSkips = result.skippedFiles.length > 0;
-    const parts = [];
-    if (result.installHints.length > 0) {
-      const hintLines = result.installHints.map((h) => `  - ${h}`).join("\n");
-      parts.push(
-        `\u26A0 Missing language servers detected:
-${hintLines}
-Install the language server(s) above and re-run, or these files cannot be checked.`
-      );
-    }
-    if (result.diagnostics.length > 0) {
-      const byFile = /* @__PURE__ */ new Map();
-      for (const item of result.diagnostics) {
-        if (!byFile.has(item.file)) {
-          byFile.set(item.file, []);
-        }
-        byFile.get(item.file).push(item);
-      }
-      const fileOutputs = [];
-      for (const [file, items] of byFile) {
-        const diags = items.map((i) => i.diagnostic);
-        fileOutputs.push(`${file}:
-${formatDiagnostics(diags, file)}`);
-      }
-      parts.push(fileOutputs.join("\n\n"));
-    }
-    if (hasSkips) {
-      const { file, reason } = result.skippedFiles[0];
-      parts.push(`Skipped ${result.skippedFiles.length} file(s), not checked. First: ${file}: ${reason.split("\n")[0]}`);
-    }
-    diagnostics = parts.join("\n\n");
-    summary = hasSkips ? `LSP check incomplete: ${result.errorCount} errors, ${result.warningCount} warnings (${result.filesChecked}/${result.filesChecked + result.skippedFiles.length} files checked)` : `LSP check ${result.success ? "passed" : "failed"}: ${result.errorCount} errors, ${result.warningCount} warnings (${result.filesChecked} files)`;
-  }
-  if (result.notes?.length) diagnostics += `
-
-${result.notes.join("\n")}`;
-  return {
-    strategy: "lsp",
-    success: result.success,
-    errorCount: result.errorCount,
-    warningCount: result.warningCount,
-    diagnostics,
-    summary
-  };
-}
 
 // src/tools/lsp-tools.ts
 async function withLspClient(filePath, operation, fn) {
@@ -21748,9 +20068,7 @@ async function withLspClient(filePath, operation, fn) {
         isError: true,
         content: [{
           type: "text",
-          text: `No language server available for file type: ${filePath}
-
-Use lsp_servers tool to see available language servers.`
+          text: `No language server available for file type: ${filePath}`
         }]
       };
     }
@@ -21783,158 +20101,6 @@ Use lsp_servers tool to see available language servers.`
     };
   }
 }
-var lspHoverTool = {
-  name: "lsp_hover",
-  description: "Get type information, documentation, and signature at a specific position in a file. Useful for understanding what a symbol represents.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed)")
-  },
-  handler: async (args) => {
-    const { file, line, character } = args;
-    return withLspClient(file, "hover", async (client) => {
-      const hover = await client.hover(file, line - 1, character);
-      return formatHover(hover);
-    });
-  }
-};
-var lspGotoDefinitionTool = {
-  name: "lsp_goto_definition",
-  description: "Find the definition location of a symbol (function, variable, class, etc.). Returns the file path and position where the symbol is defined.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed)")
-  },
-  handler: async (args) => {
-    const { file, line, character } = args;
-    return withLspClient(file, "goto definition", async (client) => {
-      const locations = await client.definition(file, line - 1, character);
-      return formatLocations(locations);
-    });
-  }
-};
-var lspGotoImplementationTool = {
-  name: "lsp_goto_implementation",
-  description: "Find the implementation sites of a symbol (trait/interface method, abstract class member). Returns every concrete implementation, unlike lsp_goto_definition which returns the declaration.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed)")
-  },
-  handler: async (args) => {
-    const { file, line, character } = args;
-    return withLspClient(file, "goto implementation", async (client) => {
-      const locations = await client.implementation(file, line - 1, character);
-      return formatLocations(locations, client.indexState);
-    });
-  }
-};
-var lspPrepareCallHierarchyTool = {
-  name: "lsp_prepare_call_hierarchy",
-  description: "Resolve the call hierarchy item (function, method) at a position. Use to confirm which symbol lsp_incoming_calls / lsp_outgoing_calls would answer for before asking.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed)")
-  },
-  handler: async (args) => {
-    const { file, line, character } = args;
-    return withLspClient(file, "prepare call hierarchy", async (client) => {
-      const items = await client.prepareCallHierarchy(file, line - 1, character);
-      return formatCallHierarchyItems(items, client.indexState);
-    });
-  }
-};
-var lspIncomingCallsTool = {
-  name: "lsp_incoming_calls",
-  description: 'Find every function that calls the function at a position ("who calls this?"). Unlike a text search this distinguishes an actual call from a mention of the same name in a comment, string, or unrelated symbol.',
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed), on the function name")
-  },
-  handler: async (args) => {
-    const { file, line, character } = args;
-    return withLspClient(file, "incoming calls", async (client) => {
-      const result = await client.incomingCalls(file, line - 1, character);
-      return formatCallHierarchyCalls(result, "incoming", client.indexState);
-    });
-  }
-};
-var lspOutgoingCallsTool = {
-  name: "lsp_outgoing_calls",
-  description: 'Find every function called by the function at a position ("what does this call?"). Useful for tracing a call chain downward without reading the whole body.',
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed), on the function name")
-  },
-  handler: async (args) => {
-    const { file, line, character } = args;
-    return withLspClient(file, "outgoing calls", async (client) => {
-      const result = await client.outgoingCalls(file, line - 1, character);
-      return formatCallHierarchyCalls(result, "outgoing", client.indexState);
-    });
-  }
-};
-var lspFindReferencesTool = {
-  name: "lsp_find_references",
-  description: "Find all references to a symbol across the codebase. Useful for understanding usage patterns and impact of changes.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed)"),
-    includeDeclaration: external_exports.boolean().optional().describe("Include the declaration in results (default: true)")
-  },
-  handler: async (args) => {
-    const { file, line, character, includeDeclaration = true } = args;
-    return withLspClient(file, "find references", async (client) => {
-      const locations = await client.references(file, line - 1, character, includeDeclaration);
-      if (!locations || locations.length === 0) {
-        return `No references found${indexCaveat(client.indexState)}`;
-      }
-      return `Found ${locations.length} reference(s):
-
-${formatLocations(locations)}`;
-    });
-  }
-};
-var lspDocumentSymbolsTool = {
-  name: "lsp_document_symbols",
-  description: "Get a hierarchical outline of all symbols in a file (functions, classes, variables, etc.). Useful for understanding file structure.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file")
-  },
-  handler: async (args) => {
-    const { file } = args;
-    return withLspClient(file, "document symbols", async (client) => {
-      const symbols = await client.documentSymbols(file);
-      return formatDocumentSymbols(symbols);
-    });
-  }
-};
-var lspWorkspaceSymbolsTool = {
-  name: "lsp_workspace_symbols",
-  description: "Search for symbols (functions, classes, etc.) across the entire workspace by name. Useful for finding definitions without knowing the exact file.",
-  schema: {
-    query: external_exports.string().describe("Symbol name or pattern to search"),
-    file: external_exports.string().describe("Any file in the workspace (used to determine which language server to use)")
-  },
-  handler: async (args) => {
-    const { query, file } = args;
-    return withLspClient(file, "workspace symbols", async (client) => {
-      const symbols = await client.workspaceSymbols(query);
-      if (!symbols || symbols.length === 0) {
-        return `No symbols found matching: ${query}${indexCaveat(client.indexState)}`;
-      }
-      return `Found ${symbols.length} symbol(s) matching "${query}":
-
-${formatWorkspaceSymbols(symbols)}`;
-    });
-  }
-};
 var lspDiagnosticsTool = {
   name: "lsp_diagnostics",
   description: "Get language server diagnostics (errors, warnings, hints) for a file. Useful for finding issues without running the compiler.",
@@ -21969,228 +20135,25 @@ ${formatDiagnostics(diagnostics, file)}${partial2}`;
     });
   }
 };
-var lspServersTool = {
-  name: "lsp_servers",
-  description: "List all known language servers and their installation status. Shows which servers are available and how to install missing ones.",
-  schema: {},
-  handler: async () => {
-    const servers = getAllServers();
-    const installed = servers.filter((s) => s.installed);
-    const notInstalled = servers.filter((s) => !s.installed);
-    let text3 = "## Language Server Status\n\n";
-    if (installed.length > 0) {
-      text3 += "### Installed:\n";
-      for (const server2 of installed) {
-        text3 += `- ${server2.name} (${server2.command})
-`;
-        text3 += `  Extensions: ${server2.extensions.join(", ")}
-`;
-      }
-      text3 += "\n";
-    }
-    if (notInstalled.length > 0) {
-      text3 += "### Not Installed:\n";
-      for (const server2 of notInstalled) {
-        text3 += `- ${server2.name} (${server2.command})
-`;
-        text3 += `  Extensions: ${server2.extensions.join(", ")}
-`;
-        text3 += `  Install: ${server2.installHint}
-`;
-      }
-    }
-    return {
-      content: [{
-        type: "text",
-        text: text3
-      }]
-    };
-  }
-};
-var lspPrepareRenameTool = {
-  name: "lsp_prepare_rename",
-  description: "Check if a symbol at the given position can be renamed. Returns the range of the symbol if rename is possible.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed)")
-  },
-  handler: async (args) => {
-    const { file, line, character } = args;
-    return withLspClient(file, "prepare rename", async (client) => {
-      const range = await client.prepareRename(file, line - 1, character);
-      if (!range) {
-        return "Cannot rename symbol at this position";
-      }
-      return `Rename possible. Symbol range: line ${range.start.line + 1}, col ${range.start.character + 1} to line ${range.end.line + 1}, col ${range.end.character + 1}`;
-    });
-  }
-};
-var lspRenameTool = {
-  name: "lsp_rename",
-  description: "Rename a symbol (variable, function, class, etc.) across all files in the project. Returns the list of edits that would be made. Does NOT apply the changes automatically.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    line: external_exports.number().int().min(1).describe("Line number (1-indexed)"),
-    character: external_exports.number().int().min(0).describe("Character position in the line (0-indexed)"),
-    newName: external_exports.string().min(1).describe("New name for the symbol")
-  },
-  handler: async (args) => {
-    const { file, line, character, newName } = args;
-    return withLspClient(file, "rename", async (client) => {
-      const edit = await client.rename(file, line - 1, character, newName);
-      if (!edit) {
-        return "Rename failed or no edits returned";
-      }
-      const { files, edits } = countEdits(edit);
-      return `Rename to "${newName}" would affect ${files} file(s) with ${edits} edit(s):
+var lspTools = [lspDiagnosticsTool];
 
-${formatWorkspaceEdit(edit)}
-
-Note: Use the Edit tool to apply these changes.`;
-    });
-  }
-};
-var lspCodeActionsTool = {
-  name: "lsp_code_actions",
-  description: "Get available code actions (refactorings, quick fixes) for a selection. Returns a list of possible actions that can be applied.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    startLine: external_exports.number().int().min(1).describe("Start line of selection (1-indexed)"),
-    startCharacter: external_exports.number().int().min(0).describe("Start character of selection (0-indexed)"),
-    endLine: external_exports.number().int().min(1).describe("End line of selection (1-indexed)"),
-    endCharacter: external_exports.number().int().min(0).describe("End character of selection (0-indexed)")
-  },
-  handler: async (args) => {
-    const { file, startLine, startCharacter, endLine, endCharacter } = args;
-    return withLspClient(file, "code actions", async (client) => {
-      const range = {
-        start: { line: startLine - 1, character: startCharacter },
-        end: { line: endLine - 1, character: endCharacter }
-      };
-      const actions = await client.codeActions(file, range);
-      return formatCodeActions(actions);
-    });
-  }
-};
-var lspCodeActionResolveTool = {
-  name: "lsp_code_action_resolve",
-  description: "Get the full edit details for a specific code action. Use after lsp_code_actions to see what changes an action would make.",
-  schema: {
-    file: external_exports.string().describe("Path to the source file"),
-    startLine: external_exports.number().int().min(1).describe("Start line of selection (1-indexed)"),
-    startCharacter: external_exports.number().int().min(0).describe("Start character of selection (0-indexed)"),
-    endLine: external_exports.number().int().min(1).describe("End line of selection (1-indexed)"),
-    endCharacter: external_exports.number().int().min(0).describe("End character of selection (0-indexed)"),
-    actionIndex: external_exports.number().int().min(1).describe("Index of the action (1-indexed, from lsp_code_actions output)")
-  },
-  handler: async (args) => {
-    const { file, startLine, startCharacter, endLine, endCharacter, actionIndex } = args;
-    return withLspClient(file, "code action resolve", async (client) => {
-      const range = {
-        start: { line: startLine - 1, character: startCharacter },
-        end: { line: endLine - 1, character: endCharacter }
-      };
-      const actions = await client.codeActions(file, range);
-      if (!actions || actions.length === 0) {
-        return "No code actions available";
-      }
-      if (actionIndex < 1 || actionIndex > actions.length) {
-        return `Invalid action index. Available actions: 1-${actions.length}`;
-      }
-      const action = actions[actionIndex - 1];
-      let result = `Action: ${action.title}
-`;
-      if (action.kind) result += `Kind: ${action.kind}
-`;
-      if (action.isPreferred) result += `(Preferred)
-`;
-      if (action.edit) {
-        result += `
-Edits:
-${formatWorkspaceEdit(action.edit)}`;
-      }
-      if (action.command) {
-        result += `
-Command: ${action.command.title} (${action.command.command})`;
-      }
-      return result;
-    });
-  }
-};
-var lspDiagnosticsDirectoryTool = {
-  name: "lsp_diagnostics_directory",
-  description: "Run project-level diagnostics on a directory using tsc --noEmit (preferred) or LSP iteration (fallback). Useful for checking the entire codebase for errors.",
-  schema: {
-    directory: external_exports.string().describe("Project directory to check"),
-    strategy: external_exports.enum(["tsc", "lsp", "auto"]).optional().describe('Strategy to use: "tsc" (TypeScript compiler), "lsp" (Language Server iteration), or "auto" (default: auto-detect)')
-  },
-  handler: async (args) => {
-    const { directory, strategy = "auto" } = args;
-    try {
-      const result = await runDirectoryDiagnostics(directory, strategy);
-      let output = `## Directory Diagnostics
-
-`;
-      output += `Strategy: ${result.strategy}
-`;
-      output += `Summary: ${result.summary}
-
-`;
-      if (result.errorCount > 0 || result.warningCount > 0) {
-        output += `### Diagnostics
-
-${result.diagnostics}`;
-      } else {
-        output += result.diagnostics;
-      }
-      return {
-        content: [{
-          type: "text",
-          text: output
-        }]
-      };
-    } catch (error2) {
-      return {
-        isError: true,
-        content: [{
-          type: "text",
-          text: `Error running directory diagnostics: ${error2 instanceof Error ? error2.message : String(error2)}`
-        }]
-      };
-    }
-  }
-};
-var lspTools = [
-  lspHoverTool,
-  lspGotoDefinitionTool,
-  lspGotoImplementationTool,
-  lspFindReferencesTool,
-  lspDocumentSymbolsTool,
-  lspWorkspaceSymbolsTool,
-  lspDiagnosticsTool,
-  lspDiagnosticsDirectoryTool,
-  lspServersTool,
-  lspPrepareRenameTool,
-  lspRenameTool,
-  lspCodeActionsTool,
-  lspCodeActionResolveTool,
-  lspPrepareCallHierarchyTool,
-  lspIncomingCallsTool,
-  lspOutgoingCallsTool
-];
-
-// src/tools/ast-tools.ts
-var import_fs11 = require("fs");
-var import_path12 = require("path");
-var import_module = require("module");
+// src/custom/tools/bash-tool.ts
+var import_node_child_process = require("node:child_process");
+var import_node_fs2 = require("node:fs");
+var import_node_path3 = require("node:path");
 
 // src/lib/worktree-paths.ts
 var import_crypto = require("crypto");
-var import_child_process8 = require("child_process");
-var import_fs10 = require("fs");
-var import_os3 = require("os");
-var import_path11 = require("path");
+var import_child_process4 = require("child_process");
+var import_fs4 = require("fs");
+var import_os2 = require("os");
+var import_path6 = require("path");
+
+// src/utils/config-dir.ts
+var import_path5 = require("path");
+var import_os = require("os");
+
+// src/lib/worktree-paths.ts
 var WORKSPACE_MARKER = ".nord-workspace";
 var NordPaths = {
   ROOT: ".nord",
@@ -22219,7 +20182,7 @@ function findWorkspaceRoot(startDir) {
   const effectiveStart = startDir || process.cwd();
   let current;
   try {
-    current = (0, import_path11.resolve)(effectiveStart);
+    current = (0, import_path6.resolve)(effectiveStart);
   } catch {
     return null;
   }
@@ -22231,7 +20194,7 @@ function findWorkspaceRoot(startDir) {
   }
   const home = (() => {
     try {
-      return (0, import_path11.resolve)((0, import_os3.homedir)());
+      return (0, import_path6.resolve)((0, import_os2.homedir)());
     } catch {
       return null;
     }
@@ -22240,11 +20203,11 @@ function findWorkspaceRoot(startDir) {
   let result = null;
   while (true) {
     if (home && cursor === home) break;
-    if ((0, import_fs10.existsSync)((0, import_path11.join)(cursor, WORKSPACE_MARKER))) {
+    if ((0, import_fs4.existsSync)((0, import_path6.join)(cursor, WORKSPACE_MARKER))) {
       result = cursor;
       break;
     }
-    const parent = (0, import_path11.dirname)(cursor);
+    const parent = (0, import_path6.dirname)(cursor);
     if (parent === cursor) break;
     cursor = parent;
   }
@@ -22257,7 +20220,7 @@ function findWorkspaceRoot(startDir) {
 }
 function readWorkspaceMarkerConfig(workspaceRoot) {
   try {
-    const raw = (0, import_fs10.readFileSync)((0, import_path11.join)(workspaceRoot, WORKSPACE_MARKER), "utf-8").trim();
+    const raw = (0, import_fs4.readFileSync)((0, import_path6.join)(workspaceRoot, WORKSPACE_MARKER), "utf-8").trim();
     if (!raw) return {};
     const parsed = JSON.parse(raw);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
@@ -22276,7 +20239,7 @@ function isDefinitiveNonGitError(error2) {
   return /not a git repository/i.test(output);
 }
 function resolveSuperprojectRoot(cwd) {
-  const cacheKey = (0, import_path11.resolve)(cwd);
+  const cacheKey = (0, import_path6.resolve)(cwd);
   if (superprojectCacheMap.has(cacheKey)) {
     const cached2 = superprojectCacheMap.get(cacheKey) ?? null;
     superprojectCacheMap.delete(cacheKey);
@@ -22289,7 +20252,7 @@ function resolveSuperprojectRoot(cwd) {
   for (let depth = 0; depth < 32; depth++) {
     let superRoot;
     try {
-      superRoot = (0, import_child_process8.execFileSync)("git", ["rev-parse", "--show-superproject-working-tree"], {
+      superRoot = (0, import_child_process4.execFileSync)("git", ["rev-parse", "--show-superproject-working-tree"], {
         cwd: probeCwd,
         encoding: "utf-8",
         stdio: ["pipe", "pipe", "pipe"],
@@ -22329,7 +20292,7 @@ function getGitTopLevel(cwd) {
     return root || null;
   }
   try {
-    const root = (0, import_child_process8.execFileSync)("git", ["rev-parse", "--show-toplevel"], {
+    const root = (0, import_child_process4.execFileSync)("git", ["rev-parse", "--show-toplevel"], {
       cwd: effectiveCwd,
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
@@ -22379,12 +20342,12 @@ function getProjectIdentifier(worktreeRoot) {
       return `${safeId}-${hash3}`;
     }
     const hash2 = (0, import_crypto.createHash)("sha256").update(workspaceRoot).digest("hex").slice(0, 16);
-    const dirName2 = (0, import_path11.basename)(workspaceRoot).replace(/[^a-zA-Z0-9_-]/g, "_");
+    const dirName2 = (0, import_path6.basename)(workspaceRoot).replace(/[^a-zA-Z0-9_-]/g, "_");
     return `${dirName2}-${hash2}`;
   }
   let source;
   try {
-    const remoteUrl = (0, import_child_process8.execFileSync)("git", ["remote", "get-url", "origin"], {
+    const remoteUrl = (0, import_child_process4.execFileSync)("git", ["remote", "get-url", "origin"], {
       cwd: root,
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
@@ -22396,17 +20359,17 @@ function getProjectIdentifier(worktreeRoot) {
   }
   let primaryRoot = root;
   try {
-    const commonDir = (0, import_child_process8.execFileSync)("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
+    const commonDir = (0, import_child_process4.execFileSync)("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
       cwd: root,
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       timeout: 5e3
     }).trim();
-    const isGitDir = (0, import_path11.basename)(commonDir) === ".git";
-    const isSubmodule = commonDir.includes(`${import_path11.sep}.git${import_path11.sep}modules`);
+    const isGitDir = (0, import_path6.basename)(commonDir) === ".git";
+    const isSubmodule = commonDir.includes(`${import_path6.sep}.git${import_path6.sep}modules`);
     if (isGitDir && !isSubmodule) {
-      const resolved = (0, import_path11.dirname)(commonDir);
+      const resolved = (0, import_path6.dirname)(commonDir);
       if (resolved && resolved !== root) {
         primaryRoot = resolved;
       }
@@ -22414,7 +20377,7 @@ function getProjectIdentifier(worktreeRoot) {
   } catch {
   }
   const hash = (0, import_crypto.createHash)("sha256").update(source).digest("hex").slice(0, 16);
-  const dirName = (0, import_path11.basename)(primaryRoot).replace(/[^a-zA-Z0-9_-]/g, "_");
+  const dirName = (0, import_path6.basename)(primaryRoot).replace(/[^a-zA-Z0-9_-]/g, "_");
   return `${dirName}-${hash}`;
 }
 function getNordRoot(worktreeRoot) {
@@ -22422,10 +20385,10 @@ function getNordRoot(worktreeRoot) {
   if (customDir) {
     const root2 = worktreeRoot || getGitTopLevel() || process.cwd();
     const projectId = getProjectIdentifier(root2);
-    const centralizedPath = (0, import_path11.join)(customDir, projectId);
-    const legacyPath = (0, import_path11.join)(root2, NordPaths.ROOT);
+    const centralizedPath = (0, import_path6.join)(customDir, projectId);
+    const legacyPath = (0, import_path6.join)(root2, NordPaths.ROOT);
     const warningKey = `${legacyPath}:${centralizedPath}`;
-    if (!dualDirWarnings.has(warningKey) && (0, import_fs10.existsSync)(legacyPath) && (0, import_fs10.existsSync)(centralizedPath)) {
+    if (!dualDirWarnings.has(warningKey) && (0, import_fs4.existsSync)(legacyPath) && (0, import_fs4.existsSync)(centralizedPath)) {
       dualDirWarnings.add(warningKey);
       console.warn(
         `[nord] Both legacy state dir (${legacyPath}) and centralized state dir (${centralizedPath}) exist. Using centralized dir. Consider migrating data from the legacy dir and removing it.`
@@ -22435,20 +20398,20 @@ function getNordRoot(worktreeRoot) {
   }
   const workspaceAnchor = findWorkspaceRoot(worktreeRoot);
   if (workspaceAnchor) {
-    return (0, import_path11.join)(workspaceAnchor, NordPaths.ROOT);
+    return (0, import_path6.join)(workspaceAnchor, NordPaths.ROOT);
   }
   const root = resolveStateAnchorRoot(worktreeRoot);
-  return (0, import_path11.join)(root, NordPaths.ROOT);
+  return (0, import_path6.join)(root, NordPaths.ROOT);
 }
 function validateWorkingDirectory(workingDirectory) {
   const trustedRoot = getGitTopLevel(process.cwd()) || process.cwd();
   if (!workingDirectory) {
     return trustedRoot;
   }
-  const resolved = (0, import_path11.resolve)(workingDirectory);
+  const resolved = (0, import_path6.resolve)(workingDirectory);
   let trustedRootReal;
   try {
-    trustedRootReal = (0, import_fs10.realpathSync)(trustedRoot);
+    trustedRootReal = (0, import_fs4.realpathSync)(trustedRoot);
   } catch {
     trustedRootReal = trustedRoot;
   }
@@ -22456,7 +20419,7 @@ function validateWorkingDirectory(workingDirectory) {
   if (providedRoot) {
     let providedRootReal;
     try {
-      providedRootReal = (0, import_fs10.realpathSync)(providedRoot);
+      providedRootReal = (0, import_fs4.realpathSync)(providedRoot);
     } catch {
       throw new Error(`workingDirectory '${workingDirectory}' does not exist or is not accessible.`);
     }
@@ -22472,1485 +20435,230 @@ function validateWorkingDirectory(workingDirectory) {
   }
   let resolvedReal;
   try {
-    resolvedReal = (0, import_fs10.realpathSync)(resolved);
+    resolvedReal = (0, import_fs4.realpathSync)(resolved);
   } catch {
     throw new Error(`workingDirectory '${workingDirectory}' does not exist or is not accessible.`);
   }
-  const rel = (0, import_path11.relative)(trustedRootReal, resolvedReal);
-  if (rel.startsWith("..") || (0, import_path11.isAbsolute)(rel)) {
+  const rel = (0, import_path6.relative)(trustedRootReal, resolvedReal);
+  if (rel.startsWith("..") || (0, import_path6.isAbsolute)(rel)) {
     throw new Error(`workingDirectory '${workingDirectory}' is outside the trusted worktree root '${trustedRoot}'.`);
   }
   return trustedRoot;
 }
 
-// src/tools/ast-tools.ts
-var import_meta2 = {};
-var sgModule = null;
-var sgLoadFailed = false;
-var sgLoadError = "";
-async function getSgModule() {
-  if (sgLoadFailed) {
-    return null;
-  }
-  if (!sgModule) {
-    try {
-      const require2 = (0, import_module.createRequire)(import_meta2.url || __filename || process.cwd() + "/");
-      sgModule = require2("@ast-grep/napi");
-    } catch {
-      try {
-        sgModule = await import("@ast-grep/napi");
-      } catch (error2) {
-        sgLoadFailed = true;
-        sgLoadError = error2 instanceof Error ? error2.message : String(error2);
-        return null;
-      }
-    }
-  }
-  return sgModule;
+// src/platform/process-utils.ts
+var import_child_process5 = require("child_process");
+var import_util5 = require("util");
+var fsPromises = __toESM(require("fs/promises"), 1);
+var execFileAsync = (0, import_util5.promisify)(import_child_process5.execFile);
+function remainingDeadlineMs(deadlineAt) {
+  if (deadlineAt === void 0) return void 0;
+  return Math.max(0, deadlineAt - Date.now());
 }
-function validateToolPath(inputPath) {
-  const resolved = (0, import_path12.resolve)(inputPath);
-  if (!isToolPathRestricted()) {
-    return resolved;
-  }
-  const projectRoot = getGitTopLevel() || process.cwd();
-  const normalizedRoot = (0, import_path12.normalize)(projectRoot);
-  const normalizedPath = (0, import_path12.normalize)(resolved);
-  const rel = (0, import_path12.relative)(normalizedRoot, normalizedPath);
-  if (rel.startsWith("..") || (0, import_path12.isAbsolute)(rel)) {
-    throw new Error(
-      `Path restricted: '${inputPath}' is outside the project root '${projectRoot}'. Disable via security.restrictToolPaths in .claude/nord.jsonc or unset NORD_SECURITY.`
-    );
-  }
-  return resolved;
+function isDeadlineExceeded(deadlineAt) {
+  return deadlineAt !== void 0 && remainingDeadlineMs(deadlineAt) === 0;
 }
-function toLangEnum(sg, language) {
-  const langMap = {
-    javascript: sg.Lang.JavaScript,
-    typescript: sg.Lang.TypeScript,
-    tsx: sg.Lang.Tsx,
-    python: sg.Lang.Python,
-    ruby: sg.Lang.Ruby,
-    go: sg.Lang.Go,
-    rust: sg.Lang.Rust,
-    java: sg.Lang.Java,
-    kotlin: sg.Lang.Kotlin,
-    swift: sg.Lang.Swift,
-    c: sg.Lang.C,
-    cpp: sg.Lang.Cpp,
-    csharp: sg.Lang.CSharp,
-    html: sg.Lang.Html,
-    css: sg.Lang.Css,
-    json: sg.Lang.Json,
-    yaml: sg.Lang.Yaml
-  };
-  const lang = langMap[language];
-  if (!lang) {
-    throw new Error(
-      `Language "${language}" is not available in this @ast-grep/napi build. Available: ${availableLanguages(sg).join(", ")}. The others need a separate @ast-grep/lang-* package registered via registerDynamicLanguage().`
-    );
+async function killProcessTree(pid, signal = "SIGTERM") {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (process.platform === "win32") {
+    return killProcessTreeWindows(pid, signal === "SIGKILL");
+  } else {
+    return killProcessTreeUnix(pid, signal);
   }
-  return lang;
 }
-function availableLanguages(sg) {
-  return Object.getOwnPropertyNames(sg.Lang ?? {}).map((k) => k.toLowerCase()).sort();
-}
-var SUPPORTED_LANGUAGES = [
-  "javascript",
-  "typescript",
-  "tsx",
-  "python",
-  "ruby",
-  "go",
-  "rust",
-  "java",
-  "kotlin",
-  "swift",
-  "c",
-  "cpp",
-  "csharp",
-  "html",
-  "css",
-  "json",
-  "yaml"
-];
-var EXT_TO_LANG = {
-  ".js": "javascript",
-  ".mjs": "javascript",
-  ".cjs": "javascript",
-  ".jsx": "javascript",
-  ".ts": "typescript",
-  ".mts": "typescript",
-  ".cts": "typescript",
-  ".tsx": "tsx",
-  ".py": "python",
-  ".rb": "ruby",
-  ".go": "go",
-  ".rs": "rust",
-  ".java": "java",
-  ".kt": "kotlin",
-  ".kts": "kotlin",
-  ".swift": "swift",
-  ".c": "c",
-  ".h": "c",
-  ".cpp": "cpp",
-  ".cc": "cpp",
-  ".cxx": "cpp",
-  ".hpp": "cpp",
-  ".cs": "csharp",
-  ".html": "html",
-  ".htm": "html",
-  ".css": "css",
-  ".json": "json",
-  ".yaml": "yaml",
-  ".yml": "yaml"
-};
-var MAX_FILES = 1e3;
-function getFilesForLanguage(dirPath, language) {
-  const files = [];
-  const extensions = Object.entries(EXT_TO_LANG).filter(([_, lang]) => lang === language).map(([ext]) => ext);
-  function walk(dir) {
-    if (files.length > MAX_FILES) return;
-    try {
-      const entries = (0, import_fs11.readdirSync)(dir, { withFileTypes: true });
-      for (const entry of entries) {
-        if (files.length > MAX_FILES) return;
-        const fullPath = (0, import_path12.join)(dir, entry.name);
-        if (entry.isDirectory()) {
-          if (![
-            "node_modules",
-            ".git",
-            "dist",
-            "build",
-            "__pycache__",
-            ".venv",
-            "venv"
-          ].includes(entry.name)) {
-            walk(fullPath);
-          }
-        } else if (entry.isFile()) {
-          const ext = (0, import_path12.extname)(entry.name).toLowerCase();
-          if (extensions.includes(ext)) {
-            files.push(fullPath);
-          }
-        }
-      }
-    } catch {
-    }
-  }
-  const resolvedPath = (0, import_path12.resolve)(dirPath);
-  let stat;
+async function killProcessTreeWindows(pid, force) {
   try {
-    stat = (0, import_fs11.statSync)(resolvedPath);
-  } catch (err) {
-    throw new Error(`Cannot access path "${resolvedPath}": ${err.message}`);
-  }
-  if (stat.isFile()) {
-    return { files: [resolvedPath], capNote: "" };
-  }
-  walk(resolvedPath);
-  if (files.length <= MAX_FILES) return { files, capNote: "" };
-  return {
-    files: files.slice(0, MAX_FILES),
-    capNote: `
-
-Stopped at the limit of ${MAX_FILES} files: the rest of ${dirPath} was not looked at. Narrow the path.`
-  };
-}
-function formatMatch(filePath, matchText, startLine, endLine, context, fileContent) {
-  const lines = fileContent.split("\n");
-  const contextStart = Math.max(0, startLine - context - 1);
-  const contextEnd = Math.min(lines.length, endLine + context);
-  const contextLines = lines.slice(contextStart, contextEnd);
-  const numberedLines = contextLines.map((line, i) => {
-    const lineNum = contextStart + i + 1;
-    const isMatch = lineNum >= startLine && lineNum <= endLine;
-    const prefix = isMatch ? ">" : " ";
-    return `${prefix} ${lineNum.toString().padStart(4)}: ${line}`;
-  });
-  return `${filePath}:${startLine}
-${numberedLines.join("\n")}`;
-}
-var astGrepSearchTool = {
-  name: "ast_grep_search",
-  description: `Search for code patterns using AST matching. More precise than text search.
-
-Use meta-variables in patterns:
-- $NAME - matches any single AST node (identifier, expression, etc.)
-- $$$ARGS - matches multiple nodes (for function arguments, list items, etc.)
-
-Examples:
-- "function $NAME($$$ARGS)" - find all function declarations
-- "console.log($MSG)" - find all console.log calls
-- "if ($COND) { $$$BODY }" - find all if statements
-- "$X === null" - find null equality checks
-- "import $$$IMPORTS from '$MODULE'" - find imports
-
-Note: Patterns must be valid AST nodes for the language.`,
-  schema: {
-    pattern: external_exports.string().describe("AST pattern with meta-variables ($VAR, $$$VARS)"),
-    language: external_exports.enum(SUPPORTED_LANGUAGES).describe("Programming language"),
-    path: external_exports.string().optional().describe("Directory or file to search (default: current directory)"),
-    context: external_exports.number().int().min(0).max(10).optional().describe("Lines of context around matches (default: 2)"),
-    maxResults: external_exports.number().int().min(1).max(100).optional().describe("Maximum results to return (default: 20)")
-  },
-  handler: async (args) => {
-    const {
-      pattern,
-      language,
-      path: path6 = ".",
-      context = 2,
-      maxResults = 20
-    } = args;
-    try {
-      const validatedPath = validateToolPath(path6);
-      const sg = await getSgModule();
-      if (!sg) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `@ast-grep/napi is not available. Install it with: npm install -g @ast-grep/napi
-Error: ${sgLoadError}`
-            }
-          ]
-        };
-      }
-      const { files, capNote } = getFilesForLanguage(validatedPath, language);
-      if (files.length === 0) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `No ${language} files found in ${path6}`
-            }
-          ]
-        };
-      }
-      let langEnum;
-      try {
-        langEnum = toLangEnum(sg, language);
-      } catch (error2) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: error2 instanceof Error ? error2.message : String(error2)
-            }
-          ]
-        };
-      }
-      const results = [];
-      let totalMatches = 0;
-      let parseFailures = 0;
-      for (const filePath of files) {
-        if (totalMatches >= maxResults) break;
-        try {
-          const content = (0, import_fs11.readFileSync)(filePath, "utf-8");
-          const root = sg.parse(langEnum, content).root();
-          const matches = root.findAll(pattern);
-          for (const match of matches) {
-            if (totalMatches >= maxResults) break;
-            const range = match.range();
-            const startLine = range.start.line + 1;
-            const endLine = range.end.line + 1;
-            results.push(
-              formatMatch(
-                filePath,
-                match.text(),
-                startLine,
-                endLine,
-                context,
-                content
-              )
-            );
-            totalMatches++;
-          }
-        } catch {
-          parseFailures++;
-        }
-      }
-      if (results.length === 0) {
-        if (parseFailures === files.length) {
-          return {
-            content: [
-              {
-                type: "text",
-                text: `Could not parse any of the ${files.length} ${language} file(s) in ${path6}. This is a parser failure, not an empty result \u2014 the pattern was never evaluated.`
-              }
-            ]
-          };
-        }
-        const skipped = parseFailures > 0 ? `
-${parseFailures} of them could not be parsed and were skipped.` : "";
-        return {
-          content: [
-            {
-              type: "text",
-              text: `No matches found for pattern: ${pattern}
-
-Searched ${files.length} ${language} file(s) in ${path6}${skipped}${capNote}
-
-Tip: Ensure the pattern is a valid AST node. For example:
-- Use "function $NAME" not just "$NAME"
-- Use "console.log($X)" not "console.log"`
-            }
-          ]
-        };
-      }
-      const header = `Found ${totalMatches} match(es) in ${files.length} file(s)
-Pattern: ${pattern}
-
-`;
-      return {
-        content: [
-          {
-            type: "text",
-            text: header + results.join("\n\n---\n\n") + capNote
-          }
-        ]
-      };
-    } catch (error2) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error in AST search: ${error2 instanceof Error ? error2.message : String(error2)}
-
-Common issues:
-- Pattern must be a complete AST node
-- Language must match file type
-- Check that @ast-grep/napi is installed`
-          }
-        ]
-      };
+    const args = ["/T", "/PID", String(pid)];
+    if (force) {
+      args.unshift("/F");
     }
-  }
-};
-var META_VAR = /\$\$\$([A-Z_][A-Z0-9_]*)?|\$\$?([A-Z_][A-Z0-9_]*)/g;
-function fillReplacement(replacement, match, source, multiNames) {
-  return replacement.replace(META_VAR, (token, multi, single) => {
-    if (multi && multiNames.has(multi)) {
-      const nodes = match.getMultipleMatches(multi);
-      if (nodes.length === 0) return "";
-      return source.slice(nodes[0].range().start.index, nodes[nodes.length - 1].range().end.index);
-    }
-    const node = single ? match.getMatch(single) : null;
-    if (!node) {
-      throw new Error(`nothing written: the replacement uses ${token}, which the pattern does not capture`);
-    }
-    return node.text();
-  });
-}
-var astGrepReplaceTool = {
-  name: "ast_grep_replace",
-  description: `Replace code patterns using AST matching. Preserves matched content via meta-variables.
-
-Use meta-variables in both pattern and replacement:
-- $NAME in pattern captures a node, use $NAME in replacement to insert it
-- $$$ARGS captures multiple nodes
-
-Examples:
-- Pattern: "console.log($MSG)" \u2192 Replacement: "logger.info($MSG)"
-- Pattern: "var $NAME = $VALUE" \u2192 Replacement: "const $NAME = $VALUE"
-- Pattern: "$OBJ.forEach(($ITEM) => { $$$BODY })" \u2192 Replacement: "for (const $ITEM of $OBJ) { $$$BODY }"
-
-IMPORTANT: dryRun=true (default) only previews changes. Set dryRun=false to apply.`,
-  schema: {
-    pattern: external_exports.string().describe("Pattern to match"),
-    replacement: external_exports.string().describe("Replacement pattern (use same meta-variables)"),
-    language: external_exports.enum(SUPPORTED_LANGUAGES).describe("Programming language"),
-    path: external_exports.string().optional().describe("Directory or file to search (default: current directory)"),
-    dryRun: external_exports.boolean().optional().describe("Preview only, don't apply changes (default: true)")
-  },
-  handler: async (args) => {
-    const { pattern, replacement, language, path: path6 = ".", dryRun = true } = args;
-    try {
-      const validatedPath = validateToolPath(path6);
-      const sg = await getSgModule();
-      if (!sg) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `@ast-grep/napi is not available. Install it with: npm install -g @ast-grep/napi
-Error: ${sgLoadError}`
-            }
-          ]
-        };
-      }
-      const { files, capNote } = getFilesForLanguage(validatedPath, language);
-      if (files.length === 0) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: `No ${language} files found in ${path6}`
-            }
-          ]
-        };
-      }
-      let langEnum;
-      try {
-        langEnum = toLangEnum(sg, language);
-      } catch (error2) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: error2 instanceof Error ? error2.message : String(error2)
-            }
-          ]
-        };
-      }
-      const multiNames = new Set(
-        Array.from(pattern.matchAll(META_VAR), (m) => m[1]).filter(Boolean)
-      );
-      const plans = [];
-      const notUtf8 = [];
-      let parseFailures = 0;
-      let nested = 0;
-      for (const filePath of files) {
-        let content;
-        let matches;
-        let bytes;
-        try {
-          bytes = (0, import_fs11.readFileSync)(filePath);
-          content = bytes.toString("utf-8");
-          matches = sg.parse(langEnum, content).root().findAll(pattern);
-        } catch {
-          parseFailures++;
-          continue;
-        }
-        if (matches.length === 0) continue;
-        if (!Buffer.from(content, "utf-8").equals(bytes)) {
-          notUtf8.push(filePath);
-          continue;
-        }
-        const outer = matches.map((match) => ({ match, range: match.range() })).sort((a, b) => a.range.start.index - b.range.start.index || b.range.end.index - a.range.end.index);
-        let newContent = "";
-        let copied = 0;
-        const changes2 = [];
-        for (const { match, range } of outer) {
-          if (range.start.index < copied) {
-            nested++;
-            continue;
-          }
-          const after = fillReplacement(replacement, match, content, multiNames);
-          newContent += content.slice(copied, range.start.index) + after;
-          copied = range.end.index;
-          changes2.push({ before: match.text(), after, line: range.start.line + 1 });
-        }
-        newContent += content.slice(copied);
-        plans.push({ file: filePath, content: newContent, changes: changes2 });
-      }
-      const changes = [];
-      const notWritten = [];
-      let changedFiles = 0;
-      for (const plan of plans) {
-        if (!dryRun) {
-          try {
-            (0, import_fs11.writeFileSync)(plan.file, plan.content, "utf-8");
-          } catch (error2) {
-            notWritten.push(`${plan.file}: ${error2 instanceof Error ? error2.message : String(error2)}`);
-            continue;
-          }
-        }
-        changedFiles++;
-        for (const change of plan.changes) changes.push({ file: plan.file, ...change });
-      }
-      const notes = (notWritten.length ? `
-
-Not written (${notWritten.length} file(s)):
-${notWritten.join("\n")}` : "") + (notUtf8.length ? `
-
-Left as they are, not UTF-8:
-${notUtf8.join("\n")}` : "") + (nested ? `
-
-${nested} nested match(es) inside a replaced one were not replaced; run again to reach them.` : "") + (parseFailures ? `
-
-${parseFailures} file(s) could not be read or parsed and were skipped.` : "") + capNote;
-      if (changes.length === 0) {
-        return {
-          content: [
-            {
-              type: "text",
-              text: (notWritten.length || notUtf8.length ? "NOTHING WRITTEN" : `No matches found for pattern: ${pattern}
-
-Searched ${files.length} ${language} file(s) in ${path6}`) + notes
-            }
-          ]
-        };
-      }
-      const mode = dryRun ? "DRY RUN (no changes applied)" : "CHANGES APPLIED";
-      const header = `${mode}
-
-Found ${changes.length} replacement(s) in ${changedFiles} file(s)
-Pattern: ${pattern}
-Replacement: ${replacement}
-
-`;
-      const changeList = changes.slice(0, 50).map((c) => `${c.file}:${c.line}
-  - ${c.before}
-  + ${c.after}`).join("\n\n");
-      const footer = changes.length > 50 ? `
-
-... and ${changes.length - 50} more changes` : "";
-      return {
-        content: [
-          {
-            type: "text",
-            text: header + changeList + footer + notes + (dryRun ? "\n\nTo apply changes, run with dryRun: false" : "")
-          }
-        ]
-      };
-    } catch (error2) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Error in AST replace: ${error2 instanceof Error ? error2.message : String(error2)}`
-          }
-        ]
-      };
-    }
-  }
-};
-var astTools = [astGrepSearchTool, astGrepReplaceTool];
-
-// src/tools/python-repl/tool.ts
-var import_crypto3 = require("crypto");
-var import_path13 = require("path");
-
-// src/tools/python-repl/session-lock.ts
-var fs4 = __toESM(require("fs/promises"), 1);
-var fsSync2 = __toESM(require("fs"), 1);
-var path5 = __toESM(require("path"), 1);
-var os2 = __toESM(require("os"), 1);
-var crypto3 = __toESM(require("crypto"), 1);
-var import_child_process9 = require("child_process");
-var import_util7 = require("util");
-var execFileAsync3 = (0, import_util7.promisify)(import_child_process9.execFile);
-var STALE_LOCK_AGE_MS = 6e4;
-var DEFAULT_ACQUIRE_TIMEOUT_MS = 3e4;
-var LOCK_RETRY_INTERVAL_MS = 100;
-var REMOTE_LOCK_STALE_AGE_MS = 3e5;
-var LockTimeoutError = class extends Error {
-  constructor(lockPath, timeout, lastHolder) {
-    super(
-      `Failed to acquire lock within ${timeout}ms. ` + (lastHolder ? `Held by PID ${lastHolder.pid} on ${lastHolder.hostname} since ${lastHolder.acquiredAt}` : "Unknown holder") + `. Lock path: ${lockPath}`
-    );
-    this.lockPath = lockPath;
-    this.timeout = timeout;
-    this.lastHolder = lastHolder;
-    this.name = "LockTimeoutError";
-  }
-};
-var LockError = class extends Error {
-  constructor(message) {
-    super(message);
-    this.name = "LockError";
-  }
-};
-function isValidPid(pid) {
-  return typeof pid === "number" && Number.isInteger(pid) && pid > 0;
-}
-async function getCurrentProcessStartTime() {
-  return getProcessStartTime(process.pid);
-}
-async function isProcessAlive2(pid, recordedStartTime) {
-  if (!isValidPid(pid)) return false;
-  if (process.platform === "linux") {
-    const currentStartTime = await getProcessStartTime(pid);
-    if (currentStartTime === void 0) return false;
-    if (recordedStartTime !== void 0 && currentStartTime !== recordedStartTime) {
-      return false;
-    }
+    (0, import_child_process5.execFileSync)("taskkill.exe", args, {
+      stdio: "ignore",
+      timeout: 5e3,
+      windowsHide: true
+    });
     return true;
-  } else if (process.platform === "darwin") {
+  } catch (err) {
+    const error2 = err;
+    if (error2.status === 128) return true;
+    return false;
+  }
+}
+function killProcessTreeUnix(pid, signal) {
+  try {
+    process.kill(-pid, signal);
+    return true;
+  } catch {
     try {
-      const { stdout } = await execFileAsync3("ps", ["-p", String(pid), "-o", "pid="], {
-        env: { ...process.env, LC_ALL: "C" }
-      });
-      if (stdout.trim() === "") return false;
-      if (recordedStartTime !== void 0) {
-        const currentStartTime = await getProcessStartTime(pid);
-        if (currentStartTime === void 0) {
-          return false;
-        }
-        if (currentStartTime !== recordedStartTime) {
-          return false;
-        }
-      }
+      process.kill(pid, signal);
       return true;
     } catch {
       return false;
     }
-  } else if (process.platform === "win32") {
-    const exists = await isWindowsProcessAlive(pid);
-    if (!exists) {
-      return false;
-    }
-    if (recordedStartTime !== void 0) {
-      const currentStartTime = await getProcessStartTime(pid);
-      if (currentStartTime !== void 0 && currentStartTime !== recordedStartTime) {
-        return false;
-      }
-    }
-    return true;
   }
-  return true;
 }
-async function isWindowsProcessAlive(pid) {
+function isProcessAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return isWindowsProcessAlivePowerShell(pid);
+  } catch (e) {
+    if (e && typeof e === "object" && "code" in e && e.code === "EPERM") {
+      return true;
+    }
+    return false;
   }
 }
-async function isWindowsProcessAlivePowerShell(pid) {
+async function getProcessStartTime(pid, deadlineAt) {
+  if (!Number.isInteger(pid) || pid <= 0 || isDeadlineExceeded(deadlineAt)) return void 0;
+  if (process.platform === "win32") {
+    return getProcessStartTimeWindows(pid, deadlineAt);
+  } else if (process.platform === "darwin") {
+    return getProcessStartTimeMacOS(pid, deadlineAt);
+  } else if (process.platform === "linux") {
+    return getProcessStartTimeLinux(pid, deadlineAt);
+  }
+  return void 0;
+}
+async function getProcessStartTimeWindows(pid, deadlineAt) {
   try {
-    const { stdout } = await execFileAsync3(
+    const { stdout } = await execFileAsync("wmic", [
+      "process",
+      "where",
+      `ProcessId=${pid}`,
+      "get",
+      "CreationDate",
+      "/format:csv"
+    ], { timeout: Math.max(1, Math.min(5e3, remainingDeadlineMs(deadlineAt) ?? 5e3)), windowsHide: true });
+    const wmicTime = parseWmicCreationDate(stdout);
+    if (wmicTime !== void 0) return wmicTime;
+  } catch {
+  }
+  if (isDeadlineExceeded(deadlineAt)) return void 0;
+  const cimTime = await getProcessStartTimeWindowsPowerShellCim(pid, deadlineAt);
+  if (cimTime !== void 0) return cimTime;
+  return isDeadlineExceeded(deadlineAt) ? void 0 : getProcessStartTimeWindowsPowerShellProcess(pid, deadlineAt);
+}
+function parseWmicCreationDate(stdout) {
+  const lines = stdout.trim().split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return void 0;
+  const candidate = lines.find((line) => /,\d{14}/.test(line)) ?? lines[1];
+  const match = candidate.match(/,(\d{14})/);
+  if (!match) return void 0;
+  const d = match[1];
+  const date3 = new Date(
+    parseInt(d.slice(0, 4), 10),
+    parseInt(d.slice(4, 6), 10) - 1,
+    parseInt(d.slice(6, 8), 10),
+    parseInt(d.slice(8, 10), 10),
+    parseInt(d.slice(10, 12), 10),
+    parseInt(d.slice(12, 14), 10)
+  );
+  const value = date3.getTime();
+  return Number.isNaN(value) ? void 0 : value;
+}
+function parseWindowsEpochMilliseconds(stdout) {
+  const match = stdout.trim().match(/-?\d+/);
+  if (!match) return void 0;
+  const value = parseInt(match[0], 10);
+  return Number.isFinite(value) ? value : void 0;
+}
+async function getProcessStartTimeWindowsPowerShellCim(pid, deadlineAt) {
+  try {
+    const { stdout } = await execFileAsync(
       "powershell",
       [
         "-NoProfile",
         "-NonInteractive",
         "-Command",
-        `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction SilentlyContinue; if (-not $p) { $p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue }; if ($p) { '1' }`
+        `$p = Get-CimInstance Win32_Process -Filter "ProcessId = ${pid}" -ErrorAction Stop; if ($p -and $p.CreationDate) { [DateTimeOffset]$p.CreationDate | ForEach-Object { $_.ToUnixTimeMilliseconds() } }`
       ],
-      { timeout: 5e3, windowsHide: true }
+      { timeout: Math.max(1, Math.min(5e3, remainingDeadlineMs(deadlineAt) ?? 5e3)), windowsHide: true }
     );
-    return stdout.trim() === "1";
+    return parseWindowsEpochMilliseconds(stdout);
   } catch {
-    return false;
+    return void 0;
   }
 }
-async function openNoFollow(filePath, flags, mode) {
-  const O_NOFOLLOW = fsSync2.constants.O_NOFOLLOW ?? 0;
-  const flagsWithNoFollow = flags | O_NOFOLLOW;
+async function getProcessStartTimeWindowsPowerShellProcess(pid, deadlineAt) {
   try {
-    return await fs4.open(filePath, flagsWithNoFollow, mode);
-  } catch (err) {
-    if (err.code === "ELOOP") {
-      throw new LockError(`Lock file is a symlink: ${filePath}`);
-    }
-    throw err;
-  }
-}
-async function readFileNoFollow(filePath) {
-  try {
-    const stat = await fs4.lstat(filePath);
-    if (stat.isSymbolicLink()) {
-      throw new LockError(`Lock file is a symlink: ${filePath}`);
-    }
-  } catch (err) {
-    if (err.code === "ENOENT") {
-      throw err;
-    }
-    if (err instanceof LockError) {
-      throw err;
-    }
-  }
-  return fs4.readFile(filePath, "utf8");
-}
-async function readLockFile(lockPath) {
-  try {
-    const content = await readFileNoFollow(lockPath);
-    const lockInfo = JSON.parse(content);
-    if (!lockInfo.lockId || !isValidPid(lockInfo.pid) || !lockInfo.hostname || !lockInfo.acquiredAt) {
-      return null;
-    }
-    return lockInfo;
-  } catch {
-    return null;
-  }
-}
-async function createLockInfo(lockId) {
-  return {
-    lockId,
-    pid: process.pid,
-    processStartTime: await getCurrentProcessStartTime(),
-    hostname: os2.hostname(),
-    acquiredAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
-async function canBreakLock(lockInfo) {
-  const age = Date.now() - new Date(lockInfo.acquiredAt).getTime();
-  if (age < STALE_LOCK_AGE_MS) {
-    return false;
-  }
-  if (lockInfo.hostname !== os2.hostname()) {
-    return age > REMOTE_LOCK_STALE_AGE_MS;
-  }
-  const alive = await isProcessAlive2(lockInfo.pid, lockInfo.processStartTime);
-  return !alive;
-}
-var SessionLock = class {
-  lockPath;
-  lockId;
-  held = false;
-  lockInfo = null;
-  constructor(sessionId) {
-    this.lockPath = getSessionLockPath(sessionId);
-    this.lockId = crypto3.randomUUID();
-  }
-  /**
-   * Acquire lock with timeout (default 30s).
-   * Blocks until lock is acquired or timeout is reached.
-   *
-   * @param timeout - Maximum time to wait in milliseconds
-   * @throws LockTimeoutError if lock cannot be acquired within timeout
-   */
-  async acquire(timeout = DEFAULT_ACQUIRE_TIMEOUT_MS) {
-    if (this.held) {
-      throw new LockError("Lock already held by this instance");
-    }
-    const startTime = Date.now();
-    let lastHolder;
-    while (Date.now() - startTime < timeout) {
-      const result = await this.tryAcquire();
-      if (result.acquired) {
-        return;
-      }
-      if (result.holder) {
-        lastHolder = result.holder;
-      }
-      await sleep3(LOCK_RETRY_INTERVAL_MS);
-    }
-    throw new LockTimeoutError(this.lockPath, timeout, lastHolder);
-  }
-  /**
-   * Try to acquire lock (non-blocking).
-   * Returns immediately with result indicating success or failure.
-   */
-  async tryAcquire() {
-    try {
-      const existingLock = await readLockFile(this.lockPath);
-      if (existingLock) {
-        if (await canBreakLock(existingLock)) {
-          try {
-            await fs4.unlink(this.lockPath);
-          } catch {
-          }
-        } else {
-          return {
-            acquired: false,
-            reason: "held_by_other",
-            holder: existingLock
-          };
-        }
-      }
-      const newLockInfo = await createLockInfo(this.lockId);
-      try {
-        ensureDirSync(path5.dirname(this.lockPath));
-        const flags = fsSync2.constants.O_WRONLY | fsSync2.constants.O_CREAT | fsSync2.constants.O_EXCL;
-        const lockFile = await openNoFollow(this.lockPath, flags, 420);
-        try {
-          await lockFile.writeFile(JSON.stringify(newLockInfo, null, 2), { encoding: "utf8" });
-          await lockFile.sync();
-        } finally {
-          await lockFile.close();
-        }
-      } catch (err) {
-        if (err.code === "EEXIST") {
-          return {
-            acquired: false,
-            reason: "held_by_other"
-          };
-        }
-        throw err;
-      }
-      const verifyLock = await readLockFile(this.lockPath);
-      if (!verifyLock || verifyLock.lockId !== this.lockId) {
-        return {
-          acquired: false,
-          reason: "error"
-        };
-      }
-      this.held = true;
-      this.lockInfo = newLockInfo;
-      return {
-        acquired: true,
-        reason: existingLock ? "stale_broken" : "success"
-      };
-    } catch (_err) {
-      return {
-        acquired: false,
-        reason: "error"
-      };
-    }
-  }
-  /**
-   * Release held lock.
-   * Safe to call multiple times - subsequent calls are no-ops.
-   */
-  async release() {
-    if (!this.held) {
-      return;
-    }
-    try {
-      const currentLock = await readLockFile(this.lockPath);
-      if (currentLock && currentLock.lockId === this.lockId) {
-        await fs4.unlink(this.lockPath);
-      }
-    } catch {
-    } finally {
-      this.held = false;
-      this.lockInfo = null;
-    }
-  }
-  /**
-   * Force break a stale lock.
-   * USE WITH CAUTION: This will break the lock regardless of who holds it.
-   * Should only be used for recovery from known stale states.
-   */
-  async forceBreak() {
-    try {
-      await fs4.unlink(this.lockPath);
-    } catch (err) {
-      if (err.code !== "ENOENT") {
-        throw err;
-      }
-    }
-    this.held = false;
-    this.lockInfo = null;
-  }
-  /**
-   * Check if lock is held by us.
-   */
-  isHeld() {
-    return this.held;
-  }
-  /**
-   * Get the lock file path.
-   */
-  getLockPath() {
-    return this.lockPath;
-  }
-  /**
-   * Get current lock info (if held).
-   */
-  getLockInfo() {
-    return this.lockInfo;
-  }
-};
-function sleep3(ms) {
-  return new Promise((resolve8) => setTimeout(resolve8, ms));
-}
-
-// src/tools/python-repl/socket-client.ts
-var net = __toESM(require("net"), 1);
-var import_crypto2 = require("crypto");
-var SocketConnectionError = class extends Error {
-  constructor(message, socketPath, originalError) {
-    super(message);
-    this.socketPath = socketPath;
-    this.originalError = originalError;
-    this.name = "SocketConnectionError";
-  }
-};
-var SocketTimeoutError = class extends Error {
-  constructor(message, timeoutMs) {
-    super(message);
-    this.timeoutMs = timeoutMs;
-    this.name = "SocketTimeoutError";
-  }
-};
-var JsonRpcError = class extends Error {
-  constructor(message, code, data) {
-    super(message);
-    this.code = code;
-    this.data = data;
-    this.name = "JsonRpcError";
-  }
-};
-async function sendSocketRequest(socketPath, method, params, timeout = 6e4) {
-  return new Promise((resolve8, reject) => {
-    const id = (0, import_crypto2.randomUUID)();
-    const request = {
-      jsonrpc: "2.0",
-      id,
-      method,
-      params: params ?? {}
-    };
-    const requestLine = JSON.stringify(request) + "\n";
-    let responseBuffer = "";
-    let timedOut = false;
-    let settled = false;
-    const MAX_RESPONSE_SIZE = 2 * 1024 * 1024;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      settled = true;
-      socket.destroy();
-      reject(new SocketTimeoutError(
-        `Request timeout after ${timeout}ms for method "${method}"`,
-        timeout
-      ));
-    }, timeout);
-    const cleanup = () => {
-      clearTimeout(timer);
-      socket.removeAllListeners();
-      socket.destroy();
-    };
-    let socket;
-    if (socketPath.startsWith("tcp:")) {
-      const port = parseInt(socketPath.slice(4), 10);
-      if (isNaN(port) || port <= 0 || port > 65535) {
-        reject(new Error(`Invalid TCP port in socketPath: "${socketPath}"`));
-        return;
-      }
-      socket = net.createConnection({ host: "127.0.0.1", port });
-    } else {
-      socket = net.createConnection({ path: socketPath });
-    }
-    socket.on("connect", () => {
-      socket.write(requestLine);
-    });
-    socket.setEncoding("utf8");
-    socket.on("data", (chunk) => {
-      responseBuffer += chunk;
-      if (responseBuffer.length > MAX_RESPONSE_SIZE) {
-        if (!settled) {
-          settled = true;
-          cleanup();
-          reject(new Error(
-            `Response exceeded maximum size of ${MAX_RESPONSE_SIZE} bytes`
-          ));
-        }
-        return;
-      }
-      const newlineIndex = responseBuffer.indexOf("\n");
-      if (newlineIndex !== -1) {
-        const jsonLine = responseBuffer.slice(0, newlineIndex);
-        cleanup();
-        try {
-          const response = JSON.parse(jsonLine);
-          if (response.jsonrpc !== "2.0") {
-            if (!settled) {
-              settled = true;
-              reject(new Error(
-                `Invalid JSON-RPC version: expected "2.0", got "${response.jsonrpc}"`
-              ));
-            }
-            return;
-          }
-          if (response.id !== id) {
-            if (!settled) {
-              settled = true;
-              reject(new Error(
-                `Response ID mismatch: expected "${id}", got "${response.id}"`
-              ));
-            }
-            return;
-          }
-          if (response.error) {
-            if (!settled) {
-              settled = true;
-              reject(new JsonRpcError(
-                response.error.message,
-                response.error.code,
-                response.error.data
-              ));
-            }
-            return;
-          }
-          if (!settled) {
-            settled = true;
-            resolve8(response.result);
-          }
-        } catch (e) {
-          if (!settled) {
-            settled = true;
-            reject(new Error(
-              `Failed to parse JSON-RPC response: ${e.message}`
-            ));
-          }
-        }
-      }
-    });
-    socket.on("error", (err) => {
-      if (timedOut) {
-        return;
-      }
-      if (settled) return;
-      settled = true;
-      cleanup();
-      if (err.code === "ENOENT") {
-        reject(new SocketConnectionError(
-          `Socket does not exist at path: ${socketPath}`,
-          socketPath,
-          err
-        ));
-      } else if (err.code === "ECONNREFUSED") {
-        reject(new SocketConnectionError(
-          `Connection refused - server not listening at: ${socketPath}`,
-          socketPath,
-          err
-        ));
-      } else {
-        reject(new SocketConnectionError(
-          `Socket connection error: ${err.message}`,
-          socketPath,
-          err
-        ));
-      }
-    });
-    socket.on("close", () => {
-      if (timedOut) {
-        return;
-      }
-      if (settled) return;
-      settled = true;
-      if (responseBuffer.indexOf("\n") === -1) {
-        cleanup();
-        reject(new Error(
-          `Socket closed without sending complete response (method: "${method}")`
-        ));
-      }
-    });
-  });
-}
-
-// src/tools/python-repl/tool.ts
-var DEFAULT_EXECUTION_TIMEOUT_MS = 3e5;
-var DEFAULT_QUEUE_TIMEOUT_MS = 3e4;
-var pythonReplSchema = external_exports.object({
-  action: external_exports.enum(["execute", "interrupt", "reset", "get_state"]).describe(
-    "Action to perform: execute (run Python code), interrupt (stop running code), reset (clear namespace), get_state (memory and variables)"
-  ),
-  researchSessionID: external_exports.string().min(1, "researchSessionID is required").describe("Unique identifier for the research session"),
-  code: external_exports.string().optional().describe('Python code to execute (required for "execute" action)'),
-  executionLabel: external_exports.string().optional().describe(
-    'Human-readable label for this code execution. Examples: "Load dataset", "Train model", "Generate plot"'
-  ),
-  executionTimeout: external_exports.number().positive().default(DEFAULT_EXECUTION_TIMEOUT_MS).describe("Timeout for code execution in milliseconds (default: 300000 = 5 min)"),
-  queueTimeout: external_exports.number().positive().default(DEFAULT_QUEUE_TIMEOUT_MS).describe("Timeout for acquiring session lock in milliseconds (default: 30000 = 30 sec)"),
-  projectDir: external_exports.string().optional().describe("Project directory containing .venv/. Defaults to current working directory.")
-});
-var executionCounters = /* @__PURE__ */ new Map();
-function getNextExecutionCount(sessionId) {
-  const current = executionCounters.get(sessionId) || 0;
-  const next = current + 1;
-  executionCounters.set(sessionId, next);
-  return next;
-}
-function formatExecuteResult(result, sessionId, executionLabel, executionCount) {
-  const lines = [];
-  lines.push("=== Python REPL Execution ===");
-  lines.push(`Session: ${sessionId}`);
-  if (executionLabel) {
-    lines.push(`Label: ${executionLabel}`);
-  }
-  if (executionCount !== void 0) {
-    lines.push(`Execution #: ${executionCount}`);
-  }
-  lines.push("");
-  if (result.stdout) {
-    lines.push("--- Output ---");
-    lines.push(result.stdout.trimEnd());
-    lines.push("");
-  }
-  if (result.stderr) {
-    lines.push("--- Errors ---");
-    lines.push(result.stderr.trimEnd());
-    lines.push("");
-  }
-  if (result.markers && result.markers.length > 0) {
-    lines.push("--- Markers ---");
-    for (const marker of result.markers) {
-      const subtypeStr = marker.subtype ? `:${marker.subtype}` : "";
-      lines.push(`[${marker.type}${subtypeStr}] ${marker.content}`);
-    }
-    lines.push("");
-  }
-  if (result.timing) {
-    lines.push("--- Timing ---");
-    const durationSec = (result.timing.duration_ms / 1e3).toFixed(3);
-    lines.push(`Duration: ${durationSec}s`);
-    lines.push(`Started: ${result.timing.started_at}`);
-    lines.push("");
-  }
-  if (result.memory) {
-    lines.push("--- Memory ---");
-    lines.push(`RSS: ${result.memory.rss_mb.toFixed(1)} MB`);
-    lines.push(`VMS: ${result.memory.vms_mb.toFixed(1)} MB`);
-    lines.push("");
-  }
-  if (result.error) {
-    lines.push("=== Execution Failed ===");
-    lines.push(`Error Type: ${result.error.type}`);
-    lines.push(`Message: ${result.error.message}`);
-    if (result.error.traceback) {
-      lines.push("");
-      lines.push("Traceback:");
-      lines.push(result.error.traceback);
-    }
-    lines.push("");
-  }
-  lines.push(result.success ? "=== Execution Complete ===" : "=== Execution Failed ===");
-  return lines.join("\n");
-}
-function formatStateResult(result, sessionId) {
-  const lines = [];
-  lines.push("=== Python REPL State ===");
-  lines.push(`Session: ${sessionId}`);
-  lines.push("");
-  lines.push("--- Memory ---");
-  lines.push(`RSS: ${result.memory.rss_mb.toFixed(1)} MB`);
-  lines.push(`VMS: ${result.memory.vms_mb.toFixed(1)} MB`);
-  lines.push("");
-  lines.push("--- Variables ---");
-  lines.push(`Count: ${result.variable_count}`);
-  if (result.variables.length > 0) {
-    lines.push("");
-    const chunks = [];
-    for (let i = 0; i < result.variables.length; i += 10) {
-      chunks.push(result.variables.slice(i, i + 10));
-    }
-    for (const chunk of chunks) {
-      lines.push(chunk.join(", "));
-    }
-  } else {
-    lines.push("(no user variables defined)");
-  }
-  lines.push("");
-  lines.push("=== State Retrieved ===");
-  return lines.join("\n");
-}
-function formatResetResult(result, sessionId) {
-  const lines = [];
-  lines.push("=== Python REPL Reset ===");
-  lines.push(`Session: ${sessionId}`);
-  lines.push(`Status: ${result.status}`);
-  lines.push("");
-  lines.push("--- Memory After Reset ---");
-  lines.push(`RSS: ${result.memory.rss_mb.toFixed(1)} MB`);
-  lines.push(`VMS: ${result.memory.vms_mb.toFixed(1)} MB`);
-  lines.push("");
-  lines.push("=== Namespace Cleared ===");
-  return lines.join("\n");
-}
-function formatInterruptResult(result, sessionId) {
-  const lines = [];
-  lines.push("=== Python REPL Interrupt ===");
-  lines.push(`Session: ${sessionId}`);
-  lines.push(`Status: ${result.status}`);
-  if (result.terminatedBy) {
-    lines.push(`Terminated By: ${result.terminatedBy}`);
-  }
-  if (result.terminationTimeMs !== void 0) {
-    lines.push(`Termination Time: ${result.terminationTimeMs}ms`);
-  }
-  return lines.join("\n");
-}
-function formatLockTimeoutError(error2, sessionId) {
-  const lines = [];
-  lines.push("=== Session Busy ===");
-  lines.push(`Session: ${sessionId}`);
-  lines.push("");
-  lines.push("The session is currently busy processing another request.");
-  lines.push(`Queue timeout: ${error2.timeout}ms`);
-  lines.push("");
-  if (error2.lastHolder) {
-    lines.push("Current holder:");
-    lines.push(`  PID: ${error2.lastHolder.pid}`);
-    lines.push(`  Host: ${error2.lastHolder.hostname}`);
-    lines.push(`  Since: ${error2.lastHolder.acquiredAt}`);
-    lines.push("");
-  }
-  lines.push("Suggestions:");
-  lines.push("  1. Wait and retry later");
-  lines.push('  2. Use the "interrupt" action to stop the current execution');
-  lines.push('  3. Use the "reset" action to clear the session');
-  return lines.join("\n");
-}
-function formatSocketError(error2, sessionId) {
-  const lines = [];
-  lines.push("=== Connection Error ===");
-  lines.push(`Session: ${sessionId}`);
-  lines.push("");
-  lines.push(`Error: ${error2.message}`);
-  lines.push(`Socket: ${error2.socketPath}`);
-  lines.push("");
-  lines.push("Troubleshooting:");
-  lines.push("  1. The bridge process may have crashed - retry will auto-restart");
-  lines.push('  2. Use "reset" action to force restart the bridge');
-  lines.push("  3. Ensure .venv exists with Python installed");
-  return lines.join("\n");
-}
-function formatGeneralError(error2, sessionId, action) {
-  const lines = [];
-  lines.push("=== Error ===");
-  lines.push(`Session: ${sessionId}`);
-  lines.push(`Action: ${action}`);
-  lines.push("");
-  lines.push(`Type: ${error2.name}`);
-  lines.push(`Message: ${error2.message}`);
-  return lines.join("\n");
-}
-async function handleExecute(sessionId, socketPath, code, executionTimeout, executionLabel) {
-  const executionCount = getNextExecutionCount(sessionId);
-  try {
-    const result = await sendSocketRequest(
-      socketPath,
-      "execute",
-      { code, timeout: executionTimeout / 1e3 },
-      executionTimeout + 1e4
-      // Allow extra time for response
+    const { stdout } = await execFileAsync(
+      "powershell",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-Command",
+        `$p = Get-Process -Id ${pid} -ErrorAction SilentlyContinue; if ($p -and $p.StartTime) { [DateTimeOffset]$p.StartTime | ForEach-Object { $_.ToUnixTimeMilliseconds() } }`
+      ],
+      { timeout: Math.max(1, Math.min(5e3, remainingDeadlineMs(deadlineAt) ?? 5e3)), windowsHide: true }
     );
-    return formatExecuteResult(result, sessionId, executionLabel, executionCount);
-  } catch (error2) {
-    if (error2 instanceof SocketConnectionError) {
-      throw error2;
-    }
-    if (error2 instanceof SocketTimeoutError) {
-      return [
-        "=== Execution Timeout ===",
-        `Session: ${sessionId}`,
-        `Label: ${executionLabel || "(none)"}`,
-        "",
-        `The code execution exceeded the timeout of ${executionTimeout / 1e3} seconds.`,
-        "",
-        "The execution is still running in the background.",
-        'Use the "interrupt" action to stop it.'
-      ].join("\n");
-    }
-    if (error2 instanceof JsonRpcError) {
-      return [
-        "=== Execution Failed ===",
-        `Session: ${sessionId}`,
-        "",
-        `Error Code: ${error2.code}`,
-        `Message: ${error2.message}`,
-        error2.data ? `Data: ${JSON.stringify(error2.data, null, 2)}` : ""
-      ].filter(Boolean).join("\n");
-    }
-    throw error2;
+    return parseWindowsEpochMilliseconds(stdout);
+  } catch {
+    return void 0;
   }
 }
-async function handleReset(sessionId, socketPath) {
+async function getProcessStartTimeMacOS(pid, deadlineAt) {
   try {
-    const result = await sendSocketRequest(socketPath, "reset", {}, 1e4);
-    return formatResetResult(result, sessionId);
-  } catch (_error) {
-    await killBridgeWithEscalation(sessionId);
-    return [
-      "=== Bridge Restarted ===",
-      `Session: ${sessionId}`,
-      "",
-      "The bridge was unresponsive and has been terminated.",
-      "A new bridge will be spawned on the next request.",
-      "",
-      "Memory has been cleared."
-    ].join("\n");
+    const { stdout } = await execFileAsync("ps", ["-p", String(pid), "-o", "lstart="], {
+      env: { ...process.env, LC_ALL: "C" },
+      timeout: Math.max(1, Math.min(5e3, remainingDeadlineMs(deadlineAt) ?? 5e3)),
+      windowsHide: true
+    });
+    const date3 = new Date(stdout.trim());
+    return isNaN(date3.getTime()) ? void 0 : date3.getTime();
+  } catch {
+    return void 0;
   }
 }
-async function handleGetState(sessionId, socketPath) {
+async function getProcessStartTimeLinux(pid, deadlineAt) {
+  if (isDeadlineExceeded(deadlineAt)) return void 0;
   try {
-    const result = await sendSocketRequest(socketPath, "get_state", {}, 5e3);
-    return formatStateResult(result, sessionId);
-  } catch (error2) {
-    if (error2 instanceof SocketConnectionError) {
-      throw error2;
-    }
-    if (error2 instanceof SocketTimeoutError) {
-      return [
-        "=== State Retrieval Timeout ===",
-        `Session: ${sessionId}`,
-        "",
-        "Could not retrieve state within timeout.",
-        "The bridge may be busy with a long-running execution."
-      ].join("\n");
-    }
-    throw error2;
+    const stat = await fsPromises.readFile(`/proc/${pid}/stat`, "utf8");
+    const closeParen = stat.lastIndexOf(")");
+    if (closeParen === -1) return void 0;
+    const fields = stat.substring(closeParen + 2).split(" ");
+    const startTime = parseInt(fields[19], 10);
+    return isNaN(startTime) ? void 0 : startTime;
+  } catch {
+    return void 0;
   }
 }
-var INTERRUPT_WAIT_MS = 3e3;
-async function handleInterrupt(sessionId) {
-  const lock = new SessionLock(sessionId);
-  if ((await lock.tryAcquire()).acquired) {
-    await lock.release();
-    return formatInterruptResult({ status: "idle: nothing is running" }, sessionId);
-  }
-  const meta = await safeReadJson(getBridgeMetaPath(sessionId));
-  if (meta && process.platform !== "win32" && await verifyProcessIdentity(meta)) {
+function isProcessTreeAlive(pid) {
+  if (process.platform !== "win32" && Number.isInteger(pid) && pid > 0) {
     try {
-      process.kill(meta.pid, "SIGUSR1");
-      await lock.acquire(INTERRUPT_WAIT_MS);
-      await lock.release();
-      return formatInterruptResult({ status: "interrupted", terminatedBy: "graceful" }, sessionId);
-    } catch {
+      process.kill(-pid, 0);
+      return true;
+    } catch (e) {
+      if (e.code === "EPERM") return true;
     }
   }
-  const escalation = await killBridgeWithEscalation(sessionId, { gracePeriodMs: 500, sigtermGraceMs: 500 });
-  return formatInterruptResult(
-    {
-      status: "force_killed (the variables of this session are lost)",
-      terminatedBy: escalation.terminatedBy,
-      terminationTimeMs: escalation.terminationTimeMs
-    },
-    sessionId
-  );
+  return isProcessAlive(pid);
 }
-async function pythonReplHandler(input) {
-  const key = sessionKey(input.researchSessionID, input.projectDir);
-  const output = await runReplAction(input, key);
-  return output.split(key).join(input.researchSessionID);
+async function gracefulKill(pid, gracePeriodMs = 5e3) {
+  if (!isProcessTreeAlive(pid)) return "graceful";
+  await killProcessTree(pid, "SIGTERM");
+  const deadline = Date.now() + gracePeriodMs;
+  while (Date.now() < deadline) {
+    if (!isProcessTreeAlive(pid)) return "graceful";
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  await killProcessTree(pid, "SIGKILL");
+  await new Promise((r) => setTimeout(r, 1e3));
+  return isProcessTreeAlive(pid) ? "failed" : "forced";
 }
-function sessionKey(sessionId, projectDir) {
-  const project = (0, import_path13.resolve)(typeof projectDir === "string" && projectDir ? projectDir : process.cwd());
-  return `${String(sessionId)}@${(0, import_crypto3.createHash)("sha256").update(project).digest("hex").slice(0, 12)}`;
+async function getProcessStartIdentity(pid, deadlineAt) {
+  const startTime = await getProcessStartTime(pid, deadlineAt);
+  return startTime === void 0 || isDeadlineExceeded(deadlineAt) ? null : String(startTime);
 }
-async function runReplAction(input, key) {
-  const parseResult = pythonReplSchema.safeParse(input);
-  if (!parseResult.success) {
-    const errors = parseResult.error.errors.map((e) => `${e.path.join(".")}: ${e.message}`);
-    return [
-      "=== Validation Error ===",
-      "",
-      "Invalid input parameters:",
-      ...errors.map((e) => `  - ${e}`)
-    ].join("\n");
+async function isProcessIdentityLive(pid, expectedStartIdentity, deadlineAt) {
+  if (!Number.isInteger(pid) || pid <= 0 || !expectedStartIdentity || isDeadlineExceeded(deadlineAt)) {
+    return isDeadlineExceeded(deadlineAt) ? "unknown" : "dead";
   }
-  const {
-    action,
-    researchSessionID: requestedId,
-    code,
-    executionLabel,
-    executionTimeout,
-    queueTimeout,
-    projectDir
-  } = parseResult.data;
-  try {
-    validatePathSegment(requestedId, "researchSessionID");
-  } catch (error2) {
-    return [
-      "=== Invalid Session ID ===",
-      "",
-      `Error: ${error2.message}`,
-      "",
-      "Session IDs must be safe path segments without:",
-      "  - Path separators (/ or \\)",
-      "  - Parent directory references (..)",
-      "  - Null bytes",
-      "  - Windows reserved names (CON, PRN, etc.)"
-    ].join("\n");
-  }
-  if (action === "execute" && !code) {
-    return [
-      "=== Missing Code ===",
-      "",
-      'The "execute" action requires the "code" parameter.',
-      "",
-      "Example:",
-      '  action: "execute"',
-      `  code: "print('Hello!')"`
-    ].join("\n");
-  }
-  const sessionId = key;
-  if (action === "interrupt") {
-    return handleInterrupt(sessionId);
-  }
-  const lock = new SessionLock(sessionId);
-  try {
-    await lock.acquire(queueTimeout);
-  } catch (error2) {
-    if (error2 instanceof LockTimeoutError) {
-      return formatLockTimeoutError(error2, sessionId);
-    }
-    return formatGeneralError(error2, sessionId, action);
-  }
-  try {
-    let meta;
-    try {
-      meta = await ensureBridge(sessionId, projectDir);
-    } catch (error2) {
-      return [
-        "=== Bridge Startup Failed ===",
-        `Session: ${sessionId}`,
-        "",
-        `Error: ${error2.message}`,
-        "",
-        "Ensure you have a Python virtual environment:",
-        "  python -m venv .venv",
-        "  .venv/bin/pip install pandas numpy matplotlib"
-      ].join("\n");
-    }
-    switch (action) {
-      case "execute":
-        try {
-          return await handleExecute(
-            sessionId,
-            meta.socketPath,
-            code,
-            executionTimeout,
-            executionLabel
-          );
-        } catch (error2) {
-          if (error2 instanceof SocketConnectionError) {
-            try {
-              meta = await spawnBridgeServer(sessionId, projectDir);
-              return await handleExecute(
-                sessionId,
-                meta.socketPath,
-                code,
-                executionTimeout,
-                executionLabel
-              );
-            } catch (retryError) {
-              return formatSocketError(
-                retryError instanceof SocketConnectionError ? retryError : new SocketConnectionError(retryError.message, meta.socketPath),
-                sessionId
-              );
-            }
-          }
-          return formatGeneralError(error2, sessionId, action);
-        }
-      case "reset":
-        return await handleReset(sessionId, meta.socketPath);
-      case "get_state":
-        try {
-          return await handleGetState(sessionId, meta.socketPath);
-        } catch (error2) {
-          if (error2 instanceof SocketConnectionError) {
-            return formatSocketError(error2, sessionId);
-          }
-          return formatGeneralError(error2, sessionId, action);
-        }
-      default:
-        return [
-          "=== Unknown Action ===",
-          "",
-          `Received action: ${action}`,
-          "",
-          "Valid actions are:",
-          "  - execute: Run Python code",
-          "  - interrupt: Stop running code",
-          "  - reset: Clear the namespace",
-          "  - get_state: Get memory and variable info"
-        ].join("\n");
-    }
-  } finally {
-    await lock.release();
-  }
+  if (!isProcessAlive(pid)) return "dead";
+  const identity = await getProcessStartIdentity(pid, deadlineAt);
+  if (identity === null) return isProcessAlive(pid) ? "unknown" : "dead";
+  return identity === expectedStartIdentity ? "live" : "mismatch";
 }
-var pythonReplTool = {
-  name: "python_repl",
-  description: "Execute Python code in a persistent REPL environment. Variables and state persist between calls within the same session. Actions: execute (run code), interrupt (stop execution), reset (clear state), get_state (view memory/variables). The code runs sandboxed: import statements are refused, so only Python built-ins are available (no pandas, numpy or matplotlib).",
-  schema: pythonReplSchema.shape,
-  handler: async (args) => {
-    const output = await pythonReplHandler(args);
-    return {
-      content: [{ type: "text", text: output }]
-    };
-  }
-};
-
-// src/custom/tools/bash-tool.ts
-var import_node_child_process = require("node:child_process");
-var import_node_fs2 = require("node:fs");
-var import_node_path3 = require("node:path");
 
 // src/lib/shell-safety.ts
 var import_node_path = require("node:path");
@@ -24216,6 +20924,84 @@ function createStreamCollector(limits) {
 var import_node_fs = require("node:fs");
 var import_node_path2 = require("node:path");
 var import_node_crypto = require("node:crypto");
+
+// src/lib/atomic-write.ts
+var fsSync = __toESM(require("fs"), 1);
+var path = __toESM(require("path"), 1);
+var crypto = __toESM(require("crypto"), 1);
+function ensureDirSync(dir) {
+  if (fsSync.existsSync(dir)) {
+    return;
+  }
+  try {
+    fsSync.mkdirSync(dir, { recursive: true });
+  } catch (err) {
+    if (err.code === "EEXIST") {
+      return;
+    }
+    throw err;
+  }
+}
+function writeAllSync(fd, content, label) {
+  const bytes = Buffer.from(content, "utf-8");
+  let offset = 0;
+  while (offset < bytes.length) {
+    const written = fsSync.writeSync(fd, bytes, offset, bytes.length - offset);
+    if (!Number.isInteger(written) || written <= 0) {
+      throw new Error(`${label} made no progress`);
+    }
+    offset += written;
+  }
+  if (fsSync.fstatSync(fd).size !== bytes.length) {
+    throw new Error(`${label} size verification failed`);
+  }
+}
+function atomicWriteFileSync(filePath, content) {
+  const dir = path.dirname(filePath);
+  const base = path.basename(filePath);
+  const tempPath = path.join(dir, `.${base}.tmp.${crypto.randomUUID()}`);
+  let fd = null;
+  let success = false;
+  try {
+    ensureDirSync(dir);
+    fd = fsSync.openSync(tempPath, "wx", 384);
+    writeAllSync(fd, content, "atomic write");
+    fsSync.fsyncSync(fd);
+    fsSync.closeSync(fd);
+    fd = null;
+    fsSync.renameSync(tempPath, filePath);
+    success = true;
+    try {
+      const dirFd = fsSync.openSync(dir, "r");
+      try {
+        fsSync.fsyncSync(dirFd);
+      } finally {
+        fsSync.closeSync(dirFd);
+      }
+    } catch {
+    }
+  } finally {
+    if (fd !== null) {
+      try {
+        fsSync.closeSync(fd);
+      } catch {
+      }
+    }
+    if (!success) {
+      try {
+        fsSync.unlinkSync(tempPath);
+      } catch {
+      }
+    }
+  }
+}
+function atomicWriteJsonSync(filePath, data) {
+  const jsonContent = JSON.stringify(data, null, 2);
+  atomicWriteFileSync(filePath, jsonContent);
+}
+var ATOMIC_BATCH_MAX_CONTENT_BYTES = 1024 * 1024;
+
+// src/lib/shell-jobs.ts
 var JOB_ID_RE = /^[0-9a-f]{8}$/;
 var MAX_JOB_LOG_BYTES = 8 * 1024 * 1024;
 var MAX_TERMINAL_JOBS = 50;
@@ -24739,687 +21525,21 @@ var customTools = [
   killShellTool
 ];
 
-// src/tools/claude-mem-tools.ts
-var import_node_fs3 = require("node:fs");
-var import_node_os = require("node:os");
-var import_node_path4 = require("node:path");
-var SETTINGS = (0, import_node_path4.join)((0, import_node_os.homedir)(), ".claude-mem", "settings.json");
-var REQUEST_TIMEOUT_MS = 15e3;
-function workerBaseUrl() {
-  const host = process.env.CLAUDE_MEM_WORKER_HOST ?? readSetting("CLAUDE_MEM_WORKER_HOST") ?? "127.0.0.1";
-  const port = process.env.CLAUDE_MEM_WORKER_PORT ?? readSetting("CLAUDE_MEM_WORKER_PORT") ?? String(37700 + (process.getuid?.() ?? 77) % 100);
-  return `http://${host}:${port}`;
-}
-function readSetting(key) {
-  try {
-    const parsed = JSON.parse((0, import_node_fs3.readFileSync)(SETTINGS, "utf8"));
-    const value = parsed[key];
-    return typeof value === "string" && value.trim() ? value.trim() : void 0;
-  } catch {
-    return void 0;
-  }
-}
-function defaultProject() {
-  const base = process.cwd().split(/[\\/]/).filter(Boolean).pop();
-  return base || void 0;
-}
-var text2 = (s, isError = false) => ({
-  content: [{ type: "text", text: s }],
-  ...isError ? { isError: true } : {}
-});
-var memorySaveTool = {
-  name: "memory_save",
-  description: "Write a note into claude-mem so later sessions find it. Use for decisions, gotchas and constraints worth keeping \u2014 not for what the transcript already records.",
-  annotations: {
-    readOnlyHint: false,
-    destructiveHint: false,
-    idempotentHint: false,
-    openWorldHint: false
-  },
-  schema: {
-    text: external_exports.string().describe("The note. Write it so it is useful without this conversation: what was decided or found, and why."),
-    title: external_exports.string().describe("Short headline. Defaults to the first 60 characters of the note.").optional(),
-    project: external_exports.string().describe("Project to file it under. Defaults to the current directory name.").optional()
-  },
-  async handler(args) {
-    const note = String(args?.text ?? "").trim();
-    if (!note) return text2("text is required \u2014 an empty note cannot be filed.", true);
-    const project = args?.project?.trim() || defaultProject();
-    const base = workerBaseUrl();
-    let response;
-    try {
-      response = await fetch(`${base}/api/memory/save`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          text: note,
-          ...args?.title?.trim() ? { title: args.title.trim() } : {},
-          ...project ? { project } : {}
-        }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-      });
-    } catch (error2) {
-      const reason = error2 instanceof Error ? error2.message : String(error2);
-      return text2(
-        `Could not reach the claude-mem worker at ${base}: ${reason}
-The note was NOT saved. Check it is running (GET ${base}/api/health).`,
-        true
-      );
-    }
-    let body = null;
-    try {
-      body = await response.json();
-    } catch {
-      body = null;
-    }
-    if (!response.ok || body?.success !== true || typeof body.id !== "number") {
-      const detail = body?.error ?? body?.message ?? `HTTP ${response.status}`;
-      return text2(`claude-mem did not confirm the write: ${detail}
-The note was NOT saved.`, true);
-    }
-    return text2(
-      `Saved as observation #${body.id} in project "${body.project ?? project ?? "unknown"}".
-Find it later with the claude-mem search tools.`
-    );
-  }
-};
-var claudeMemTools = [memorySaveTool];
-
 // src/constants/names.ts
 var TOOL_CATEGORIES = {
   LSP: "lsp",
-  AST: "ast",
-  PYTHON: "python",
   CUSTOM: "custom",
-  // Was project_memory_* until 2026-08-10; now carries claude-mem's memory_save.
-  // The kill switch `NORD_DISABLE_TOOLS=memory` therefore means something else
-  // than it did — it now removes the write path into claude-mem's observations.
-  MEMORY: "memory",
-  DOCS: "docs",
   INTEROP: "interop",
   CODEX: "codex",
   GEMINI: "gemini",
   ANTIGRAVITY: "antigravity"
 };
 
-// src/tools/docs/context7.ts
-var SEARCH_URL = "https://context7.com/api/v1/search";
-var LIBRARY_BASE = "https://context7.com";
-var DEFAULT_TIMEOUT_MS2 = 3e4;
-var DEFAULT_TOKENS = 5e5;
-async function getText(url, timeoutMs) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  let response;
-  try {
-    response = await fetch(url, {
-      signal: controller.signal,
-      headers: { "User-Agent": "nord-docs-tools" }
-    });
-  } catch (error2) {
-    const reason = error2 instanceof Error ? error2.message : String(error2);
-    const detail = controller.signal.aborted ? `timed out after ${timeoutMs}ms` : reason;
-    throw new Error(`context7 request failed (${url}): ${detail}`);
-  } finally {
-    clearTimeout(timer);
-  }
-  if (!response.ok) {
-    throw new Error(`context7 request failed (${url}): HTTP ${response.status} ${response.statusText}`);
-  }
-  return await response.text();
-}
-async function searchContext7(query, timeoutMs = DEFAULT_TIMEOUT_MS2) {
-  const body = await getText(`${SEARCH_URL}?query=${encodeURIComponent(query)}`, timeoutMs);
-  let parsed;
-  try {
-    parsed = JSON.parse(body);
-  } catch {
-    throw new Error(`context7 search returned non-JSON for "${query}" (${body.slice(0, 120)})`);
-  }
-  const results = parsed?.results;
-  if (!Array.isArray(results)) {
-    throw new Error(`context7 search response has no results array for "${query}"`);
-  }
-  return results;
-}
-function isContext7Id(source) {
-  return source.startsWith("/");
-}
-async function fetchContext7Docs(libraryId, topic, tokens = DEFAULT_TOKENS, timeoutMs = DEFAULT_TIMEOUT_MS2) {
-  const id = libraryId.startsWith("/") ? libraryId.slice(1) : libraryId;
-  const url = `${LIBRARY_BASE}/${id}/llms.txt?topic=${encodeURIComponent(topic)}&tokens=${encodeURIComponent(String(tokens))}`;
-  const text3 = await getText(url, timeoutMs);
-  if (!text3.trim()) {
-    throw new Error(`context7 returned an empty body for ${libraryId} (topic "${topic}")`);
-  }
-  return text3;
-}
-
-// src/tools/docs/local-corpora.ts
-var import_node_fs4 = require("node:fs");
-var import_node_os2 = require("node:os");
-var import_node_path5 = require("node:path");
-var MAX_DEPTH = 4;
-var DOC_EXTENSIONS = [".md", ".markdown", ".txt", ".rst", ".mdx"];
-function docragRoot() {
-  return process.env.NORD_DOCRAG_ROOT || (0, import_node_path5.join)((0, import_node_os2.homedir)(), ".docrag");
-}
-function isDocFile(name) {
-  return DOC_EXTENSIONS.some((ext) => name.toLowerCase().endsWith(ext));
-}
-function scanCorpus(dir, depth = 0) {
-  const result = { files: 0, bytes: 0, newestMs: 0 };
-  if (depth > MAX_DEPTH) return result;
-  let entries;
-  try {
-    entries = (0, import_node_fs4.readdirSync)(dir, { withFileTypes: true });
-  } catch {
-    return result;
-  }
-  for (const entry of entries) {
-    const full = (0, import_node_path5.join)(dir, entry.name);
-    if (entry.isDirectory()) {
-      const nested = scanCorpus(full, depth + 1);
-      result.files += nested.files;
-      result.bytes += nested.bytes;
-      result.newestMs = Math.max(result.newestMs, nested.newestMs);
-      continue;
-    }
-    if (!entry.isFile() || !isDocFile(entry.name)) continue;
-    try {
-      const stat = (0, import_node_fs4.statSync)(full);
-      result.files += 1;
-      result.bytes += stat.size;
-      result.newestMs = Math.max(result.newestMs, stat.mtimeMs);
-    } catch {
-    }
-  }
-  return result;
-}
-function readRegistry() {
-  const file = (0, import_node_path5.join)(docragRoot(), "repos.json");
-  if (!(0, import_node_fs4.existsSync)(file)) return [];
-  try {
-    const parsed = JSON.parse((0, import_node_fs4.readFileSync)(file, "utf8"));
-    return Object.entries(parsed).filter(([, value]) => typeof value?.path === "string").map(([name, value]) => ({ name, path: value.path }));
-  } catch {
-    return [];
-  }
-}
-function crawlDirs() {
-  const root = docragRoot();
-  try {
-    return (0, import_node_fs4.readdirSync)(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.endsWith("_crawl")).map((e) => ({ name: e.name.slice(0, -"_crawl".length), path: (0, import_node_path5.join)(root, e.name) }));
-  } catch {
-    return [];
-  }
-}
-function siblingsOf(registered) {
-  const parents = new Set(registered.map((entry) => (0, import_node_path5.dirname)(entry.path)));
-  const found = [];
-  for (const parent of parents) {
-    try {
-      for (const entry of (0, import_node_fs4.readdirSync)(parent, { withFileTypes: true })) {
-        if (entry.isDirectory()) found.push({ name: entry.name, path: (0, import_node_path5.join)(parent, entry.name) });
-      }
-    } catch {
-    }
-  }
-  return found;
-}
-function listLocalCorpora() {
-  const registry2 = readRegistry();
-  const candidates = [...registry2, ...crawlDirs(), ...siblingsOf(registry2)];
-  const byName = /* @__PURE__ */ new Map();
-  for (const candidate of candidates) {
-    if (!(0, import_node_fs4.existsSync)(candidate.path)) continue;
-    const scan = scanCorpus(candidate.path);
-    if (scan.files === 0) continue;
-    const corpus = {
-      name: candidate.name,
-      path: candidate.path,
-      files: scan.files,
-      bytes: scan.bytes,
-      lastUpdate: new Date(scan.newestMs).toISOString(),
-      tokens: Math.round(scan.bytes / 4)
-    };
-    const existing = byName.get(corpus.name);
-    if (!existing || corpus.lastUpdate > existing.lastUpdate) byName.set(corpus.name, corpus);
-  }
-  return [...byName.values()].sort((a, b) => b.lastUpdate.localeCompare(a.lastUpdate));
-}
-function matchLocalCorpora(query) {
-  const needle = query.trim().toLowerCase();
-  const all = listLocalCorpora();
-  if (!needle) return all;
-  return all.filter((c) => c.name.toLowerCase().includes(needle) || needle.includes(c.name.toLowerCase()));
-}
-function findLocalCorpus(name) {
-  const wanted = name.trim().toLowerCase();
-  return listLocalCorpora().find((c) => c.name.toLowerCase() === wanted);
-}
-function corpusFiles(dir, depth = 0) {
-  if (depth > MAX_DEPTH) return [];
-  let entries;
-  try {
-    entries = (0, import_node_fs4.readdirSync)(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const files = [];
-  for (const entry of entries) {
-    const full = (0, import_node_path5.join)(dir, entry.name);
-    if (entry.isDirectory()) files.push(...corpusFiles(full, depth + 1));
-    else if (entry.isFile() && isDocFile(entry.name)) files.push(full);
-  }
-  return files;
-}
-
-// src/tools/docs/docs-sources-tool.ts
-var DEFAULT_LIMIT = 12;
-function day(iso) {
-  return iso.length >= 10 ? iso.slice(0, 10) : iso;
-}
-function kTokens(tokens) {
-  return tokens >= 1e3 ? `${Math.round(tokens / 1e3)}k` : String(tokens);
-}
-function renderContext7(hits) {
-  return hits.map(
-    (hit) => `- ${hit.id}  [context7]  updated ${day(hit.lastUpdateDate)}  ${kTokens(hit.totalTokens)} tokens  trust ${hit.trustScore}
-    ${hit.title} \u2014 ${(hit.description || "").slice(0, 160)}`
-  );
-}
-function renderLocal(corpora) {
-  return corpora.map(
-    (corpus) => `- local:${corpus.name}  [local]  updated ${day(corpus.lastUpdate)}  ~${kTokens(corpus.tokens)} tokens  trust n/a
-    ${corpus.files} files at ${corpus.path}`
-  );
-}
-var docsSourcesTool = {
-  name: "docs_sources",
-  description: 'List documentation sources matching a library name, from context7 and from local corpora on disk. Returns CANDIDATES \u2014 it never picks one. The first hit is routinely the wrong library (query "picom" returns the JavaScript glob matcher picomatch, not the X11 compositor), so read the candidates and choose the one the question is actually about. Pass the chosen `source` to docs_fetch. Shows last update, size in tokens, and trust score; the local copy is usually the older one.',
-  category: TOOL_CATEGORIES.DOCS,
-  annotations: { readOnlyHint: true, openWorldHint: true },
-  schema: {
-    query: external_exports.string().describe('Library or tool name to look for, e.g. "picom", "openclaw", "rich"'),
-    limit: external_exports.number().int().min(1).max(30).optional().describe(`Max context7 candidates (default ${DEFAULT_LIMIT})`)
-  },
-  handler: async ({ query, limit }) => {
-    const max = limit ?? DEFAULT_LIMIT;
-    const lines = [];
-    const local = matchLocalCorpora(query);
-    let remoteLines = [];
-    let remoteStatus;
-    if (!query.trim()) {
-      remoteStatus = "context7: not queried (a blank query is a local-corpus listing)";
-    } else {
-      try {
-        const hits = await searchContext7(query);
-        remoteLines = renderContext7(hits.slice(0, max));
-        remoteStatus = hits.length === 0 ? "context7: 0 matches (the index has no library under that name)" : `context7: ${hits.length} fuzzy matches, showing ${remoteLines.length} (context7 never answers "not found" \u2014 a name it does not index still returns a full page of plausible rows, so judge by title and description, not by rank)`;
-      } catch (error2) {
-        remoteStatus = `context7: REQUEST FAILED \u2014 ${error2 instanceof Error ? error2.message : String(error2)}`;
-      }
-    }
-    lines.push(`Documentation sources for "${query}"`, "");
-    lines.push(remoteStatus);
-    if (remoteLines.length) lines.push("", ...remoteLines);
-    lines.push(
-      "",
-      local.length === 0 ? "local: 0 matching corpora on disk" : `local: ${local.length} matching corpora on disk`
-    );
-    if (local.length) lines.push("", ...renderLocal(local));
-    const nothing = remoteLines.length === 0 && local.length === 0;
-    lines.push(
-      "",
-      nothing ? "No candidate matched. Do not guess a library id \u2014 try another name, or report that no documentation exists for it." : "Pick one `source` from the list above (a context7 id like /org/repo, or local:<name>) and pass it to docs_fetch. Do not assume the first entry is right. context7 rows are not evidence the library exists \u2014 if none of these is the thing the question is actually about, report that no documentation exists for it rather than taking the nearest-looking row."
-    );
-    return { content: [{ type: "text", text: lines.join("\n") }] };
-  }
-};
-
-// src/tools/docs/docs-chat-tool.ts
-var import_node_child_process2 = require("node:child_process");
-var import_node_fs6 = require("node:fs");
-var import_node_os3 = require("node:os");
-var import_node_path6 = require("node:path");
-
-// src/tools/docs/docs-fetch-tool.ts
-var import_node_fs5 = require("node:fs");
-var BYTES_PER_TOKEN = 4;
-var DOCS_AGENT_ENV = "NORD_DOCS_AGENT";
-function isDocsAgentProcess(env = process.env) {
-  return env[DOCS_AGENT_ENV] === "1";
-}
-function scoreFile(text3, terms) {
-  const haystack = text3.toLowerCase();
-  let score = 0;
-  for (const term of terms) {
-    let from = 0;
-    for (; ; ) {
-      const at = haystack.indexOf(term, from);
-      if (at === -1) break;
-      score += 1;
-      from = at + term.length;
-    }
-  }
-  return score;
-}
-function fetchLocalDocs(name, topic, tokens) {
-  const corpus = findLocalCorpus(name);
-  if (!corpus) {
-    throw new Error(
-      `no local corpus named "${name}" \u2014 run docs_sources to see what is on disk`
-    );
-  }
-  const terms = topic.toLowerCase().split(/\s+/).filter((t) => t.length > 1);
-  const budget = tokens * BYTES_PER_TOKEN;
-  const scored = corpusFiles(corpus.path).map((file) => {
-    try {
-      const text3 = (0, import_node_fs5.readFileSync)(file, "utf8");
-      return { file, text: text3, score: terms.length ? scoreFile(text3, terms) : 1 };
-    } catch {
-      return null;
-    }
-  }).filter((entry) => entry !== null).sort((a, b) => b.score - a.score);
-  const hits = scored.filter((entry) => entry.score > 0);
-  if (hits.length === 0) {
-    throw new Error(
-      `local corpus "${name}" (${scored.length} files) contains none of the topic terms: ${terms.join(", ")}`
-    );
-  }
-  const chunks = [];
-  let used = 0;
-  for (const hit of hits) {
-    if (used >= budget) break;
-    const room = budget - used;
-    const body = hit.text.length > room ? `${hit.text.slice(0, room)}
-[...truncated]` : hit.text;
-    chunks.push(`### ${hit.file.split("/").pop()}
-Source: ${hit.file}
-
-${body}`);
-    used += body.length;
-  }
-  return chunks.join("\n\n----------------------------------------\n\n");
-}
-var docsFetchTool = {
-  name: "docs_fetch",
-  description: "Fetch a documentation slice for a resolved source. `topic` reranks within a fixed budget \u2014 it does not truncate \u2014 so derive the topic from the question you were actually asked, not from the library name, and fetch again with different terms if the first slice did not contain the answer. Each section carries a `Source:` line; cite it.",
-  category: TOOL_CATEGORIES.DOCS,
-  annotations: { readOnlyHint: true, openWorldHint: true },
-  schema: {
-    source: external_exports.string().describe("context7 library id (/org/repo) or local:<name>, as returned by docs_sources"),
-    topic: external_exports.string().describe("Retrieval terms derived from the question. Specific nouns beat generic ones."),
-    tokens: external_exports.number().int().min(1e3).optional().describe(`Retrieval budget (default ${DEFAULT_TOKENS}). Overshooting is harmless; ~100-130k is the real per-request ceiling.`)
-  },
-  handler: async ({ source, topic, tokens }) => {
-    const budget = tokens ?? DEFAULT_TOKENS;
-    try {
-      const text3 = isContext7Id(source) ? await fetchContext7Docs(source, topic, budget) : fetchLocalDocs(source.replace(/^local:/, ""), topic, budget);
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Source: ${source}  |  topic: ${topic}  |  ${text3.length} chars
-
-${text3}`
-          }
-        ]
-      };
-    } catch (error2) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `docs_fetch failed for ${source}: ${error2 instanceof Error ? error2.message : String(error2)}`
-          }
-        ],
-        isError: true
-      };
-    }
-  }
-};
-
-// src/tools/docs/docs-chat-tool.ts
-var NON_DOCS_CATEGORIES = "lsp,ast,python,custom,state,memory,trace,deepinit";
-var DEFAULT_TIMEOUT_MS3 = 3e5;
-var DEFAULT_MODEL = "sonnet";
-var CHILD_MCP_SERVER = "docs";
-var CHILD_TOOLS = ["docs_sources", "docs_fetch"].map(
-  (name) => `mcp__${CHILD_MCP_SERVER}__${name}`
-);
-var CHILD_ENV_PASSTHROUGH = [
-  "HOME",
-  "PATH",
-  "HTTPS_PROXY",
-  "https_proxy",
-  "HTTP_PROXY",
-  "http_proxy",
-  "NO_PROXY",
-  "no_proxy",
-  "NODE_USE_ENV_PROXY",
-  "NODE_EXTRA_CA_CERTS"
-];
-function childServerEnv() {
-  const env = {};
-  for (const key of CHILD_ENV_PASSTHROUGH) {
-    const value = process.env[key];
-    if (value !== void 0) env[key] = value;
-  }
-  env[DOCS_AGENT_ENV] = "1";
-  env.NORD_DISABLE_TOOLS = NON_DOCS_CATEGORIES;
-  return env;
-}
-function resolveServerEntry(env = process.env) {
-  const explicit = env.NORD_DOCS_MCP_ENTRY;
-  if (explicit) return explicit;
-  const own = process.argv[1];
-  if (own && (0, import_node_fs6.existsSync)(own)) return own;
-  throw new Error(
-    "cannot locate the MCP server entry to spawn the docs agent \u2014 set NORD_DOCS_MCP_ENTRY"
-  );
-}
-function buildSystemPrompt() {
-  return [
-    "You answer the question you were asked from library documentation and from nothing else.",
-    "",
-    "STEP 1 \u2014 resolve the source. The question names a library or tool. Call docs_sources with that",
-    "name; it lists candidates from context7 and from the local corpora on disk. Judge them by title",
-    'and description, never by rank or score. context7 has no "not found": a name it does not index',
-    "still comes back as a full page of confident-looking rows, and its own score sorts backwards \u2014",
-    "a nonsense query scored 424 while the genuine `picom` scored -28. results[0] is routinely the",
-    "wrong library: `picom` returns /micromatch/picomatch, a JavaScript glob matcher, while the X11",
-    "compositor of the same name exists only in the local corpora. Read the question for which one",
-    "it means, and search a different name if the first list does not contain it.",
-    "",
-    "context7 returning rows is NOT evidence that the library exists. The local corpora are the honest",
-    "signal \u2014 they answer 0 when they hold nothing. If no candidate is actually the thing the question",
-    "is about, say that its documentation is not available and stop there. Never invent a library id,",
-    "never settle for the closest-looking row, and never answer from memory about a library you could",
-    "not resolve.",
-    "",
-    "STEP 2 \u2014 read it. Call docs_fetch on the source you chose. Choose its `topic` yourself, from the",
-    "question you were asked: the topic reranks a fixed budget rather than truncating it, so specific",
-    'nouns from the question find answers that generic words like "configuration options" bury. If the',
-    "returned slice does not contain the answer, fetch again with different terms \u2014 and reconsider",
-    "whether you resolved the right source \u2014 before concluding anything.",
-    "",
-    "Open your answer with one line naming the source you resolved to and why that one.",
-    "Every claim you make must cite the `Source:` line of the section it rests on \u2014 quote the URL or path.",
-    "If the documentation does not answer the question, say so plainly and say what you did look at.",
-    "Never fill a gap from memory, and never invent a source line.",
-    "If a tool reports a failure, report that failure \u2014 a failed fetch is not an empty answer."
-  ].join("\n");
-}
-function parseChildOutput(stdout) {
-  try {
-    const parsed = JSON.parse(stdout);
-    return {
-      answer: parsed.result ?? "",
-      costUsd: parsed.total_cost_usd,
-      durationMs: parsed.duration_ms,
-      turns: parsed.num_turns,
-      isError: parsed.is_error === true
-    };
-  } catch {
-    return { answer: stdout, isError: false };
-  }
-}
-function runChild(args, env, timeoutMs) {
-  return new Promise((resolve8) => {
-    const child = (0, import_node_child_process2.spawn)("claude", args, { env, stdio: ["ignore", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try {
-        child.kill("SIGKILL");
-      } catch {
-      }
-    }, timeoutMs);
-    child.stdout.on("data", (d) => stdout += d);
-    child.stderr.on("data", (d) => stderr += d);
-    child.on("error", (e) => {
-      clearTimeout(timer);
-      resolve8({ code: null, stdout, stderr: `${stderr}
-spawn failed: ${e.message}`, timedOut });
-    });
-    child.on("close", (code) => {
-      clearTimeout(timer);
-      resolve8({ code, stdout, stderr, timedOut });
-    });
-  });
-}
-var docsChatTool = {
-  name: "docs_chat",
-  description: 'Ask a free-text question about a library or tool and get a cited answer from its documentation. Name the library and the situation in the question itself \u2014 "picom, the X11 compositor, how do I exclude windows from shadows" \u2014 because a separate agent process resolves which documentation that is, reads it, and answers. None of the documentation enters this context. Ask the real question, in full: the agent derives both the source and its retrieval terms from it, and names in one line which source it chose.',
-  category: TOOL_CATEGORIES.DOCS,
-  annotations: { readOnlyHint: true, openWorldHint: true },
-  schema: {
-    prompt: external_exports.string().describe(
-      "The question, in free text. Name the library and enough context to tell it from a same-named one."
-    ),
-    timeout_ms: external_exports.number().int().min(1e4).max(9e5).optional().describe(`Give up after this long (default ${DEFAULT_TIMEOUT_MS3}).`)
-  },
-  handler: async ({ prompt, timeout_ms }) => {
-    const timeoutMs = timeout_ms ?? DEFAULT_TIMEOUT_MS3;
-    let entry;
-    try {
-      entry = resolveServerEntry();
-    } catch (error2) {
-      return {
-        content: [{ type: "text", text: error2.message }],
-        isError: true
-      };
-    }
-    const configDir = (0, import_node_fs6.mkdtempSync)((0, import_node_path6.join)((0, import_node_os3.tmpdir)(), "nord-docs-chat-"));
-    const configPath = (0, import_node_path6.join)(configDir, "mcp.json");
-    (0, import_node_fs6.writeFileSync)(
-      configPath,
-      JSON.stringify({
-        mcpServers: {
-          [CHILD_MCP_SERVER]: {
-            command: process.execPath,
-            args: [entry],
-            // Deliberately not `...process.env`: this file lands in a temp dir,
-            // and the retrieval tool needs a home directory, a PATH and proxies.
-            env: childServerEnv()
-          }
-        }
-      })
-    );
-    const args = [
-      "-p",
-      prompt,
-      "--output-format",
-      "json",
-      "--model",
-      process.env.NORD_DOCS_CHAT_MODEL || DEFAULT_MODEL,
-      "--mcp-config",
-      configPath,
-      "--strict-mcp-config",
-      // It reads foreign documentation. --allowedTools only adds: without these two it kept every built-in
-      // tool (Write, WebFetch, ...) and the user's own permission mode, bypassPermissions included.
-      "--tools",
-      "",
-      "--permission-mode",
-      "dontAsk",
-      "--allowedTools",
-      CHILD_TOOLS.join(","),
-      "--append-system-prompt",
-      buildSystemPrompt()
-    ];
-    const childEnv = {
-      ...process.env,
-      [DOCS_AGENT_ENV]: "1",
-      NORD_DISABLE_TOOLS: NON_DOCS_CATEGORIES
-    };
-    const started = Date.now();
-    let run;
-    try {
-      run = await runChild(args, childEnv, timeoutMs);
-    } finally {
-      (0, import_node_fs6.rmSync)(configDir, { recursive: true, force: true });
-    }
-    const wallMs = Date.now() - started;
-    if (run.timedOut) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `docs_chat timed out after ${timeoutMs}ms.
-${run.stderr.trim().slice(-2e3)}`
-          }
-        ],
-        isError: true
-      };
-    }
-    if (run.code !== 0) {
-      return {
-        content: [
-          {
-            type: "text",
-            text: `docs_chat failed (claude -p exited ${run.code}).
-${run.stderr.trim().slice(-2e3)}
-${run.stdout.trim().slice(-2e3)}`
-          }
-        ],
-        isError: true
-      };
-    }
-    const result = parseChildOutput(run.stdout);
-    const cost = result.costUsd !== void 0 ? `$${result.costUsd.toFixed(4)}` : "unknown";
-    const footer = `
-
----
-agent turns: ${result.turns ?? "?"} | cost: ${cost} | ${Math.round((result.durationMs ?? wallMs) / 1e3)}s`;
-    return {
-      content: [{ type: "text", text: (result.answer || "(empty answer)") + footer }],
-      isError: result.isError
-    };
-  }
-};
-
-// src/tools/docs/index.ts
-var CALLER_TOOLS = [docsChatTool];
-var AGENT_TOOLS = [docsSourcesTool, docsFetchTool];
-function getDocsTools(env = process.env) {
-  return isDocsAgentProcess(env) ? AGENT_TOOLS : CALLER_TOOLS;
-}
-var docsTools = getDocsTools();
-
 // src/mcp/disable-tools.ts
 var DISABLE_TOOLS_GROUP_MAP = {
   "lsp": TOOL_CATEGORIES.LSP,
-  "ast": TOOL_CATEGORIES.AST,
-  "python": TOOL_CATEGORIES.PYTHON,
-  "python-repl": TOOL_CATEGORIES.PYTHON,
   "custom": TOOL_CATEGORIES.CUSTOM,
   "bash": TOOL_CATEGORIES.CUSTOM,
-  "memory": TOOL_CATEGORIES.MEMORY,
-  "docs": TOOL_CATEGORIES.DOCS,
   "interop": TOOL_CATEGORIES.INTEROP,
   "codex": TOOL_CATEGORIES.CODEX,
   "gemini": TOOL_CATEGORIES.GEMINI,
@@ -25451,12 +21571,7 @@ function filterDisabledTools(tools, envValue) {
 // src/mcp/tool-registry.ts
 var allTools = [
   ...tagCategory(lspTools, TOOL_CATEGORIES.LSP),
-  ...tagCategory(astTools, TOOL_CATEGORIES.AST),
-  { ...pythonReplTool, category: TOOL_CATEGORIES.PYTHON },
-  ...tagCategory(customTools, TOOL_CATEGORIES.CUSTOM),
-  ...tagCategory(claudeMemTools, TOOL_CATEGORIES.MEMORY),
-  // docs_chat alone here; docs_sources + docs_fetch only inside the agent it spawns.
-  ...getDocsTools()
+  ...tagCategory(customTools, TOOL_CATEGORIES.CUSTOM)
 ];
 function getEnabledTools(envValue) {
   return filterDisabledTools(allTools, envValue);
@@ -25532,9 +21647,9 @@ function buildListToolsResponse(envValue) {
 
 // src/tools/lsp/diag-socket.ts
 var import_net = require("net");
-var import_fs12 = require("fs");
-var import_os4 = require("os");
-var import_path14 = require("path");
+var import_fs5 = require("fs");
+var import_os3 = require("os");
+var import_path7 = require("path");
 
 // src/tools/lsp/edit-diagnostics.ts
 async function editDiagnostics(req) {
@@ -25587,20 +21702,20 @@ async function editDiagnostics(req) {
 
 // src/tools/lsp/diag-socket.ts
 function diagSocketDir() {
-  return (0, import_path14.join)((0, import_os4.tmpdir)(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
+  return (0, import_path7.join)((0, import_os3.tmpdir)(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
 }
 function isPrivate(dir) {
   if (!process.getuid) return true;
-  const st = (0, import_fs12.lstatSync)(dir);
+  const st = (0, import_fs5.lstatSync)(dir);
   return st.isDirectory() && st.uid === process.getuid() && (st.mode & 18) === 0;
 }
 function startDiagSocket() {
   try {
     const dir = diagSocketDir();
-    (0, import_fs12.mkdirSync)(dir, { recursive: true, mode: 448 });
+    (0, import_fs5.mkdirSync)(dir, { recursive: true, mode: 448 });
     if (!isPrivate(dir)) return;
-    const path6 = (0, import_path14.join)(dir, `${process.ppid}-${process.pid}.sock`);
-    if ((0, import_fs12.existsSync)(path6)) (0, import_fs12.unlinkSync)(path6);
+    const path2 = (0, import_path7.join)(dir, `${process.ppid}-${process.pid}.sock`);
+    if ((0, import_fs5.existsSync)(path2)) (0, import_fs5.unlinkSync)(path2);
     const server2 = (0, import_net.createServer)((conn) => {
       let buf = "";
       conn.setEncoding("utf8");
@@ -25621,16 +21736,16 @@ function startDiagSocket() {
     });
     server2.on("error", () => {
     });
-    server2.listen(path6, () => {
+    server2.listen(path2, () => {
       try {
-        (0, import_fs12.chmodSync)(path6, 384);
+        (0, import_fs5.chmodSync)(path2, 384);
       } catch {
       }
     });
     server2.unref();
     process.once("exit", () => {
       try {
-        (0, import_fs12.unlinkSync)(path6);
+        (0, import_fs5.unlinkSync)(path2);
       } catch {
       }
     });
@@ -25681,10 +21796,6 @@ async function gracefulShutdown(signal) {
   forceExitTimer.unref();
   console.error(`NORD MCP Server: received ${signal}, disconnecting LSP servers...`);
   const commandsEnded = killForegroundCommands().catch(() => void 0);
-  try {
-    await cleanupOwnedBridgeSessions();
-  } catch {
-  }
   try {
     await disconnectAll();
   } catch {

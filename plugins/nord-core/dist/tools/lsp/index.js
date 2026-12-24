@@ -674,20 +674,8 @@ var LspResponseError = class extends Error {
     this.data = data;
   }
 };
-var INDEX_DEPENDENT_METHODS = /* @__PURE__ */ new Set([
-  "textDocument/implementation",
-  "textDocument/references",
-  "textDocument/prepareCallHierarchy",
-  "callHierarchy/incomingCalls",
-  "callHierarchy/outgoingCalls",
-  "workspace/symbol"
-]);
 function sleep(ms) {
   return new Promise((resolve4) => setTimeout(resolve4, ms));
-}
-function isEmptyLspResult(value) {
-  if (value === null || value === void 0) return true;
-  return Array.isArray(value) && value.length === 0;
 }
 function getLspRequestTimeout(serverConfig, method, baseTimeout = DEFAULT_LSP_REQUEST_TIMEOUT_MS) {
   if (method === "initialize" && serverConfig.initializeTimeoutMs) {
@@ -1106,37 +1094,6 @@ ${content}`);
     }
   }
   /**
-   * Ask an index-dependent method, re-asking while the server says it is still
-   * indexing and the answer is empty.
-   *
-   * The shape matters: a non-empty answer returns on the first pass, and so does
-   * an empty one from a server that reports itself ready. Only the combination
-   * "empty AND the server SAYS it is indexing" waits — which is the one case
-   * where today's answer is simply wrong.
-   *
-   * A server that reports nothing ('unknown') is deliberately NOT retried. We
-   * have no evidence it is busy, and blindly re-asking cost a measured 5.2s on a
-   * genuinely empty clangd query instead of 0.23s. The caller is told the answer
-   * is inconclusive instead — see indexCaveat() — which is what we actually know.
-   */
-  async requestIndexed(method, params, timeout) {
-    let result = await this.request(method, params, timeout);
-    if (!isEmptyLspResult(result) || !INDEX_DEPENDENT_METHODS.has(method)) {
-      return result;
-    }
-    const deadline = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
-    let backoff = 150;
-    while (this.indexState === "indexing" && Date.now() < deadline) {
-      await sleep(Math.min(backoff, Math.max(0, deadline - Date.now())));
-      backoff = Math.min(backoff * 2, 1e3);
-      result = await this.request(method, params, timeout);
-      if (!isEmptyLspResult(result)) {
-        return result;
-      }
-    }
-    return result;
-  }
-  /**
    * Send a request to the server (single attempt)
    */
   async sendRequestOnce(method, params, timeout) {
@@ -1432,77 +1389,6 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
     return langMap[ext] || ext;
   }
   /**
-   * Convert file path to URI and ensure document is open
-   */
-  async prepareDocument(filePath) {
-    await this.openDocument(filePath);
-    return this.toServerUri(fileUri(filePath));
-  }
-  // LSP Request Methods
-  /**
-   * Get hover information at a position
-   */
-  async hover(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/hover", {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Go to definition
-   */
-  async definition(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/definition", {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Go to implementation
-   */
-  async implementation(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.requestIndexed("textDocument/implementation", {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Find all references
-   */
-  async references(filePath, line, character, includeDeclaration = true) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.requestIndexed("textDocument/references", {
-      textDocument: { uri },
-      position: { line, character },
-      context: { includeDeclaration }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Get document symbols
-   */
-  async documentSymbols(filePath) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/documentSymbol", {
-      textDocument: { uri }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Search workspace symbols
-   */
-  async workspaceSymbols(query) {
-    this.syncWithDisk();
-    const result = await this.requestIndexed("workspace/symbol", { query });
-    return this.translateIncomingPayload(result);
-  }
-  /**
    * Get diagnostics for a file
    */
   getDiagnostics(filePath) {
@@ -1605,7 +1491,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * and a server that has not looked yet both produce. This separates the two,
    * so a caller can decline to claim "clean" rather than guess. It is about
    * diagnostics specifically, unlike indexState, which describes the
-   * workspace-wide index that reference/implementation queries depend on.
+   * workspace-wide index.
    */
   diagnosticsAnswered(filePath) {
     return this.diagnosticsAnsweredFor.has(fileUri(filePath));
@@ -1812,100 +1698,6 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
       });
       this.diagnosticWaiters.set(uri, existing);
     });
-  }
-  /**
-   * Prepare rename (check if rename is valid)
-   */
-  async prepareRename(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    try {
-      const result = await this.request("textDocument/prepareRename", {
-        textDocument: { uri },
-        position: { line, character }
-      });
-      if (!result) return null;
-      return "range" in result ? result.range : result;
-    } catch {
-      return null;
-    }
-  }
-  /**
-   * Rename a symbol
-   */
-  async rename(filePath, line, character, newName) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/rename", {
-      textDocument: { uri },
-      position: { line, character },
-      newName
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Get code actions
-   */
-  async codeActions(filePath, range, diagnostics = []) {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request("textDocument/codeAction", {
-      textDocument: { uri },
-      range,
-      context: { diagnostics }
-    });
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Resolve the call-hierarchy symbol at a position, leaving URIs untranslated.
-   *
-   * The raw item is what has to go back to the server on the follow-up request:
-   * translateIncomingPayload rewrites `uri` to the host namespace, and a
-   * container-hosted server would not recognise a host URI it never issued.
-   */
-  async prepareCallHierarchyRaw(filePath, line, character) {
-    const uri = await this.prepareDocument(filePath);
-    return this.requestIndexed("textDocument/prepareCallHierarchy", {
-      textDocument: { uri },
-      position: { line, character }
-    });
-  }
-  /**
-   * Resolve the call-hierarchy item(s) at a position.
-   */
-  async prepareCallHierarchy(filePath, line, character) {
-    const result = await this.prepareCallHierarchyRaw(filePath, line, character);
-    return this.translateIncomingPayload(result);
-  }
-  /**
-   * Find the callers of the symbol at a position.
-   *
-   * Takes a position and re-prepares internally rather than accepting a
-   * CallHierarchyItem, even though that costs one extra round-trip against an
-   * already-open document. Two reasons, in order of weight:
-   *
-   *   1. CallHierarchyItem.data is server-defined opaque state. Clients are
-   *      pooled and evicted after IDLE_TIMEOUT_MS, so an item handed back later
-   *      can reach a *different* server process than the one that minted it.
-   *      A position always means the same thing; an opaque blob does not.
-   *   2. A caller that has to thread JSON from one tool call into the next will
-   *      eventually thread it wrong, and a malformed item fails as an obscure
-   *      server error rather than as "no symbol there".
-   */
-  async incomingCalls(filePath, line, character) {
-    const items = await this.prepareCallHierarchyRaw(filePath, line, character);
-    const item = items?.[0];
-    if (!item) return null;
-    const result = await this.requestIndexed("callHierarchy/incomingCalls", { item });
-    return this.translateIncomingPayload({ item, calls: result ?? [] });
-  }
-  /**
-   * Find what the symbol at a position calls. Position-based for the same
-   * reasons as incomingCalls().
-   */
-  async outgoingCalls(filePath, line, character) {
-    const items = await this.prepareCallHierarchyRaw(filePath, line, character);
-    const item = items?.[0];
-    if (!item) return null;
-    const result = await this.requestIndexed("callHierarchy/outgoingCalls", { item });
-    return this.translateIncomingPayload({ item, calls: result ?? [] });
   }
   getServerWorkspaceRoot() {
     return this.devContainerContext?.containerWorkspaceRoot ?? this.workspaceRoot;

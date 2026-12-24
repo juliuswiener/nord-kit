@@ -35,9 +35,9 @@ const DAY = 86400;
 // git child processes (77-82 of ~93 s), so process.cpuUsage() alone would miss it; utime,
 // stime, cutime and cstime of /proc/self/stat (ticks of 1/100 s) cover process and the
 // children it waited for. null without /proc: the caller falls back to the wall clock.
-// ponytail: absolute budget, ~1.35x of the 93-112 CPU s measured on 2196 commits; it grows
-// with orch_tui, so switch to CPU seconds per commit once the repo outgrows it.
-const CPU_BUDGET_S = 150;
+// Per commit, because orch_tui's history grows: 0.042-0.051 CPU s measured on 2196 commits (2026-11-09),
+// 0.037-0.045 on 4439 (2026-12-24, another machine, the higher one under load 24).
+const CPU_BUDGET_PER_COMMIT_S = 0.068;
 function cpuSeconds() {
   try {
     const s = fs.readFileSync("/proc/self/stat", "utf8");
@@ -222,7 +222,8 @@ const SECTIONS = {
     const wall = (Date.now() - t0) / 1000;
     const cpu = c0 === null ? wall : cpuSeconds() - c0;
     console.log(`echt: ${cpu.toFixed(1)} CPU s, ${wall.toFixed(1)} s wall${c0 === null ? " (no /proc: wall clock decides)" : ""}`);
-    check(`echt: full build on orch_tui under ${CPU_BUDGET_S} CPU s`, cpu < CPU_BUDGET_S, `${cpu}s cpu, ${wall}s wall`);
+    const commits = Object.keys(ov.commits).length, budget = commits * CPU_BUDGET_PER_COMMIT_S;
+    check(`echt: full build on orch_tui under ${CPU_BUDGET_PER_COMMIT_S} CPU s per commit`, cpu < budget, `${cpu}s cpu, ${wall}s wall, ${commits} commits, budget ${budget.toFixed(1)}s`);
     check("echt: 94cab77 is in the overlay with Deliver", Object.entries(ov.commits)
       .some(([sha, c]) => sha.startsWith("94cab77") && c.syms.includes("internal/agent/agent.go#Deliver")));
     const p = cc.pair(ov, "agent_agent_deliver", "agent_agent_interrupt");

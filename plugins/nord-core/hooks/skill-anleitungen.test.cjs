@@ -4,7 +4,8 @@
 //
 // Review r-skills-rest (2026-12-24). An agent follows a skill to the letter, so the cases take the command or the
 // script block OUT of the text and run it: git blocks in a probe repo, tmux commands against a server of our own,
-// Workflow scripts under workflow-harness.cjs with a stub agent(). V1 and V3 read phrases; that is all a table allows.
+// Workflow scripts under workflow-harness.cjs with a stub agent(). V1, V3, N11, N17 and N19..N22 read phrases; that is all
+// a table or a rule allows.
 //
 // ponytail: a case shows that the command is right, not that an agent runs it.
 
@@ -205,6 +206,182 @@ const A11Y_SRC = block(A11Y, "javascript");
         /^%\d+$/.test(id) && kill.code === 0 && mux("tmux list-panes -a -F '#{session_name}'").out.trim() === "user", [JSON.stringify(kill), inPane.slice(-200)]);
     } finally { mux("tmux kill-server"); fs.rmSync(sock, { recursive: true, force: true }); }
   }
+
+  // ---- N1..N16: the texts of review --lens a11y, --scope repo --deep and --scope diff --deep (review r-skills-ende, 2026-12-24) ----
+  // No case reaches the network: `npx` and `nw` are shims that write where the real tools write and note how they were called.
+  const TOOL = read("review/references/lens-a11y/tooling.md");
+  const LIST = read("review/references/lens-a11y/wcag-bitv-checklist.md");
+  const LANE = read("review/references/repo-deep/security-lane.md");
+  const MODES = read("review/references/diff-deep/modes.md");
+  const shims = path.join(TMP, "shims");
+  const calls = path.join(TMP, "calls.log");
+  put(calls);
+  put(path.join(shims, "npx"), `#!/bin/bash
+echo "npx $*" >> '${calls}'
+for a in "$@"; do
+  case "$prev" in --save|-s) save=$a;; --dir|-d) dir=$a;; esac
+  case "$a" in --output-path=*) out=\${a#*=};; esac
+  prev=$a
+done
+[ -z "$save" ] || { mkdir -p "\${dir:-.}"; echo '{}' > "\${dir:-.}/$save"; }
+[ -z "$out" ] || echo '{}' > "$out"
+echo '{}'
+`);
+  put(path.join(shims, "nw"), `#!/bin/bash\necho "nw $*" >> '${calls}'\nmkdir -p "\${3:-./pixel-tiles}" && echo x > "\${3:-./pixel-tiles}/1.jpg"\n`);
+  for (const f of ["npx", "nw"]) fs.chmodSync(path.join(shims, f), 0o755);
+  const shimmed = { PATH: `${shims}:${process.env.PATH}`, CLAUDE_PLUGIN_ROOT: "", HOME: path.join(TMP, "user-home") };
+  const mdFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? mdFiles(path.join(dir, e.name)) : /\.(md|js)$/.test(e.name) ? [path.join(dir, e.name)] : []);
+  const REVIEW = path.join(ROOT, "skills/review");
+
+  // N1: a name nobody has registered can be registered by anybody, and `npx --yes` runs it. The list is what the registry had on 2026-12-24.
+  const known = ["http-server", "@axe-core/cli", "pa11y", "lighthouse", "skills"];
+  const packages = mdFiles(path.join(ROOT, "skills")).flatMap((f) => [...fs.readFileSync(f, "utf8").matchAll(/\bnpx\s+(?:-\S+\s+)*(@?[\w][\w./-]*)/g)].map((m) => ({ f: path.relative(ROOT, f), p: m[1] })));
+  kase("N1", "no skill text calls a package through npx that is not on the list of packages known to exist",
+    packages.length > 0 && packages.every((x) => known.includes(x.p)), packages.filter((x) => !known.includes(x.p)).map((x) => `${x.f}: ${x.p}`));
+  const pair = block(section(TOOL, "## Contrast", "\n## "), "bash");
+  const ratio = (a, b) => sh(pair.replace(/"#[0-9a-fA-F]{6}" "#[0-9a-fA-F]{6}"/, `"${a}" "${b}"`), TMP, shimmed).out.trim();
+  const n2 = [ratio("#333333", "#ffffff"), ratio("#ffffff", "#767676"), ratio("#058a24", "#ffffff")];
+  kase("N2", "tooling.md: the contrast command prints the ratio, in either order, and cuts it off: 4.499 is 4.49 and fails 4.5",
+    n2.join() === "12.63,4.54,4.49", [JSON.stringify(n2)]);
+
+  // N3: run every command of the tool gate in a project that has a pa11y configuration
+  const proj = path.join(TMP, "proj");
+  const scratch = path.join(TMP, "scratch");
+  fs.mkdirSync(scratch);
+  put(path.join(proj, "pa11y.json"), '{"ignore":["notice"]}\n');
+  const blocks = [...TOOL.matchAll(/```bash\n([\s\S]*?)\n```/g)].map((m) => m[1]).filter((b) => /\bnpx\b|\bnw\b/.test(b));
+  const ran = blocks.map((b) => sh(b.split("<URL>").join("http://page.example/").split("<scratch>").join(scratch), proj, shimmed));
+  const left = fs.readdirSync(proj).join();
+  const conf = fs.readFileSync(path.join(proj, "pa11y.json"), "utf8");
+  const reports = fs.readdirSync(scratch).sort();
+  const noted = lines(fs.readFileSync(calls, "utf8"));
+  kase("N3", "tooling.md: the commands of the tool gate leave the project and its pa11y.json as they were; the reports are in the scratch directory",
+    blocks.length > 0 && ran.every((r) => r.code === 0) && left === "pa11y.json" && conf.includes("notice") && ["axe", "pa11y", "lh"].every((n) => reports.some((r) => r.startsWith(n))),
+    [`in the project: ${left} ; pa11y.json: ${JSON.stringify(conf)} ; in the scratch directory: ${reports.join() || "(nothing)"} ; exit codes ${ran.map((r) => r.code)}`]);
+  const axe = noted.filter((c) => c.includes("@axe-core/cli"));
+  kase("N4", "tooling.md: every axe command asks for the wcag22aa rules, which are off without the tag (target-size is one)",
+    axe.length > 0 && axe.every((c) => /--tags \S*\bwcag22aa\b/.test(c)), axe);
+  const tilesAt = section(TOOL, "## Rendered tiles", "\n## ");
+  kase("N5", "tooling.md: `nw` is called by its name, writes the tiles to the scratch directory, and a machine without it is a gap, not a pass",
+    noted.some((c) => c.startsWith(`nw pixel http://page.example/ ${scratch}`)) && !TOOL.includes("CLAUDE_PLUGIN_ROOT") && /command -v nw/.test(tilesAt) && /coverage_gap/.test(tilesAt),
+    [`calls: ${noted.filter((c) => c.startsWith("nw")).join(" | ") || "(none)"}`, flat(tilesAt).slice(0, 400)]);
+
+  // N6: the server. The folder the command runs in holds another page of the same name.
+  const serve = section(TOOL, "## Get a rendered page first", "\n## ");
+  const start = block(serve, "bash");
+  const site = path.join(TMP, "site");
+  const other = path.join(TMP, "other");
+  put(path.join(site, "p.html"), "<p>right</p>\n");
+  put(path.join(other, "p.html"), "<p>wrong</p>\n");
+  const port = await new Promise((done) => { const s = require("net").createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => done(p)); }); });
+  const up = (dir) => sh(start.split("8080").join(String(port)).split("<dir>").join(dir).split("<file>").join("p.html").split("<scratch>").join(scratch), other, shimmed);
+  const pids = new Set();
+  const pidOf = (r) => { const m = /\bpid (\d+)/.exec(r.out); if (m) pids.add(Number(m[1])); return m ? m[1] : ""; };
+  const get = (host) => sh(`curl -s -m 5 http://${host}:${port}/p.html`, TMP);
+  try {
+    const first = up(site);
+    const pid = pidOf(first);
+    const served = get("127.0.0.1").out;
+    const elsewhere = get("127.0.0.2"); // the same machine, another address: a server on all interfaces answers here
+    kase("N6", "tooling.md: the server command serves <dir> and not the current folder, answers 200, prints its pid, and listens on 127.0.0.1 only",
+      first.code === 0 && /\b200\b/.test(first.out) && pid !== "" && served.includes("right") && elsewhere.code !== 0,
+      [JSON.stringify(first), `served: ${JSON.stringify(served)} ; 127.0.0.2: exit ${elsewhere.code}`]);
+    const second = up(other); // the port is taken by a server of another folder
+    pidOf(second);
+    kase("N7", "tooling.md: if another server holds the port, the command fails instead of passing off the foreign page as the one under review",
+      start !== "" && first.code === 0 && second.code !== 0, [JSON.stringify(second)]);
+    const stop = (/`(kill [^`]*)`/.exec(serve) || [, ""])[1];
+    const stopped = sh(stop.replace("<pid>", pid), TMP);
+    const gone = pid !== "" && (() => { for (let i = 0; i < 30; i++) { if (get("127.0.0.1").code !== 0) return true; sh("sleep 0.1"); } return false; })();
+    kase("N8", "tooling.md: the server is stopped by its pid; the npx variant is bound to 127.0.0.1 too", stop !== "" && stopped.code === 0 && gone && /http-server <dir> [^`]*-a 127\.0\.0\.1/.test(serve), [`${stop || "(no kill command)"} ; port free again: ${gone}`]);
+  } finally { for (const p of pids) { try { process.kill(p); } catch { /* already gone */ } } }
+
+  // N9: WCAG 2.2, every criterion of level A and AA (https://www.w3.org/TR/WCAG22/, read 2026-12-24). 4.1.1 is obsolete and removed.
+  const A = "1.1.1 1.2.1 1.2.2 1.2.3 1.3.1 1.3.2 1.3.3 1.4.1 1.4.2 2.1.1 2.1.2 2.1.4 2.2.1 2.2.2 2.3.1 2.4.1 2.4.2 2.4.3 2.4.4 2.5.1 2.5.2 2.5.3 2.5.4 3.1.1 3.2.1 3.2.2 3.2.6 3.3.1 3.3.2 3.3.7 4.1.2".split(" ");
+  const AA = "1.2.4 1.2.5 1.3.4 1.3.5 1.4.3 1.4.4 1.4.5 1.4.10 1.4.11 1.4.12 1.4.13 2.4.5 2.4.6 2.4.7 2.4.11 2.5.7 2.5.8 3.1.2 3.2.3 3.2.4 3.3.3 3.3.4 3.3.8 4.1.3".split(" ");
+  const official = [...A.map((n) => `${n} A`), ...AA.map((n) => `${n} AA`)].sort();
+  const entries = [...section(LIST, "## Principle 1", "## Bürgernähe").matchAll(/\*\*(★ )?(\d\.\d\.\d+) [^*]*\((A{1,3})\)\*\*/g)].map((m) => ({ star: !!m[1], sc: `${m[2]} ${m[3]}` }));
+  const listed = entries.map((e) => e.sc).sort();
+  kase("N9", `wcag-bitv-checklist.md: the ${official.length} criteria of WCAG 2.2 A and AA, each once, each with its level, none besides`,
+    official.length === 55 && listed.join() === official.join(), [`missing: ${official.filter((x) => !listed.includes(x)).join(", ") || "-"} ; not in WCAG 2.2 A/AA: ${listed.filter((x) => !official.includes(x)).join(", ") || "-"}`]);
+  const stars = entries.filter((e) => e.star).map((e) => e.sc.split(" ")[0]).sort().join();
+  kase("N10", "wcag-bitv-checklist.md: the star is on the six A/AA criteria that are new in 2.2 and on no other", stars === "2.4.11,2.5.7,2.5.8,3.2.6,3.3.7,3.3.8", [stars]);
+  const law = flat(section(LIST, "# WCAG 2.2 AA", "## Principle 1"));
+  kase("N11", "wcag-bitv-checklist.md: BITV 2.0 binds the federal bodies and names no standard itself; the version of EN 301 549 that counts is V3.2.1 with WCAG 2.1 AA, dated",
+    /§ 12a BGG/.test(law) && /V3\.2\.1/.test(law) && /WCAG 2\.1 AA/.test(law) && /2026-12/.test(law) && !/German public bodies are bound|BITV 2\.0\*\*, which references|required under the/.test(law), [law]);
+  const tool = section(LIST, "| Tool-decidable", "\n\n").split("\n").pop().split("|");
+  kase("N12", "wcag-bitv-checklist.md: 1.4.11 is a judgement and duplicate IDs are not tool-decidable, because axe has no active rule for either",
+    tool.length > 2 && !/1\.4\.11|duplicate/i.test(tool[1]) && /1\.4\.3/.test(tool[1]) && /1\.4\.11/.test(tool[2]), tool);
+
+  // N13: the agent sits in the project under review: a file of a skill is out of its reach unless the prompt says how to get to the skill's folder.
+  const prompts = [];
+  const note = (answer) => async (p, opts) => { prompts.push({ label: opts.label, p }); return answer(opts.label); };
+  const f = { title: "t", detail: "d", where: "x", severity: "high", confidence: "high", file: "a.js", line: 1 };
+  await runScript(DEEP_SRC, { target: "x" }, note((l) => l.startsWith("review:") ? { findings: [f] } : held));
+  await runScript(A11Y_SRC, { target: "x" }, note((l) => l.startsWith("review:") ? { findings: [f] } : held));
+  const vitals = { archetype: "frontend", languages: [], loc: 1, demographics: { contributors_90d: 1 } };
+  await runScript(read("review/references/repo-deep/audit.workflow.js"), { path: "/no/such/repo", extraLanes: ["a11y", "bundle", "i18n", "compliance", "ml", "embedded"] },
+    note((l) => l === "vitals" ? vitals : l.startsWith("find:") ? { lane: l.slice(5), summary: "s", findings: [], skipped: [] } : l === "blast-radius" ? { hotspots: [] } : { summary_markdown: "# s" }));
+  const own = mdFiles(path.join(ROOT, "skills")).map((x) => path.relative(path.join(ROOT, "skills"), x)).filter((x) => x.includes("/references/"));
+  const refs = prompts.flatMap(({ label, p }) => p.split("\n").flatMap((line) => [...line.matchAll(/[\w./-]+\.(?:md|js)\b/g)].map((m) => m[0])
+    .filter((name) => own.some((x) => x.endsWith(`/${name.replace(/^(\.\.?\/)+/, "")}`))).map((name) => ({ label, name, line }))));
+  const reach = (r) => { const s = /skill `nord-core:([\w-]+)`/.exec(r.line); return !!s && /under the base directory it names/.test(r.line) && own.includes(`${s[1]}/${r.name}`); };
+  const wants = [["find:security", "references/repo-deep/security-lane.md"], ...["perceivable", "operable", "understandable", "robust"].map((k) => [`review:${k}`, "references/lens-a11y/wcag-bitv-checklist.md"])];
+  kase("N13", "every prompt under review/ that names a file of a skill says which skill to load and gives the path under its base directory; the security lane gets security-lane.md, the four WCAG lenses the checklist",
+    refs.every(reach) && wants.every(([l, n]) => refs.some((r) => r.label === l && r.name === n)),
+    [...refs.filter((r) => !reach(r)).map((r) => `out of reach: ${r.label} ${r.name}`), ...wants.filter(([l, n]) => !refs.some((r) => r.label === l && r.name === n)).map(([l, n]) => `not named: ${l} ${n}`)]);
+
+  // N14..N16: security-lane.md
+  const hunt = (d) => { const b = block(section(LANE, "1. **Git-history", "2. **"), "bash"); return b === "" ? { code: null, out: "", err: "no ```bash block in item 1" } : sh(b, d, { LANG: "C.UTF-8", LC_ALL: "C.UTF-8" }); };
+  const KEY = `AKIA${"Q".repeat(16)}`; // built here, so that no scanner takes this file for a leak
+  const PEM = `-----BEGIN OPENSSH PRIVATE ${"KEY"}-----`;
+  const vault = repo("secrets", `git checkout -qb side && printf 'gr\\374n\\n' > latin1.txt && git add latin1.txt && git commit -qm latin && echo 'id = "${KEY}"' > a.cfg && git add a.cfg && git commit -qm in && git rm -q a.cfg && git commit -qm out
+    git checkout -q main && git checkout -qb keys && echo '${PEM}' > k.pem && git add k.pem && git commit -qm k && git checkout -q main
+    git checkout -qb m1 && echo a > m.txt && git add m.txt && git commit -qm m1 && git checkout -q main && git merge -q --no-ff --no-commit m1 && echo 'api_key = evil-merge' > e.cfg && git add e.cfg && git commit -qm merge`);
+  const found = hunt(path.join(TMP, "secrets"));
+  const none = hunt(path.join(TMP, "clean"));
+  put(path.join(TMP, "norepo/x"));
+  const broken = hunt(path.join(TMP, "norepo"));
+  kase("N14", "security-lane.md: the history search finds an AWS key deleted on another branch, a private key, and a secret that came in with a merge commit; no hit is exit 0 without output, and a git error is an error",
+    vault.code === 0 && found.code === 0 && found.out.includes(KEY) && found.out.includes(PEM) && found.out.includes("evil-merge") && none.code === 0 && none.out === "" && broken.code !== null && broken.code !== 0,
+    [`found: ${JSON.stringify(found).slice(0, 300)}`, `nothing there: ${JSON.stringify(none)}`, `no repository: exit ${broken.code} ${broken.err.slice(0, 120)}`]);
+  const now = block(section(LANE, "2. **Current-code", "3. **"), "bash");
+  put(path.join(TMP, "tree2/src/a.cfg"), `id = "${KEY}"\n${PEM}\n`);
+  put(path.join(TMP, "tree2/node_modules/x/b.cfg"), `id = "${KEY}"\n`);
+  const cur = sh(now, path.join(TMP, "tree2"));
+  kase("N15", "security-lane.md: the search in the current code finds both kinds of key and leaves node_modules out", now !== "" && lines(cur.out).length === 2 && cur.out.includes(KEY) && cur.out.includes(PEM), [JSON.stringify(cur)]);
+  const inject = section(LANE, "3. **Structural", "4. **");
+  if (spawnSync("ast-grep", ["--version"]).status !== 0) { skipped++; console.log("skip N16 ast-grep is not installed"); } else {
+    const probe = ['cp.exec("ls " + dir);', "exec(`ls ${dir}`);", 'db.query("SELECT " + id);', "db.query(`SELECT ${id}`, cb);", "query(sql + id);", "el.innerHTML = name;"];
+    put(path.join(TMP, "probe/p.js"), probe.join("\n") + "\n");
+    const patterns = [...inject.matchAll(/`([^`]*\$[^`]*)`/g)].map((m) => m[1]).filter((p) => /exec|query|innerHTML/.test(p));
+    const hit = new Set(patterns.flatMap((p) => { const r = spawnSync("ast-grep", ["run", "-p", p, "-l", "js", "--json=compact", "p.js"], { cwd: path.join(TMP, "probe"), encoding: "utf8" }); return JSON.parse(r.stdout || "[]").map((m) => m.range.start.line); }));
+    kase("N16", "security-lane.md: the ast-grep patterns match method calls and template strings, not only a bare call with one `+`",
+      hit.size === probe.length, [`patterns: ${patterns.join(" | ")}`, `missed: ${probe.filter((_, i) => !hit.has(i)).join(" | ")}`]);
+  }
+  // N17..N18: phrases; the audit tools and their databases need the network
+  const deps = flat(section(LANE, "4. **Dependency audit**", "5. **"));
+  const lane4 = (prompts.find((x) => x.label === "find:deps") || { p: "" }).p;
+  const bare = (t) => /`pip-audit`(?! (gives|and `govulncheck` give))/.test(t);
+  kase("N17", "security-lane.md and the dependency lane: pip-audit gets the project as its target, a hit without a severity is reported as unrated, a missing tool goes into `skipped`, and the untrusted tree is named",
+    [deps, flat(section(lane4, "## Lane: Dependencies", "\0"))].every((t) => /pip-audit -r/.test(t) && !bare(t) && /unrated/.test(t) && /skipped/.test(t) && /trust/.test(t)), [deps, flat(section(lane4, "## Lane: Dependencies", "\0")).slice(0, 700)]);
+  // OWASP Top 10:2025, https://owasp.org/Top10/2025/, read 2026-12-24
+  const top = ["Broken Access Control", "Security Misconfiguration", "Software Supply Chain Failures", "Cryptographic Failures", "Injection", "Insecure Design", "Authentication Failures", "Software or Data Integrity Failures", "Security Logging and Alerting Failures", "Mishandling of Exceptional Conditions"];
+  const a01 = [...LANE.matchAll(/^\s*- (A\d\d) ([^—(]+?)(?: \([^)]*\))? —/gm)].map((m) => `${m[1]} ${m[2]}`);
+  kase("N18", "security-lane.md: the list is the OWASP Top 10:2025 and says so; repo-deep.md names the same edition",
+    a01.join() === top.map((t, i) => `A${String(i + 1).padStart(2, "0")} ${t}`).join() && /OWASP Top 10:2025/.test(LANE) && /OWASP Top 10:2025/.test(read("review/references/repo-deep.md")), [a01.join(" | ")]);
+
+  // N19..N21: the verdict and the flags of --scope diff --deep; N22 the spec template
+  const hold = flat(section(MODES, "- **HOLD**", "\n\n"));
+  const api = flat(section(MODES, "## API-Contract Review", "\0"));
+  kase("N19", "modes.md and diff.md: HOLD and an appended CRITICAL mean REQUEST CHANGES",
+    /REQUEST CHANGES/.test(hold) && /REQUEST CHANGES/.test(api.slice(api.indexOf("Flag any breaking change"))) && /HOLD/.test(row("REQUEST CHANGES")), [hold, api.slice(-300), row("REQUEST CHANGES")]);
+  const planMode = flat(section(MODES, "## --plan Mode Protocol", "**Step 1"));
+  kase("N20", "modes.md --plan: checks every claim against the source first, by Phase 2 of plan.md", /every claim/i.test(planMode) && /`plan\.md`/.test(planMode) && /Phase 2/.test(planMode) && /## Phase 2 — Verify every claim/.test(read("review/references/plan.md")), [planMode]);
+  const fixes = [...mdFiles(REVIEW), path.join(ROOT, "hooks/nord-router.js"), path.resolve(ROOT, "../../README.md")]
+    .flatMap((x) => fs.readFileSync(x, "utf8").split("\n").filter((l) => /--fix\b/.test(l.replace(/eslint --fix/g, ""))).map((l) => `${path.relative(ROOT, x)}: ${l.slice(0, 160)}`));
+  kase("N21", "review is read-only: no text of the skill, the router or the README offers a --fix", fixes.length === 0, fixes);
+  kase("N22", "spec-template.md has a place for the `pending approval` that spec.md Phase 5 asks for", /^- .*pending approval/m.test(read("plan/references/spec/spec-template.md")) && /Mark spec `pending approval`/.test(read("plan/references/spec.md")));
 
   console.log(`${total} cases, ${red} red, ${skipped} skipped`);
   fs.rmSync(TMP, { recursive: true, force: true });

@@ -26,7 +26,6 @@ export const TOOL_CATEGORIES = {
   // The kill switch `NORD_DISABLE_TOOLS=memory` therefore means something else
   // than it did — it now removes the write path into claude-mem's observations.
   MEMORY: 'memory',
-  DOCS: 'docs',
   INTEROP: 'interop',
   CODEX: 'codex',
   GEMINI: 'gemini',

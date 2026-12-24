@@ -12,7 +12,6 @@ export const DISABLE_TOOLS_GROUP_MAP: Record<string, ToolCategory> = {
   'custom': TOOL_CATEGORIES.CUSTOM,
   'bash': TOOL_CATEGORIES.CUSTOM,
   'memory': TOOL_CATEGORIES.MEMORY,
-  'docs': TOOL_CATEGORIES.DOCS,
   'interop': TOOL_CATEGORIES.INTEROP,
   'codex': TOOL_CATEGORIES.CODEX,
   'gemini': TOOL_CATEGORIES.GEMINI,

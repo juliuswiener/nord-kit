@@ -21,7 +21,6 @@ import { astTools } from '../tools/ast-tools.js';
 import { pythonReplTool } from '../tools/python-repl/tool.js';
 import { customTools } from '../custom/index.js';
 import { claudeMemTools } from '../tools/claude-mem-tools.js';
-import { getDocsTools } from '../tools/docs/index.js';
 import { TOOL_CATEGORIES, type ToolCategory } from '../constants/index.js';
 import { filterDisabledTools, tagCategory } from './disable-tools.js';
 import { z } from 'zod';
@@ -51,8 +50,6 @@ export const allTools: ToolDef[] = [
   { ...(pythonReplTool as unknown as ToolDef), category: TOOL_CATEGORIES.PYTHON },
   ...tagCategory(customTools as unknown as ToolDef[], TOOL_CATEGORIES.CUSTOM),
   ...tagCategory(claudeMemTools as unknown as ToolDef[], TOOL_CATEGORIES.MEMORY),
-  // docs_chat alone here; docs_sources + docs_fetch only inside the agent it spawns.
-  ...(getDocsTools() as unknown as ToolDef[]),
 ];
 
 /** Tools currently enabled for standalone ListTools after NORD_DISABLE_TOOLS filtering. */

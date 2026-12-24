@@ -13,8 +13,8 @@ const outfile = '../bridge/mcp-server.cjs';
 // Ensure output directory exists
 await mkdir('../bridge', { recursive: true });
 
-// Preamble: resolve global npm modules so externalized native packages
-// (like @ast-grep/napi) can be found when running from plugin cache
+// Preamble: puts the global npm modules on NODE_PATH. The bundle itself needs none of them any more,
+// but the shell tools pass NODE_PATH on, so a node command run in Bash finds what is installed globally.
 const banner = `
 // Resolve global npm modules for native package imports
 try {
@@ -49,7 +49,6 @@ const buildConfig = {
     'child_process', 'assert', 'module', 'net', 'tls',
     'dns', 'readline', 'tty', 'worker_threads',
     // Native modules that can't be bundled
-    '@ast-grep/napi',
     'better-sqlite3',
   ],
 };

@@ -2,7 +2,7 @@
 /**
  * Standalone MCP Server for NORD Tools
  *
- * This server exposes LSP, AST, and Python REPL tools via stdio transport
+ * This server exposes the shell tools and lsp_diagnostics via stdio transport
  * for discovery by Claude Code's MCP management system.
  *
  * Usage: node dist/mcp/standalone-server.js
@@ -16,7 +16,6 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import type { CallToolRequest, CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { registerStandaloneShutdownHandlers } from './standalone-shutdown.js';
-import { cleanupOwnedBridgeSessions } from '../tools/python-repl/bridge-manager.js';
 import { buildListToolsResponse, getEnabledTools } from './tool-registry.js';
 import { disconnectAll as disconnectAllLsp } from '../tools/lsp/index.js';
 import { startDiagSocket } from '../tools/lsp/diag-socket.js';
@@ -92,11 +91,6 @@ async function gracefulShutdown(signal: string): Promise<void> {
   // Started first so that slow cleanup below cannot eat into the kill's grace period.
   const commandsEnded = killForegroundCommands().catch(() => undefined);
 
-  try {
-    await cleanupOwnedBridgeSessions();
-  } catch {
-    // Best-effort — do not block exit
-  }
   try {
     await disconnectAllLsp();
   } catch {

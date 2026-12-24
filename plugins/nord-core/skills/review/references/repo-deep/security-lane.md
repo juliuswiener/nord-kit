@@ -4,7 +4,7 @@ The security lane's full mandate. The lane reads it first (`LANE_SECURITY` in `a
 
 **Read-only guard:** MUST NOT call Write or Edit; read and report only.
 
-Needs `ast_grep_search` in your tool list. In orch no role holds it: do not retry, use Grep, and say so in your report.
+The structural search needs a shell and the command `ast-grep`. If one is missing, use Grep and say so in your report.
 
 1. **Git-history secrets scan** — surfaces secrets committed and later removed, on every branch and in merge commits:
 
@@ -21,7 +21,7 @@ Needs `ast_grep_search` in your tool list. In orch no role holds it: do not retr
    ```
 
    In a finding, name file, line and kind of secret; never copy the value.
-3. **Structural injection patterns** — use `ast_grep_search` for multi-line calls and template literals that regex grep misses. A bare name does not match a method call, so run both forms: `exec($$$ARGS)`, `$OBJ.exec($$$ARGS)`, `query($$$ARGS)`, `$OBJ.query($$$ARGS)`, `$EL.innerHTML = $X`. The patterns list every such call; the finding is the one whose argument is put together from input, with `+` or in a template literal.
+3. **Structural injection patterns** — use the command `ast-grep run -p '<pattern>' -l <lang>` for multi-line calls and template literals that regex grep misses. A bare name does not match a method call, so run both forms: `exec($$$ARGS)`, `$OBJ.exec($$$ARGS)`, `query($$$ARGS)`, `$OBJ.query($$$ARGS)`, `$EL.innerHTML = $X`. The patterns list every such call; the finding is the one whose argument is put together from input, with `+` or in a template literal.
 4. **Dependency audit** — run what fits the project's manifests, in the project's directory: `npm audit`, `pip-audit -r requirements.txt` (`pip-audit .` for a `pyproject.toml`), `cargo audit`, `govulncheck ./...`. Without a target, pip-audit checks the active Python environment instead of the project. With one it resolves the packages and may build them, which runs their code: only on a tree you trust enough to install, else `skipped`. Report CRITICAL and HIGH. `pip-audit` and `govulncheck` give no severity: take it from the advisory; if that has none either, report the hit as `medium` with "unrated" in the title, do not drop it. A tool that is missing goes into `skipped`.
 5. **OWASP Top 10:2025 (A01–A10) full checklist** — every category evaluated, not just pattern-matched:
    - A01 Broken Access Control — authorization on every route, CORS configured; SSRF: URL validation, allowlists for outbound requests
@@ -65,5 +65,5 @@ Needs `ast_grep_search` in your tool list. In orch no role holds it: do not retr
 - Ran secrets scan (items 1 and 2) + dependency audit, or listed what did not run in `skipped`?
 - Every finding has: `file:line` + severity + OWASP category + exploitability + blast-radius + same-language secure-code example?
 - All findings self-tagged with remediation timeline (Immediate / 24h / 1w / 1mo / Backlog)?
-- Used `ast_grep_search` for structural injection patterns (not just grep)?
+- Used `ast-grep` for structural injection patterns (not just grep)?
 - Granular sub-checks completed (session-token entropy, file-upload type/size/content, secrets-not-logged, JSON encoding)?

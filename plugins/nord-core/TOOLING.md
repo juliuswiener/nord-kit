@@ -35,38 +35,26 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
   to catch. In `beforeAll` the same failure reports 2 failed / 16 skipped of 18 registered tests.
 - **Floor the COUNT and pin the NAMES.** The shipped surface went 49 (1.9.0) → 15 (1.14.2–1.17.0)
   → 0 (1.18.0+) and no test caught either transition; the floor said 33 while the truth was 55. A
-  floor catches mass loss, named assertions catch the one tool you cared about. Both, always.
+  floor catches mass loss, named assertions catch the one tool you cared about. `mcp/smoke.mjs` holds the
+  exact list (`TOOL_NAMES`), which is both.
 - **`schema`, never `inputSchema`.** Both servers read `.schema`, and it must be a Zod raw shape,
   not `z.object(...)`. A raw JSON-Schema object here is what took the registry down.
 - **One malformed tool must not take the registry down.** `zodToJsonSchema` now degrades to an
   empty schema instead of throwing, so the blast radius of a bad tool is that tool.
 - **A category IS a kill-switch blast radius.** `customTools` was tagged `PYTHON`, so
-  `NORD_DISABLE_TOOLS=python` silently dropped the shell along with `python_repl`. Name a category
-  for what you would want to turn off together, not for what the code imports. Verify with a set
-  difference, never a count: a count-only check is green when the wrong tool disappears.
+  `NORD_DISABLE_TOOLS=python` silently dropped the shell along with the Python tool of that time.
+  Name a category for what you would want to turn off together, not for what the code imports. Verify with
+  a set difference, never a count: a count-only check is green when the wrong tool disappears.
 - **An `external:` dependency has to exist on the machine, and at the pinned version.** The
-  plugin payload ships **no `node_modules`**. Anything listed in the build's `external:` array
-  (`@ast-grep/napi`, `better-sqlite3`, …) is resolved at runtime through the `NODE_PATH` that the
-  bundle's banner derives from `npm root -g`. Declaring it in `package.json` gets it into the
-  source repo's tree and nowhere else — measured 2026-08-10: `@ast-grep/napi@^0.31.0` was declared,
-  installed locally, and absent globally, so both AST tools answered `Cannot find package` on every
-  machine including this one.
+  plugin payload ships **no `node_modules`**. A package in the build's `external:` array is resolved
+  at runtime through the `NODE_PATH` that the bundle's banner derives from `npm root -g`. Declaring it
+  in `package.json` gets it into the source repo's tree and nowhere else. The bundle needs no such
+  package today; keep it that way. Measured 2026-08-10 on the structural search tools, removed since:
+  their package was declared, installed locally and absent globally, so both answered `Cannot find
+  package` on every machine. A later global version knew 5 languages instead of 24, and the tools
+  reported `No matches found`. A wrong version is worse than a missing one, because a missing one says so.
 
-  Pin the global install to the declared range. `npm install -g @ast-grep/napi` takes the latest,
-  and from 0.45 the grammars moved into separate `@ast-grep/lang-*` packages: 24 languages became
-  5. Go, Python and Rust then resolve to `undefined` — and the old code swallowed that per file and
-  reported `No matches found`. A wrong version is worse than a missing one, because a missing one
-  says so.
-
-  Prerequisites for this plugin, verified with `node -e "require('<pkg>')"` **from `/tmp` with
-  `NODE_PATH=$(npm root -g)`**, never from the repo — the repo's own `node_modules` will answer and
-  hide the gap:
-
-  ```
-  npm install -g @ast-grep/napi@0.31.1
-  ```
-
-- **The LSP tools ask docker only in a project with a `devcontainer.json`.** A container started
+- **`lsp_diagnostics` asks docker only in a project with a `devcontainer.json`.** A container started
   without one (`--override-config`) is not found by its label: name it in `NORD_LSP_CONTAINER_ID`.
 - **Two name forms, one per path. Never write both in one file.**
 
@@ -114,13 +102,9 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
 1. `(cd mcp && npm run smoke)` — record the BEFORE surface.
 2. `node scripts/plugin-copies-diff.mjs` — record existing drift, so new drift is distinguishable.
 3. Make the change in `mcp/src/`; add or update the named assertion for it.
-4. `(cd mcp && npm run typecheck)`. It ends with exit 2 and exactly ten lines `TS2307 Cannot find
-   module '@ast-grep/napi'`: the package is externalized and has no local `node_modules`, by design.
-   That is the only pre-existing noise; any other line is the finding. This must print nothing:
-   `(cd mcp && npm run typecheck 2>&1 | grep 'error TS' | grep -v "Cannot find module '@ast-grep/napi'")`.
-   The type-only files `src/tools/types.ts` and `src/tools/python-repl/types.ts` are erased from the
-   bundle, so the metafile closure of 2026-09-06 missed them; they are restored byte for byte from
-   `juliuswiener/nord-core` at `2e531ad` (2026-11-09).
+4. `(cd mcp && npm run typecheck)`. It ends with exit 0; every `error TS` line is a finding.
+   The type-only file `src/tools/types.ts` is erased from the bundle, so the metafile closure of
+   2026-09-06 missed it; it was restored from `juliuswiener/nord-core` at `2e531ad` (2026-11-09).
 5. `(cd mcp && npm run build)`. Then run the tests; they probe the built files, and this must print
    nothing: `for t in {mcp,hooks,scripts}/*.test.?js; do node $t >/dev/null 2>&1 || echo "RED: $t"; done`.
    The gate (`.orch-gate.json`) runs only `hooks/*.test.cjs`.
@@ -144,7 +128,7 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
 - Do NOT `git push` from nord-core.
 - Do NOT trust a green suite as evidence that a tool works. It says the code compiles and the unit
   behaves; it says nothing about whether the shipped server can answer.
-- Do NOT probe an `external:` dependency from inside the repo. `node -e "require('@ast-grep/napi')"`
+- Do NOT probe an `external:` dependency from inside the repo. `node -e "require('<pkg>')"`
   succeeds there via the local `node_modules` and says nothing about the deployed plugin, which has
   none. Probe from `/tmp` with `NODE_PATH=$(npm root -g)`, or against the cache bundle.
 - Do NOT read "0 calls" as "not wanted". Measured 2026-08-10: 7 calls to the structural search tools

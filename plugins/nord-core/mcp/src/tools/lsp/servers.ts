@@ -326,16 +326,6 @@ export function getServerForFile(filePath: string, workspaceRoot?: string): LspS
 }
 
 /**
- * Get all available servers (installed and not installed)
- */
-export function getAllServers(): Array<LspServerConfig & { installed: boolean }> {
-  return Object.values(LSP_SERVERS).map(config => ({
-    ...config,
-    installed: commandExists(config.command)
-  }));
-}
-
-/**
  * Get the appropriate server for a language
  */
 export function getServerForLanguage(language: string): LspServerConfig | null {

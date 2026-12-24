@@ -1,8 +1,8 @@
 /**
  * Shared Tool Definition Types
  *
- * Common interfaces for MCP tool definitions used across
- * state-tools, claude-mem-tools, and lsp-tools.
+ * Common interfaces for MCP tool definitions used by
+ * lsp-tools and the shell tools.
  */
 
 import { z } from 'zod';
@@ -16,7 +16,7 @@ import type { ToolCategory } from '../constants/index.js';
  * - description: Human-readable description for tool discovery
  * - schema: Zod schema defining input parameters
  * - handler: Async function that processes the tool call
- * - category: Tool category for filtering (lsp, ast, state, etc.)
+ * - category: Tool category for filtering (lsp, custom)
  */
 /**
  * MCP Tool Annotations per the MCP specification.

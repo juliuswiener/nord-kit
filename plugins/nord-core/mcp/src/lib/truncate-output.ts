@@ -2,8 +2,7 @@
  * Head+tail truncation for captured process output.
  *
  * Every other truncator in this repo keeps the head and drops the rest
- * (src/mcp/job-management.ts, python-repl's stderr cap,
- * src/lib/truncate-prompt.ts). For command output that is the wrong
+ * (src/mcp/job-management.ts, src/lib/truncate-prompt.ts). For command output that is the wrong
  * policy: stack traces, assertion diffs and test summaries live at the END, so
  * head-only truncation throws away the part that says what went wrong. The tail
  * therefore gets the larger share of the budget.
@@ -18,8 +17,7 @@
  * precedent in src/lib/payload-limits.ts.
  *
  * Not migrated here, but candidates to converge on this helper later:
- * src/mcp/job-management.ts, state-tools' cap,
- * python-repl/bridge-manager.ts:415. truncate-prompt.ts should stay head-only —
+ * src/mcp/job-management.ts, state-tools' cap. truncate-prompt.ts should stay head-only —
  * a prompt echo genuinely wants its beginning.
  */
 

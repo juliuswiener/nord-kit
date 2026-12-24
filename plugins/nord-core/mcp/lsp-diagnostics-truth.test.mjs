@@ -1,4 +1,4 @@
-// The LSP tools must never report "clean" (or a position) for a state they did not check.
+// lsp_diagnostics and the edit hook must never report "clean" for a state they did not check.
 // Run: node lsp-diagnostics-truth.test.mjs [--bundle <file>]   (needs tsc 7 on PATH)
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -74,21 +74,6 @@ function check(name, ok, got) {
   write('ak1/b.ts', 'export const val: number = 2;\n');
   t = await s.call('lsp_diagnostics', { file: a });
   check('1f a created dependency is found', /No diagnostics/.test(t), t);
-
-  const r = write('ak1/r.ts', 'export const v = 1;\nexport const w = v;\n');
-  const d = write('ak1/d.ts', 'import { v } from "./r";\nexport const q = v;\n');
-  t = await s.call('lsp_find_references', { file: r, line: 1, character: 13 });
-  check('1g references (control)', /Found 4 reference/.test(t), t);
-  write('ak1/r.ts', '// moved\n// moved\nexport const v = 1;\nexport const w = v;\nexport const z = v;\n');
-  t = await s.call('lsp_find_references', { file: r, line: 3, character: 13 });
-  check('1h references see the new text', /Found 5 reference/.test(t), t);
-  t = await s.call('lsp_goto_definition', { file: d, line: 2, character: 17 });
-  check('1i definition is on its new line', /r\.ts:3:/.test(t), t);
-  t = await s.call('lsp_rename', { file: r, line: 3, character: 13, newName: 'renamed' });
-  check('1j rename names the new positions', /5:18-5:19/.test(t), t);
-  write('ak1/d.ts', '\n\n\nimport { v } from "./r";\nexport const q = v;\n');
-  t = await s.call('lsp_rename', { file: r, line: 3, character: 13, newName: 'renamed' });
-  check('1k rename sees a changed file it had opened', /5:18-5:19/.test(t) && /4:10-4:11/.test(t), t);
   s.stop();
 }
 {
@@ -97,48 +82,6 @@ function check(name, ok, got) {
   let t = await s.call('lsp_diagnostics', { file: join(p, 'a.ts') });
   check('1l beyond the watch limit the answer says so', /watch limit/.test(t), t);
   s.stop();
-}
-// --- AK2: the tsc path never turns a failed run into "clean" ------------------------------
-{
-  const s = server();
-  const check_ = (d) => s.call('lsp_diagnostics_directory', { directory: d });
-  const clean = (t) => /check passed|All files are clean/.test(t);
-  const ok = project('tsc-ok', { 'a.ts': 'export const x = 1;\n' });
-  let t = await check_(ok);
-  check('2a clean project passes (control)', clean(t), t);
-  const types = project('tsc-types', { 'a.ts': 'export const x = 1;\n' });
-  write('tsc-types/tsconfig.json', '{"compilerOptions":{"strict":true,"noEmit":true,"types":["node"]}}');
-  t = await check_(types);
-  check('2b an error without a file is reported', !clean(t) && /TS2688/.test(t), t);
-  const two = project('tsc-two', {
-    'one/tsconfig.json': '{"compilerOptions":{"composite":true,"outDir":"out","types":["node"]}}',
-    'one/a.ts': 'export const x = 1;\n',
-    'two/tsconfig.json': '{"compilerOptions":{"composite":true,"outDir":"out","strict":true}}',
-    'two/a.ts': 'export const x: number = "a";\n',
-  });
-  write('tsc-two/tsconfig.json', '{"files":[],"references":[{"path":"./one"},{"path":"./two"}]}');
-  t = await check_(two);
-  check('2b2 and it is not lost beside an error in a file', /TS2322/.test(t) && /TS2688/.test(t), t);
-  const solution = project('tsc-ref', {
-    'app/tsconfig.json': '{"compilerOptions":{"composite":true,"strict":true,"outDir":"out"}}',
-    'app/a.ts': 'export const x: number = "a";\n',
-  });
-  write('tsc-ref/tsconfig.json', '// solution file\n{"files":[],"references":[{"path":"./app"}]}');
-  t = await check_(solution);
-  check('2c a solution file with references is really checked', !clean(t) && /TS2322/.test(t), t);
-  write('tsc-ref/app/a.ts', 'export const x: number = 1;\n');
-  t = await check_(solution);
-  check('2d and passes once the code is right', clean(t), t);
-  s.stop();
-
-  const bin = join(dir, 'no-tsc');
-  mkdirSync(bin);
-  for (const c of ['node', 'git', 'sh']) symlinkSync(execFileSync('sh', ['-c', `command -v ${c}`]).toString().trim(), join(bin, c));
-  const n = server({ PATH: bin });
-  write('tsc-ok/a.ts', 'export const x: number = "a";\n');
-  t = await n.call('lsp_diagnostics_directory', { directory: ok });
-  check('2e without tsc the answer is an error, not a pass', !clean(t) && /isError/.test(t) && /tsc/.test(t), t);
-  n.stop();
 }
 // --- Stand-ins for servers this machine does not have (yaml, rust-analyzer) --------------
 // One script, installed under the server's name. It reports every line holding "ERR".
@@ -252,28 +195,17 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   s.stop();
 }
 
-// --- AK4: the directory check without tsconfig -------------------------------------------
+// --- AK4: a file outside any tsconfig, and a server that stays silent about it -------------
 {
   const s = server(fakeEnv);
-  const ask = (d) => s.call('lsp_diagnostics_directory', { directory: d });
-  const passed = (t) => /check passed|No diagnostics found/.test(t);
   const bare = join(dir, 'bare');
   write('bare/a.ts', 'export const x: number = "a";\n');
   write('bare/m.mts', 'export const y: number = "a";\n');
   execFileSync('git', ['init', '-q', bare]);
-  let t = await s.call('lsp_diagnostics', { file: join(bare, 'a.ts') });
-  check('4a single file has the error (control)', /2322/.test(t), t);
-  t = await ask(bare);
-  check('4b the directory check finds it too, .mts included', /2 errors/.test(t) && /a\.ts/.test(t) && /m\.mts/.test(t), t);
-  write('bare/a.ts', 'export const x: number = 1;\n');
-  write('bare/m.mts', 'export const y: number = 1;\n');
-  t = await ask(bare);
-  check('4c and passes when both are right', passed(t) && /2 files/.test(t), t);
-  t = await ask(join(dir, 'gone'));
-  check('4d a missing directory is an error', !passed(t) && /isError/.test(t) && /gone/.test(t), t);
-  write('only-py/a.py', 'def f(:\n');
-  t = await ask(join(dir, 'only-py'));
-  check('4e no file checked is "nothing checked"', !passed(t) && /nothing checked/i.test(t), t);
+  for (const f of ['a.ts', 'm.mts']) {
+    const t = await s.call('lsp_diagnostics', { file: join(bare, f) });
+    check(`4a ${f} without a tsconfig has the error`, /2322/.test(t), t);
+  }
   s.stop();
 
   // Without a tsc on PATH the classic push server is used; this one may stay silent.
@@ -281,14 +213,14 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   mkdirSync(bin);
   for (const c of ['node', 'git', 'sh', 'which']) symlinkSync(execFileSync('sh', ['-c', `command -v ${c}`]).toString().trim(), join(bin, c));
   writeFileSync(join(bin, 'typescript-language-server'), FAKE, { mode: 0o755 });
-  const n = server({ PATH: bin });
+  const n = server({ PATH: bin, NORD_LSP_TIMEOUT_MS: '3000' });
   write('quiet/a.ts', '// SILENT\n');
   execFileSync('git', ['init', '-q', join(dir, 'quiet')]);
-  t = await n.call('lsp_diagnostics_directory', { directory: join(dir, 'quiet') });
-  check('4f a file the server never answered for is not counted as checked', !passed(t) && /incomplete|nothing checked/i.test(t) && /has not answered/.test(t), t);
+  const t = await n.call('lsp_diagnostics', { file: join(dir, 'quiet', 'a.ts') });
+  check('4f a file the classic server never answered for: not checked', !clean(t) && /not checked/i.test(t), t);
   n.stop();
 }
-// --- AK5: rustc's errors, and the whole new name in the rename preview --------------------
+// --- AK5: rustc's errors ------------------------------------------------------------------
 {
   const s = server(fakeEnv);
   const crate = (name, main) => project(name, { 'Cargo.toml': '[package]\nname = "x"\n', 'src/main.rs': main });
@@ -301,11 +233,6 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   check('5b what only rustc finds is reported', /rustc says ERR/.test(t), t);
   t = await ask(crate('nocheck', 'fn main() { ERR }\n'));
   check('5c cargo check never ran: not checked', !clean(t) && /not checked/i.test(t) && /rustc/.test(t), t);
-
-  const long = 'aNameThatIsMuchLongerThanFiftyCharactersSoThePreviewCutIt';
-  const r = project('rename', { 'r.ts': 'export const v = 1;\n' });
-  t = await s.call('lsp_rename', { file: join(r, 'r.ts'), line: 1, character: 13, newName: long });
-  check('5d the rename preview shows the whole new name', t.includes(`1:14-1:15: "${long}"`), t);
   s.stop();
 }
 // The edit hook asks the same clients through dist/.

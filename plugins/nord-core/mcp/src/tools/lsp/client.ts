@@ -129,31 +129,8 @@ export class LspResponseError extends Error {
   }
 }
 
-/** Methods whose answer is drawn from the crate-wide index rather than the open file.
- *
- * Measured against rust-analyzer on a cold crate: every method below returns an
- * empty result with no error until the index is built, while
- * textDocument/documentSymbol (purely syntactic) is correct immediately.
- * hover and definition are deliberately absent — they resolve from local context
- * within ~100ms, and an empty answer from them reads as "nothing at this
- * position", not as a claim about the whole codebase. */
-const INDEX_DEPENDENT_METHODS = new Set([
-  'textDocument/implementation',
-  'textDocument/references',
-  'textDocument/prepareCallHierarchy',
-  'callHierarchy/incomingCalls',
-  'callHierarchy/outgoingCalls',
-  'workspace/symbol'
-]);
-
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-/** An LSP result that carries no information: null, undefined, or an empty array. */
-function isEmptyLspResult(value: unknown): boolean {
-  if (value === null || value === undefined) return true;
-  return Array.isArray(value) && value.length === 0;
 }
 
 export function getLspRequestTimeout(
@@ -194,99 +171,12 @@ export interface Range {
   end: Position;
 }
 
-export interface Location {
-  uri: string;
-  range: Range;
-}
-
-export interface TextDocumentIdentifier {
-  uri: string;
-}
-
-export interface TextDocumentPositionParams {
-  textDocument: TextDocumentIdentifier;
-  position: Position;
-}
-
-export interface Hover {
-  contents: string | { kind: string; value: string } | Array<string | { kind: string; value: string }>;
-  range?: Range;
-}
-
 export interface Diagnostic {
   range: Range;
   severity?: number;
   code?: string | number;
   source?: string;
   message: string;
-}
-
-export interface DocumentSymbol {
-  name: string;
-  kind: number;
-  range: Range;
-  selectionRange: Range;
-  children?: DocumentSymbol[];
-}
-
-export interface SymbolInformation {
-  name: string;
-  kind: number;
-  location: Location;
-  containerName?: string;
-}
-
-export interface WorkspaceEdit {
-  changes?: Record<string, Array<{ range: Range; newText: string }>>;
-  documentChanges?: Array<{ textDocument: TextDocumentIdentifier; edits: Array<{ range: Range; newText: string }> }>;
-}
-
-export interface CodeAction {
-  title: string;
-  kind?: string;
-  diagnostics?: Diagnostic[];
-  isPreferred?: boolean;
-  edit?: WorkspaceEdit;
-  command?: { title: string; command: string; arguments?: unknown[] };
-}
-
-export interface CallHierarchyItem {
-  name: string;
-  kind: number;
-  detail?: string;
-  uri: string;
-  range: Range;
-  selectionRange: Range;
-  /** Server-defined opaque state. Only meaningful to the server that issued it. */
-  data?: unknown;
-}
-
-export interface CallHierarchyIncomingCall {
-  /** The caller. */
-  from: CallHierarchyItem;
-  /** Where inside `from` the call sites are. */
-  fromRanges: Range[];
-}
-
-export interface CallHierarchyOutgoingCall {
-  /** The callee. */
-  to: CallHierarchyItem;
-  /** Where inside the queried symbol the call sites are. */
-  fromRanges: Range[];
-}
-
-/**
- * A call-hierarchy answer plus the symbol it was answered for.
- *
- * `null` (no result) and `{ calls: [] }` are different answers: the first means
- * the position resolved to no symbol, the second means the symbol has no calls.
- * Collapsing them would make a still-indexing server look exactly like a leaf
- * function — measured against rust-analyzer, prepareCallHierarchy returns null
- * for ~2-3s after connect before returning the symbol.
- */
-export interface CallHierarchyResult<T> {
-  item: CallHierarchyItem;
-  calls: T[];
 }
 
 /**
@@ -862,43 +752,6 @@ export class LspClient {
   }
 
   /**
-   * Ask an index-dependent method, re-asking while the server says it is still
-   * indexing and the answer is empty.
-   *
-   * The shape matters: a non-empty answer returns on the first pass, and so does
-   * an empty one from a server that reports itself ready. Only the combination
-   * "empty AND the server SAYS it is indexing" waits — which is the one case
-   * where today's answer is simply wrong.
-   *
-   * A server that reports nothing ('unknown') is deliberately NOT retried. We
-   * have no evidence it is busy, and blindly re-asking cost a measured 5.2s on a
-   * genuinely empty clangd query instead of 0.23s. The caller is told the answer
-   * is inconclusive instead — see indexCaveat() — which is what we actually know.
-   */
-  private async requestIndexed<T>(method: string, params: unknown, timeout?: number): Promise<T> {
-    let result = await this.request<T>(method, params, timeout);
-
-    if (!isEmptyLspResult(result) || !INDEX_DEPENDENT_METHODS.has(method)) {
-      return result;
-    }
-
-    const deadline = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
-    let backoff = 150;
-
-    while (this.indexState === 'indexing' && Date.now() < deadline) {
-      await sleep(Math.min(backoff, Math.max(0, deadline - Date.now())));
-      backoff = Math.min(backoff * 2, 1000);
-
-      result = await this.request<T>(method, params, timeout);
-      if (!isEmptyLspResult(result)) {
-        return result;
-      }
-    }
-
-    return result;
-  }
-
-  /**
    * Send a request to the server (single attempt)
    */
   private async sendRequestOnce<T>(method: string, params: unknown, timeout?: number): Promise<T> {
@@ -1224,85 +1077,6 @@ export class LspClient {
   }
 
   /**
-   * Convert file path to URI and ensure document is open
-   */
-  private async prepareDocument(filePath: string): Promise<string> {
-    await this.openDocument(filePath);
-    return this.toServerUri(fileUri(filePath));
-  }
-
-  // LSP Request Methods
-
-  /**
-   * Get hover information at a position
-   */
-  async hover(filePath: string, line: number, character: number): Promise<Hover | null> {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request<Hover | null>('textDocument/hover', {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result) as Hover | null;
-  }
-
-  /**
-   * Go to definition
-   */
-  async definition(filePath: string, line: number, character: number): Promise<Location | Location[] | null> {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request<Location | Location[] | null>('textDocument/definition', {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result) as Location | Location[] | null;
-  }
-
-  /**
-   * Go to implementation
-   */
-  async implementation(filePath: string, line: number, character: number): Promise<Location | Location[] | null> {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.requestIndexed<Location | Location[] | null>('textDocument/implementation', {
-      textDocument: { uri },
-      position: { line, character }
-    });
-    return this.translateIncomingPayload(result) as Location | Location[] | null;
-  }
-
-  /**
-   * Find all references
-   */
-  async references(filePath: string, line: number, character: number, includeDeclaration = true): Promise<Location[] | null> {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.requestIndexed<Location[] | null>('textDocument/references', {
-      textDocument: { uri },
-      position: { line, character },
-      context: { includeDeclaration }
-    });
-    return this.translateIncomingPayload(result) as Location[] | null;
-  }
-
-  /**
-   * Get document symbols
-   */
-  async documentSymbols(filePath: string): Promise<DocumentSymbol[] | SymbolInformation[] | null> {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request<DocumentSymbol[] | SymbolInformation[] | null>('textDocument/documentSymbol', {
-      textDocument: { uri }
-    });
-    return this.translateIncomingPayload(result) as DocumentSymbol[] | SymbolInformation[] | null;
-  }
-
-  /**
-   * Search workspace symbols
-   */
-  async workspaceSymbols(query: string): Promise<SymbolInformation[] | null> {
-    this.syncWithDisk();
-    const result = await this.requestIndexed<SymbolInformation[] | null>('workspace/symbol', { query });
-    return this.translateIncomingPayload(result) as SymbolInformation[] | null;
-  }
-
-  /**
    * Get diagnostics for a file
    */
   getDiagnostics(filePath: string): Diagnostic[] {
@@ -1417,7 +1191,7 @@ export class LspClient {
    * and a server that has not looked yet both produce. This separates the two,
    * so a caller can decline to claim "clean" rather than guess. It is about
    * diagnostics specifically, unlike indexState, which describes the
-   * workspace-wide index that reference/implementation queries depend on.
+   * workspace-wide index.
    */
   diagnosticsAnswered(filePath: string): boolean {
     return this.diagnosticsAnsweredFor.has(fileUri(filePath));
@@ -1677,109 +1451,6 @@ export class LspClient {
       });
       this.diagnosticWaiters.set(uri, existing);
     });
-  }
-
-  /**
-   * Prepare rename (check if rename is valid)
-   */
-  async prepareRename(filePath: string, line: number, character: number): Promise<Range | null> {
-    const uri = await this.prepareDocument(filePath);
-    try {
-      const result = await this.request<Range | { range: Range; placeholder: string } | null>('textDocument/prepareRename', {
-        textDocument: { uri },
-        position: { line, character }
-      });
-      if (!result) return null;
-      return 'range' in result ? result.range : result;
-    } catch {
-      return null;
-    }
-  }
-
-  /**
-   * Rename a symbol
-   */
-  async rename(filePath: string, line: number, character: number, newName: string): Promise<WorkspaceEdit | null> {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request<WorkspaceEdit | null>('textDocument/rename', {
-      textDocument: { uri },
-      position: { line, character },
-      newName
-    });
-    return this.translateIncomingPayload(result) as WorkspaceEdit | null;
-  }
-
-  /**
-   * Get code actions
-   */
-  async codeActions(filePath: string, range: Range, diagnostics: Diagnostic[] = []): Promise<CodeAction[] | null> {
-    const uri = await this.prepareDocument(filePath);
-    const result = await this.request<CodeAction[] | null>('textDocument/codeAction', {
-      textDocument: { uri },
-      range,
-      context: { diagnostics }
-    });
-    return this.translateIncomingPayload(result) as CodeAction[] | null;
-  }
-
-  /**
-   * Resolve the call-hierarchy symbol at a position, leaving URIs untranslated.
-   *
-   * The raw item is what has to go back to the server on the follow-up request:
-   * translateIncomingPayload rewrites `uri` to the host namespace, and a
-   * container-hosted server would not recognise a host URI it never issued.
-   */
-  private async prepareCallHierarchyRaw(filePath: string, line: number, character: number): Promise<CallHierarchyItem[] | null> {
-    const uri = await this.prepareDocument(filePath);
-    return this.requestIndexed<CallHierarchyItem[] | null>('textDocument/prepareCallHierarchy', {
-      textDocument: { uri },
-      position: { line, character }
-    });
-  }
-
-  /**
-   * Resolve the call-hierarchy item(s) at a position.
-   */
-  async prepareCallHierarchy(filePath: string, line: number, character: number): Promise<CallHierarchyItem[] | null> {
-    const result = await this.prepareCallHierarchyRaw(filePath, line, character);
-    return this.translateIncomingPayload(result) as CallHierarchyItem[] | null;
-  }
-
-  /**
-   * Find the callers of the symbol at a position.
-   *
-   * Takes a position and re-prepares internally rather than accepting a
-   * CallHierarchyItem, even though that costs one extra round-trip against an
-   * already-open document. Two reasons, in order of weight:
-   *
-   *   1. CallHierarchyItem.data is server-defined opaque state. Clients are
-   *      pooled and evicted after IDLE_TIMEOUT_MS, so an item handed back later
-   *      can reach a *different* server process than the one that minted it.
-   *      A position always means the same thing; an opaque blob does not.
-   *   2. A caller that has to thread JSON from one tool call into the next will
-   *      eventually thread it wrong, and a malformed item fails as an obscure
-   *      server error rather than as "no symbol there".
-   */
-  async incomingCalls(filePath: string, line: number, character: number): Promise<CallHierarchyResult<CallHierarchyIncomingCall> | null> {
-    const items = await this.prepareCallHierarchyRaw(filePath, line, character);
-    const item = items?.[0];
-    if (!item) return null;
-
-    const result = await this.requestIndexed<CallHierarchyIncomingCall[] | null>('callHierarchy/incomingCalls', { item });
-    return this.translateIncomingPayload({ item, calls: result ?? [] }) as CallHierarchyResult<CallHierarchyIncomingCall>;
-  }
-
-  /**
-   * Find what the symbol at a position calls. Position-based for the same
-   * reasons as incomingCalls().
-   */
-  async outgoingCalls(filePath: string, line: number, character: number): Promise<CallHierarchyResult<CallHierarchyOutgoingCall> | null> {
-    const items = await this.prepareCallHierarchyRaw(filePath, line, character);
-    const item = items?.[0];
-    if (!item) return null;
-
-    const result = await this.requestIndexed<CallHierarchyOutgoingCall[] | null>('callHierarchy/outgoingCalls', { item });
-    return this.translateIncomingPayload({ item, calls: result ?? [] }) as CallHierarchyResult<CallHierarchyOutgoingCall>;
   }
 
   private getServerWorkspaceRoot(): string {

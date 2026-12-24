@@ -6,13 +6,8 @@ import { TOOL_CATEGORIES, type ToolCategory } from '../constants/index.js';
  */
 export const DISABLE_TOOLS_GROUP_MAP: Record<string, ToolCategory> = {
   'lsp': TOOL_CATEGORIES.LSP,
-  'ast': TOOL_CATEGORIES.AST,
-  'python': TOOL_CATEGORIES.PYTHON,
-  'python-repl': TOOL_CATEGORIES.PYTHON,
   'custom': TOOL_CATEGORIES.CUSTOM,
   'bash': TOOL_CATEGORIES.CUSTOM,
-  'memory': TOOL_CATEGORIES.MEMORY,
-  'docs': TOOL_CATEGORIES.DOCS,
   'interop': TOOL_CATEGORIES.INTEROP,
   'codex': TOOL_CATEGORIES.CODEX,
   'gemini': TOOL_CATEGORIES.GEMINI,
@@ -29,8 +24,8 @@ export const DISABLE_TOOLS_GROUP_MAP: Record<string, ToolCategory> = {
  * @returns Set of ToolCategory values that should be disabled.
  *
  * @example
- * // NORD_DISABLE_TOOLS=lsp,python-repl,project-memory
- * parseDisabledGroups(); // Set { 'lsp', 'python', 'memory' }
+ * // NORD_DISABLE_TOOLS=lsp,bash
+ * parseDisabledGroups(); // Set { 'lsp', 'custom' }
  */
 export function parseDisabledGroups(envValue?: string): Set<ToolCategory> {
   const disabled = new Set<ToolCategory>();

@@ -23,30 +23,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
- * Tools that must be present. A count floor cannot catch the loss of one
- * specific tool — losing `Bash` while gaining two others keeps the count
- * healthy and the shell gone. Name what must survive.
+ * The whole surface, by name. A count cannot catch the swap of one tool for another, and a
+ * missing name cannot catch a tool nobody asked for: the list has to match exactly.
  */
-const REQUIRED_NAMES = [
-  'Bash',
-  'lsp_hover',
-  'ast_grep_search',
-  'python_repl',
-  'memory_save',
-  'docs_chat',
-];
-
-// Floor, not an exact count: it catches mass loss, REQUIRED_NAMES catches the
-// single tool you cared about. 24 ship after the skills cut (list_nord_skills /
-// load_nord_skills_local / load_nord_skills_global — readers of `.nord/skills/`,
-// a directory that exists nowhere), so 22 leaves room for two deliberate
-// removals before the floor has to be revisited.
-//
-// The floor must stay above the surface that any single NORD_DISABLE_TOOLS
-// group leaves behind, or it stops being a control: disabling `custom` drops
-// the three shell tools to 21, and a run that still passes would prove the
-// floor had been lowered until it could no longer fail.
-const MIN_TOOLS = 22;
+export const TOOL_NAMES = ['Bash', 'BashOutput', 'KillShell', 'lsp_diagnostics'];
 
 /** Schema budget for the shell tool — the gate-loop drives it with a cheap model. */
 const SHELL_BUDGET = { name: 'Bash', maxProperties: 7, maxRequired: 1, maxDescriptionChars: 200 };
@@ -68,7 +48,7 @@ function resolveBundle(explicit) {
 }
 
 /** Speak the real MCP handshake over stdio and return the tools/list response. */
-function probe(bundlePath, timeoutMs = 30000) {
+export function probe(bundlePath, timeoutMs = 30000) {
   return new Promise((resolvePromise) => {
     const child = spawn(process.execPath, [bundlePath], { stdio: ['pipe', 'pipe', 'pipe'] });
     let buf = '';
@@ -140,14 +120,12 @@ export function checkResponse(response) {
     return failures;
   }
 
-  if (tools.length < MIN_TOOLS) {
-    failures.push(`only ${tools.length} tools exposed, expected at least ${MIN_TOOLS}`);
-  }
-
   const names = new Set(tools.map((t) => t.name));
-  for (const required of REQUIRED_NAMES) {
-    if (!names.has(required)) failures.push(`required tool missing: ${required}`);
+  for (const wanted of TOOL_NAMES) {
+    if (!names.has(wanted)) failures.push(`required tool missing: ${wanted}`);
   }
+  const extra = [...names].filter((n) => !TOOL_NAMES.includes(n));
+  if (extra.length) failures.push(`${tools.length} tools exposed, expected ${TOOL_NAMES.length}; not expected: ${extra.join(', ')}`);
 
   const dupes = tools.map((t) => t.name).filter((n, i, a) => a.indexOf(n) !== i);
   if (dupes.length) failures.push(`duplicate tool names: ${[...new Set(dupes)].join(', ')}`);
@@ -184,10 +162,12 @@ async function main() {
   if (args.selfTest) {
     // Positive control: the checks must reject a broken payload. Without this,
     // a green run only proves the probe ran, not that it can judge.
+    const tool = (name) => ({ name, description: 'x', inputSchema: { type: 'object', properties: {}, required: [] } });
     const cases = [
       ['jsonrpc error', { error: { code: -32603, message: 'Cannot convert undefined or null to object' } }],
       ['no tools array', { result: {} }],
-      ['tool surface gutted', { result: { tools: [{ name: 'Bash', description: 'x', inputSchema: { type: 'object', properties: {}, required: [] } }] } }],
+      ['tool surface gutted', { result: { tools: [tool('Bash')] } }],
+      ['a tool too many', { result: { tools: [...TOOL_NAMES, 'a_fifth_tool'].map(tool) } }],
     ];
     let bad = 0;
     for (const [label, payload] of cases) {
@@ -224,7 +204,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`mcp-smoke: OK — ${count} tools, all ${REQUIRED_NAMES.length} required names present (${bundlePath})`);
+  console.log(`mcp-smoke: OK — ${count} tools, exactly the ${TOOL_NAMES.length} expected names (${bundlePath})`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

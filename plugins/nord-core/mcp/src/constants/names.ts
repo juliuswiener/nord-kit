@@ -19,14 +19,7 @@ export type ModeName = typeof MODES[keyof typeof MODES];
 // Tool categories
 export const TOOL_CATEGORIES = {
   LSP: 'lsp',
-  AST: 'ast',
-  PYTHON: 'python',
   CUSTOM: 'custom',
-  // Was project_memory_* until 2026-08-10; now carries claude-mem's memory_save.
-  // The kill switch `NORD_DISABLE_TOOLS=memory` therefore means something else
-  // than it did — it now removes the write path into claude-mem's observations.
-  MEMORY: 'memory',
-  DOCS: 'docs',
   INTEROP: 'interop',
   CODEX: 'codex',
   GEMINI: 'gemini',

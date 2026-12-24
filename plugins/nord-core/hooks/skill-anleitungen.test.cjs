@@ -336,15 +336,16 @@ echo '{}'
   const hunt = (d) => { const b = block(item(section(LANE, "1. **Git-history", "\n2. **")), "bash"); return b === "" ? { code: null, out: "", err: "no ```bash block in item 1" } : sh(b, d, { LANG: "C.UTF-8", LC_ALL: "C.UTF-8" }); };
   const KEY = `AKIA${"Q".repeat(16)}`; // built here, so that no scanner takes this file for a leak
   const PEM = `-----BEGIN OPENSSH PRIVATE ${"KEY"}-----`;
-  const vault = repo("secrets", `git checkout -qb side && printf 'gr\\374n\\n' > latin1.txt && git add latin1.txt && git commit -qm latin && echo 'id = "${KEY}"' > a.cfg && git add a.cfg && git commit -qm in && git rm -q a.cfg && git commit -qm out
+  const vault = repo("secrets", `git checkout -qb side && echo 'id = "${KEY}"' > a.cfg && git add a.cfg && git commit -qm in && git rm -q a.cfg && git commit -qm out
+    printf 'password gr\\374n\\n' > latin1.txt && git add latin1.txt && git commit -qm latin # a hit that is not UTF-8: grep without -a leaves the line out
     git checkout -q main && git checkout -qb keys && echo '${PEM}' > k.pem && git add k.pem && git commit -qm k && git checkout -q main
     git checkout -qb m1 && echo a > m.txt && git add m.txt && git commit -qm m1 && git checkout -q main && git merge -q --no-ff --no-commit m1 && echo 'api_key = evil-merge' > e.cfg && git add e.cfg && git commit -qm merge`);
   const found = hunt(path.join(TMP, "secrets"));
   const none = hunt(path.join(TMP, "clean"));
   put(path.join(TMP, "norepo/x"));
   const broken = hunt(path.join(TMP, "norepo"));
-  kase("N14", "security-lane.md: the history search finds an AWS key deleted on another branch, a private key, and a secret that came in with a merge commit; no hit is exit 0 without output, and a git error is an error",
-    vault.code === 0 && found.code === 0 && found.out.includes(KEY) && found.out.includes(PEM) && found.out.includes("evil-merge") && none.code === 0 && none.out === "" && broken.code !== null && broken.code !== 0,
+  kase("N14", "security-lane.md: the history search finds an AWS key deleted on another branch, a private key, a line that is not UTF-8, and a secret that came in with a merge commit; no hit is exit 0 without output, and a git error is an error",
+    vault.code === 0 && found.code === 0 && found.out.includes(KEY) && found.out.includes(PEM) && found.out.includes("evil-merge") && found.out.includes("+password gr") && none.code === 0 && none.out === "" && broken.code !== null && broken.code !== 0,
     [`found: ${JSON.stringify(found).slice(0, 300)}`, `nothing there: ${JSON.stringify(none)}`, `no repository: exit ${broken.code} ${broken.err.slice(0, 120)}`]);
   const now = block(item(section(LANE, "2. **Current-code", "\n3. **")), "bash");
   put(path.join(TMP, "tree2/src/a.cfg"), `id = "${KEY}"\n${PEM}\n`);

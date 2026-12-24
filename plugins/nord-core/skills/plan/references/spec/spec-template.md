@@ -15,6 +15,7 @@ Phase 4 writes the crystallized spec to `.nord/specs/spec-<slug>.md` using this 
 - Threshold Source: <resolvedThresholdSource>
 - Initial Context Summarized: <yes|no>
 - Status: PASSED | BELOW_THRESHOLD_EARLY_EXIT | HARD_CAP
+- Approval: pending approval | approved
 
 ## Clarity Breakdown
 | Dimension          | Score | Weight | Weighted |

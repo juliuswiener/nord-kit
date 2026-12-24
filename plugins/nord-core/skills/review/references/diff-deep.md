@@ -42,7 +42,6 @@ For trivial changes (single-line typo fix, no behavior change): Stage 0 is a qui
 `--plan` — input is a plan/proposal/spec, not code. Skip the JS pipeline; use the Plan Review Protocol below instead.
 `--quality-strategy` / `--release-readiness` — run pipeline normally, then append Quality-Strategy assessment.
 `--api-contract` — or auto-detect when the diff touches public API surfaces (routes, exported types, OpenAPI specs). Run pipeline normally, then append API-Contract assessment (see section below).
-`--fix` — apply confirmed findings after pipeline (existing behavior).
 `--comment` — post findings as inline PR comments (existing behavior).
 
 ### lsp_diagnostics Mandate (pre-pipeline)
@@ -70,7 +69,7 @@ of an argument alone caps at `medium`.
 ---
 
 After the workflow returns: if `failed` is not empty, say so first. A `review:` entry is a dimension that was not reviewed (its reviewer gave no answer): do not give an approving verdict on it. A `verify:` entry is a finding nobody checked. Then present `findings` grouped by severity (critical→low) as
-`path:line — title. fix.`; a finding whose verdict reads `reproduced:unverified` (the verifier returned no verdict, or one whose `isReal` is neither true nor false) stays in the list, marked `(unverified: no verifier verdict)`, and is not counted as having survived the refute; if `--fix` was requested, apply the confirmed findings and leave the unverified ones.
+`path:line — title. fix.`; a finding whose verdict reads `reproduced:unverified` (the verifier returned no verdict, or one whose `isReal` is neither true nor false) stays in the list, marked `(unverified: no verifier verdict)`, and is not counted as having survived the refute.
 
 ```javascript
 export const meta = {
@@ -207,7 +206,7 @@ Apply after the pipeline to surface issues dimension reviewers may miss:
 ## Flag-gated modes → `diff-deep/modes.md`
 
 When a mode flag is active, read `diff-deep/modes.md` for its protocol (default code-review needs none of it):
-- **`--plan`** — skip the JS pipeline; run the 6-step review --scope plan protocol (assumptions, pre-mortem, dependency audit, ambiguity, feasibility, rollback + Devil's Advocate + plan role-lenses). Verdict: REJECT / REVISE / ACCEPT-WITH-RESERVATIONS / ACCEPT.
+- **`--plan`** — skip the JS pipeline; run the review --scope plan protocol (every claim checked, assumptions, pre-mortem, dependency audit, ambiguity, feasibility, rollback + Devil's Advocate + plan role-lenses). Verdict: REJECT / REVISE / ACCEPT-WITH-RESERVATIONS / ACCEPT.
 - **`--quality-strategy` / `--release-readiness`** — after the pipeline, append coverage-vs-risk assessment + risk-tier (SAFE / MONITOR / HOLD).
 - **`--api-contract`** (or auto on API-surface diffs) — after the pipeline, append breaking-change / versioning / compat review; breaking change = CRITICAL absent a migration path.
 

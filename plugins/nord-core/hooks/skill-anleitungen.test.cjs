@@ -24,6 +24,7 @@ const section = (text, from, to) => {
   return a < 0 ? "" : text.slice(a, b < 0 ? undefined : b);
 };
 const block = (text, lang) => (new RegExp("```" + lang + "\\n([\\s\\S]*?)\\n```").exec(text) || [, ""])[1];
+const item = (text) => text.replace(/^   /gm, ""); // the body of a numbered list item, without its indent
 
 let red = 0;
 let total = 0;
@@ -332,7 +333,7 @@ echo '{}'
     [...refs.filter((r) => !reach(r)).map((r) => `out of reach: ${r.label} ${r.name}`), ...wants.filter(([l, n]) => !refs.some((r) => r.label === l && r.name === n)).map(([l, n]) => `not named: ${l} ${n}`)]);
 
   // N14..N16: security-lane.md
-  const hunt = (d) => { const b = block(section(LANE, "1. **Git-history", "2. **"), "bash"); return b === "" ? { code: null, out: "", err: "no ```bash block in item 1" } : sh(b, d, { LANG: "C.UTF-8", LC_ALL: "C.UTF-8" }); };
+  const hunt = (d) => { const b = block(item(section(LANE, "1. **Git-history", "\n2. **")), "bash"); return b === "" ? { code: null, out: "", err: "no ```bash block in item 1" } : sh(b, d, { LANG: "C.UTF-8", LC_ALL: "C.UTF-8" }); };
   const KEY = `AKIA${"Q".repeat(16)}`; // built here, so that no scanner takes this file for a leak
   const PEM = `-----BEGIN OPENSSH PRIVATE ${"KEY"}-----`;
   const vault = repo("secrets", `git checkout -qb side && printf 'gr\\374n\\n' > latin1.txt && git add latin1.txt && git commit -qm latin && echo 'id = "${KEY}"' > a.cfg && git add a.cfg && git commit -qm in && git rm -q a.cfg && git commit -qm out
@@ -345,7 +346,7 @@ echo '{}'
   kase("N14", "security-lane.md: the history search finds an AWS key deleted on another branch, a private key, and a secret that came in with a merge commit; no hit is exit 0 without output, and a git error is an error",
     vault.code === 0 && found.code === 0 && found.out.includes(KEY) && found.out.includes(PEM) && found.out.includes("evil-merge") && none.code === 0 && none.out === "" && broken.code !== null && broken.code !== 0,
     [`found: ${JSON.stringify(found).slice(0, 300)}`, `nothing there: ${JSON.stringify(none)}`, `no repository: exit ${broken.code} ${broken.err.slice(0, 120)}`]);
-  const now = block(section(LANE, "2. **Current-code", "3. **"), "bash");
+  const now = block(item(section(LANE, "2. **Current-code", "\n3. **")), "bash");
   put(path.join(TMP, "tree2/src/a.cfg"), `id = "${KEY}"\n${PEM}\n`);
   put(path.join(TMP, "tree2/node_modules/x/b.cfg"), `id = "${KEY}"\n`);
   const cur = sh(now, path.join(TMP, "tree2"));

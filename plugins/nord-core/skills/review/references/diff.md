@@ -65,8 +65,8 @@ Name the target you reviewed in the report.
 
 | Verdict | When |
 |---|---|
-| **APPROVE** | no CRITICAL or HIGH at high or medium confidence; minor improvements only |
-| **REQUEST CHANGES** | CRITICAL or HIGH present at high or medium confidence |
+| **APPROVE** | no CRITICAL or HIGH at high or medium confidence, no HOLD; minor improvements only |
+| **REQUEST CHANGES** | CRITICAL or HIGH present at high or medium confidence, or risk tier HOLD |
 | **COMMENT** | only LOW/MEDIUM severity, nothing blocking |
 
 A CRITICAL or HIGH finding at low confidence goes under **Open Questions**. Surface it —

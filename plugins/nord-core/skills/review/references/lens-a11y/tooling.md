@@ -6,23 +6,37 @@ workflow as `args.toolFindings` (a lane restates each finding with `toolVerified
 Local-first, no account needed — all run via `npx` (Node) with a headless Chromium the tools fetch on
 first use. Pick by what's installed; **axe-core is the default** (best signal-to-noise).
 
+`<scratch>` below is a directory outside the project: the session's scratch directory, else one from
+`mktemp -d`. Type the path in, a shell variable is empty in the next call. A report never goes into the
+project: `pa11y.json` is pa11y's own configuration there, and a redirect empties it before pa11y reads it.
+
 ## Get a rendered page first (for URL or local source)
 
 - **Live/staging URL** — use it directly with the tools below.
 - **Local dev server** — start it, then point the tools at `http://localhost:<port>`.
-- **Static HTML file** — serve it: `npx --yes http-server <dir> -p 8080` (or `python3 -m http.server 8080`),
-  then target `http://localhost:8080/<file>`.
+- **Static HTML file** — serve its folder with the commands below, then target `http://127.0.0.1:8080/<file>`.
 - **Behind auth / needs a real browser session** — drive it with `nord-web:visual-read` / Claude-in-Chrome
   to reach the page, or run axe via a Puppeteer snippet after login.
+
+```bash
+# <dir> on the loopback address only, in the background; then: is it up, and is it OUR page?
+python3 -m http.server 8080 --bind 127.0.0.1 --directory "<dir>" >/dev/null 2>&1 & echo "pid $!"
+curl -fsS --retry 5 --retry-connrefused -o "<scratch>/served" -w '%{http_code}\n' "http://127.0.0.1:8080/<file>" &&
+  cmp "<scratch>/served" "<dir>/<file>"
+```
+
+`200` and exit 0: the page is up. Anything else: no tool runs against it. If `cmp` reports a difference,
+another server holds the port; take another one. Without Python:
+`npx --yes http-server <dir> -p 8080 -a 127.0.0.1` in place of the first command. When the tools are done, `kill <pid>`.
 
 ## axe-core (default)
 
 ```bash
 # whole page, JSON report
-npx --yes @axe-core/cli <URL> --exit --save axe.json
-# scope to a region / stricter tags
-npx --yes @axe-core/cli <URL> --tags wcag2a,wcag2aa,wcag21aa,wcag22aa
+npx --yes @axe-core/cli "<URL>" --tags wcag2a,wcag2aa,wcag21a,wcag21aa,wcag22aa,best-practice --exit --dir "<scratch>" --save axe.json
 ```
+
+Keep the `--tags`: the WCAG 2.2 rules (`target-size`, 2.5.8) are off by default and run only when `wcag22aa` is named.
 
 Parse `axe.json` → each `violations[]` entry gives `id`, `impact` (critical/serious/moderate/minor),
 `help`, `helpUrl`, and `nodes[].target` (CSS selector) + `nodes[].failureSummary`. Map `impact`→severity,
@@ -41,9 +55,9 @@ await window.axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21aa','wcag22
 ## pa11y (alternative / second opinion)
 
 ```bash
-npx --yes pa11y <URL> --standard WCAG2AA --reporter json > pa11y.json
+npx --yes pa11y "<URL>" --standard WCAG2AA --reporter json > "<scratch>/pa11y-report.json"
 # runner axe + htmlcs together:
-npx --yes pa11y <URL> --runner axe --runner htmlcs --reporter json > pa11y.json
+npx --yes pa11y "<URL>" --runner axe --runner htmlcs --reporter json > "<scratch>/pa11y-report.json"
 ```
 
 Each result: `code` (the WCAG SC, e.g. `WCAG2AA.Principle1.Guideline1_4.1_4_3...`), `type`
@@ -52,8 +66,8 @@ Each result: `code` (the WCAG SC, e.g. `WCAG2AA.Principle1.Guideline1_4.1_4_3...
 ## Lighthouse (accessibility category + Core Web Vitals context)
 
 ```bash
-npx --yes lighthouse <URL> --only-categories=accessibility \
-  --output=json --output-path=lh.json --chrome-flags="--headless"
+npx --yes lighthouse "<URL>" --only-categories=accessibility \
+  --output=json --output-path="<scratch>/lh.json" --chrome-flags="--headless"
 ```
 
 `lh.json` → `categories.accessibility.score` (0–1) + `audits[]` (each failing audit has a `title`,
@@ -65,8 +79,9 @@ axe/pa11y give finer per-node findings.
 Measure the exact ratio for a reported pair rather than eyeballing:
 
 ```bash
-# ratio of two hex colours (foreground, background); prints WCAG pass/fail
-npx --yes wcag-contrast-cli "#333333" "#767676"
+# contrast ratio of two six-digit hex colours by the WCAG formula; cut off, not rounded: 4.499 fails 4.5
+node -e 'const L=h=>{const [r,g,b]=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
+const [a,b]=process.argv.slice(1).map(L).sort((x,y)=>y-x);console.log(Math.floor((a+.05)/(b+.05)*100)/100)' "#333333" "#ffffff"
 ```
 
 Ratio ≥ 4.5 → normal text passes AA; ≥ 3 → large text / UI component passes. A measured ratio is a
@@ -76,10 +91,11 @@ Ratio ≥ 4.5 → normal text passes AA; ≥ 3 → large text / UI component pas
 
 ```bash
 # nord-web visual-read → tiled JPEGs of the actual page; Read them, pass paths as args.tiles
-bash "$CLAUDE_PLUGIN_ROOT/../nord-web/bin/nw" pixel <URL> ./ux-tiles
+nw pixel "<URL>" "<scratch>/ux-tiles"
 ```
 
-(Or invoke the `nord-web:visual-read` skill.) The visual lenses need to SEE the page; source-only reviews
+`nw` belongs to the plugin nord-web. If `command -v nw` prints nothing, invoke the `nord-web:visual-read` skill;
+without that too, nothing was looked at: report `coverage_gap (nord-web missing)`, never a pass. The visual lenses need to SEE the page; source-only reviews
 skip them and report `not_assessable (no rendered page)`.
 
 ## Browser-driven checks — the "beyond axe" gate (Claude-in-Chrome / Playwright)

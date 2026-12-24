@@ -50,18 +50,16 @@ a `qwen3.6-plus`/`glm-5.1` worker id 404 mid-loop.
   and are already wired + bench-verified. nord **consumes** them — never edit bridge internals here.
 
 ## `t` MCP bundle — tool count vs the ≤3-5 active-budget rule
-`bridge/mcp-server.cjs` (the `t` server) ships **24** tools (`lsp_*`, `ast_grep_*`, `python_repl`,
-`memory_save`, `docs_chat`, `Bash`/`BashOutput`/`KillShell`). That does NOT violate the ≤3-5
-active-tools rule: they surface to the model as **ToolSearch-DEFERRED** (e.g.
-`mcp__plugin_nord-core_t__lsp_*`), so they cost ~0 active-budget tokens until explicitly searched
-and loaded. The rule is about *active* tools per task.
+`bridge/mcp-server.cjs` (the `t` server) ships **4** tools: `Bash`, `BashOutput`, `KillShell` and
+`lsp_diagnostics`. That stays within the ≤3-5 active-tools rule. Claude Code may also surface them as
+**ToolSearch-DEFERRED**; then they cost ~0 active-budget tokens until explicitly searched and loaded.
 
 There is no MCP entrance to `.nord/state` or to skill loading, and none is needed: the skills and
 the `gate-persist` hook read and write `.nord/state/*.json` directly, and Claude Code loads skills
 itself through its `Skill` tool.
 
 - **Env-slim is available.** `NORD_DISABLE_TOOLS` is wired (`disable-tools.ts`); measured,
-  `=custom` removes exactly `{Bash, BashOutput, KillShell}` and `=python` exactly `{python_repl}`.
+  `=custom` removes exactly `{Bash, BashOutput, KillShell}` and `=lsp` exactly `{lsp_diagnostics}`.
 - **The bundle has source.** `(cd mcp && npm run build)` builds it from
   `mcp/src/mcp/standalone-server.ts` (esbuild). Rebuild it; never hand-edit the bundle.
 

@@ -135,9 +135,9 @@ Plus meta-lanes M1 (Vital Signs + Intent Extraction), M2 (Blast Radius), M3 (Syn
 
 ### Lane 5 Security — Extended Scope
 
-Beyond the basic OWASP pattern scan, the security lane runs a full mandate: read-only guard, git-history + current-code secrets scan, `ast_grep_search` structural injection patterns, dependency audit, OWASP Top 10:2025 checklist, granular sub-checks, `severity × exploitability × blast-radius` prioritization, remediation timelines, and a per-lane final checklist. **Full spec: `repo-deep/security-lane.md`**; the lane reads it first, read it too before tuning Lane 5.
+Beyond the basic OWASP pattern scan, the security lane runs a full mandate: read-only guard, git-history + current-code secrets scan, structural injection patterns (`ast-grep`), dependency audit, OWASP Top 10:2025 checklist, granular sub-checks, `severity × exploitability × blast-radius` prioritization, remediation timelines, and a per-lane final checklist. **Full spec: `repo-deep/security-lane.md`**; the lane reads it first, read it too before tuning Lane 5.
 
-Needs `ast_grep_search` in your tool list. In orch no role holds it: do not retry, use Grep, and say so in your report.
+The structural search needs a shell and the command `ast-grep`. If one is missing, use Grep and say so in your report.
 
 **Intent flows everywhere.** Phase 1 produces a structured `intent` object (purpose, non-goals, stated architecture, stated quality bar, known debt, constraints, in-flight migrations) extracted from README/ARCHITECTURE/ADRs/CONTRIBUTING/design docs. Every lane evaluates findings against this — a "best practice violation" the docs accept is not a finding; a "violation of what the docs claim" is. Lane 13 explicitly hunts for the latter.
 

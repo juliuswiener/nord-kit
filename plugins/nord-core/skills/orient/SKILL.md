@@ -33,7 +33,7 @@ path/to/file.py:
   82: def _request(self, method, path, body=None):
 ```
 
-Then read the named files, or run lsp on a symbol from the list, to go deeper. **Reading
+Then read the named files, or `smart_unfold` a symbol from the list, to go deeper. **Reading
 files in order to orient is what this replaces** — one call beats a dozen Reads at a
 fraction of the tokens.
 
@@ -45,12 +45,12 @@ Reach for something else when the question is one of these:
 |---|---|---|
 | what depends on what, what breaks if X changes | the `graphify` skill | both extract with tree-sitter; **orient ranks, graphify relates**. graphify needs a built `graphify-out/graph.json`, orient needs nothing |
 | the structure of ONE file | `smart_outline`, then `smart_unfold` | orient is the cross-file primitive; on a single file it is strictly worse |
-| definition, references or rename of a known symbol | `t` lsp_goto_definition / lsp_find_references / lsp_rename | orient ranks, it does not resolve |
-| a structural pattern across files | `t` ast_grep_search | shape, not importance |
+| definition or references of a known symbol | Grep | orient ranks, it does not resolve |
+| a structural pattern across files | the command `ast-grep run -p '<pattern>' -l <lang>` | shape, not importance |
 | how does this work, why does it behave that way | `research` | orient does no reasoning at all, which is what makes it cheap enough to run before you know whether you need it |
 | write AGENTS.md across the tree | `deepinit` | that writes files; everything here is read-only |
 
-Needs `lsp_rename` or `ast_grep_search` in your tool list. In orch no role holds either: do not retry, use Grep, and say so in your report.
+The structural search needs a shell and `ast-grep` on PATH. If one is missing, use Grep and say so in your report.
 
 ## Properties
 

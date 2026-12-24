@@ -414,6 +414,9 @@ function resolveDevContainerContext(workspaceRoot) {
   if (overrideContainerId) {
     return buildContextFromContainer(overrideContainerId, hostWorkspaceRoot, configFilePath, config);
   }
+  if (!configFilePath) {
+    return null;
+  }
   const containerIds = listRunningContainerIds();
   if (containerIds.length === 0) {
     return null;
@@ -610,24 +613,18 @@ function deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot, workspaceFolde
 function scoreContainerMatch(inspect, hostWorkspaceRoot, configFilePath) {
   const labels = inspect.Config?.Labels ?? {};
   let score = 0;
-  let hasDevContainerLabelMatch = false;
-  const expectedLocalFolder = configFilePath ? deriveHostDevContainerRoot(configFilePath) : (0, import_path2.resolve)(hostWorkspaceRoot);
+  const expectedLocalFolder = deriveHostDevContainerRoot(configFilePath);
   for (const label of DEVCONTAINER_LOCAL_FOLDER_LABELS) {
     if (labels[label] && (0, import_path2.resolve)(labels[label]) === expectedLocalFolder) {
       score += 4;
-      hasDevContainerLabelMatch = true;
     }
   }
-  if (configFilePath) {
-    for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
-      if (labels[label] && (0, import_path2.resolve)(labels[label]) === configFilePath) {
-        score += 3;
-        hasDevContainerLabelMatch = true;
-      }
+  for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
+    if (labels[label] && (0, import_path2.resolve)(labels[label]) === configFilePath) {
+      score += 3;
     }
   }
-  const mappedWorkspaceRoot = deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot);
-  if (mappedWorkspaceRoot && (Boolean(configFilePath) || hasDevContainerLabelMatch)) {
+  if (deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot)) {
     score += 1;
   }
   return score;
@@ -640,10 +637,13 @@ function containerPathToFileUri(filePath) {
   const encodedPath = normalizedPath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
   return `file://${encodedPath.startsWith("/") ? encodedPath : `/${encodedPath}`}`;
 }
+var DOCKER_TIMEOUT_MS = 5e3;
 function runDocker(args) {
   const result = (0, import_child_process2.spawnSync)("docker", args, {
     encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"]
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: DOCKER_TIMEOUT_MS,
+    killSignal: "SIGKILL"
   });
   if (result.error) {
     return null;
@@ -2398,10 +2398,16 @@ var import_path5 = require("path");
 function diagSocketDir() {
   return (0, import_path5.join)((0, import_os.tmpdir)(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
 }
+function isPrivate(dir) {
+  if (!process.getuid) return true;
+  const st = (0, import_fs4.lstatSync)(dir);
+  return st.isDirectory() && st.uid === process.getuid() && (st.mode & 18) === 0;
+}
 function startDiagSocket() {
   try {
     const dir = diagSocketDir();
     (0, import_fs4.mkdirSync)(dir, { recursive: true, mode: 448 });
+    if (!isPrivate(dir)) return;
     const path = (0, import_path5.join)(dir, `${process.ppid}-${process.pid}.sock`);
     if ((0, import_fs4.existsSync)(path)) (0, import_fs4.unlinkSync)(path);
     const server = (0, import_net.createServer)((conn) => {
@@ -2465,6 +2471,7 @@ function ancestors() {
   }
   return out;
 }
+var NO_ANSWER = { before: [], after: [], answered: false, indexState: "unknown" };
 function ask(path, req, timeoutMs) {
   return new Promise((resolve4) => {
     let buf = "";
@@ -2486,7 +2493,7 @@ function ask(path, req, timeoutMs) {
       try {
         const r = JSON.parse(buf.slice(0, nl));
         if (r && typeof r.refused === "string") {
-          finish({ before: [], after: [], answered: false, indexState: "unknown", refused: r.refused });
+          finish({ ...NO_ANSWER, refused: r.refused });
           return;
         }
         finish(r && Array.isArray(r.after) ? r : null);
@@ -2502,6 +2509,9 @@ async function requestEditDiagnostics(req, timeoutMs) {
   const dir = diagSocketDir();
   let names;
   try {
+    if (!isPrivate(dir)) {
+      return { ...NO_ANSWER, refused: `${dir} belongs to another account or others can write to it; remove it` };
+    }
     names = (0, import_fs4.readdirSync)(dir);
   } catch {
     return null;

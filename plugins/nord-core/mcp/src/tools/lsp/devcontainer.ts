@@ -59,6 +59,12 @@ export function resolveDevContainerContext(workspaceRoot: string): DevContainerC
     return buildContextFromContainer(overrideContainerId, hostWorkspaceRoot, configFilePath, config);
   }
 
+  // Asking costs a docker call per request, blocks the server and may even start the daemon
+  // (docker.socket), so only a project with a devcontainer.json asks.
+  if (!configFilePath) {
+    return null;
+  }
+
   const containerIds = listRunningContainerIds();
   if (containerIds.length === 0) {
     return null;
@@ -324,33 +330,25 @@ function deriveContainerWorkspaceRoot(
 function scoreContainerMatch(
   inspect: DockerInspectResult,
   hostWorkspaceRoot: string,
-  configFilePath?: string
+  configFilePath: string
 ): number {
   const labels = inspect.Config?.Labels ?? {};
   let score = 0;
-  let hasDevContainerLabelMatch = false;
-  const expectedLocalFolder = configFilePath
-    ? deriveHostDevContainerRoot(configFilePath)
-    : resolve(hostWorkspaceRoot);
+  const expectedLocalFolder = deriveHostDevContainerRoot(configFilePath);
 
   for (const label of DEVCONTAINER_LOCAL_FOLDER_LABELS) {
     if (labels[label] && resolve(labels[label]) === expectedLocalFolder) {
       score += 4;
-      hasDevContainerLabelMatch = true;
     }
   }
 
-  if (configFilePath) {
-    for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
-      if (labels[label] && resolve(labels[label]) === configFilePath) {
-        score += 3;
-        hasDevContainerLabelMatch = true;
-      }
+  for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
+    if (labels[label] && resolve(labels[label]) === configFilePath) {
+      score += 3;
     }
   }
 
-  const mappedWorkspaceRoot = deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot);
-  if (mappedWorkspaceRoot && (Boolean(configFilePath) || hasDevContainerLabelMatch)) {
+  if (deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot)) {
     score += 1;
   }
 
@@ -370,10 +368,18 @@ function containerPathToFileUri(filePath: string): string {
   return `file://${encodedPath.startsWith('/') ? encodedPath : `/${encodedPath}`}`;
 }
 
+// This call blocks the whole MCP server, the shell tools included. SIGKILL: spawnSync
+// waits for the exit, and a process may ignore SIGTERM.
+// ponytail: 5 s per docker command, so every LSP call of a devcontainer project waits again
+// while docker hangs. If that ever hurts, remember the timeout and pause the question.
+const DOCKER_TIMEOUT_MS = 5_000;
+
 function runDocker(args: string[]): ReturnType<typeof spawnSync> | null {
   const result = spawnSync('docker', args, {
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore']
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: DOCKER_TIMEOUT_MS,
+    killSignal: 'SIGKILL'
   });
 
   if (result.error) {

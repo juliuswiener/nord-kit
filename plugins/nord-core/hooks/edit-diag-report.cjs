@@ -342,7 +342,8 @@ async function diagnose(lsp, input, file, stash, calls, state, overTime) {
   }
   // Refused: the MCP server is at NORD_LSP_MAX_SERVERS and every server of this
   // kind is busy. Say so. A run in this process would start one more language
-  // server, which is what the limit is there to prevent.
+  // server, which is what the limit is there to prevent. Also refused: a socket
+  // directory another account could have made; nothing was sent there.
   if (r.refused) return unchecked(input, file, r.refused);
   const { before, after, answered, indexState, flycheck, rustcBaselineKnown, timing } = r;
   const rustcUnchecked = flycheck === "timeout";

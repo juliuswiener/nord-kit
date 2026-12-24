@@ -45,7 +45,7 @@ connect. On another machine, replace that one command with your own secret store
 
 ```sh
 claude plugin marketplace update nord
-claude plugin update nord-kit@nord
+claude plugin update nord-core@nord
 ```
 
 The marketplace also lists common upstream plugins (oh-my-claudecode, claude-mem, superpowers,

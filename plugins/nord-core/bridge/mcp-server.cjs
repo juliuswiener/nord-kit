@@ -19051,6 +19051,9 @@ function resolveDevContainerContext(workspaceRoot) {
   if (overrideContainerId) {
     return buildContextFromContainer(overrideContainerId, hostWorkspaceRoot, configFilePath, config2);
   }
+  if (!configFilePath) {
+    return null;
+  }
   const containerIds = listRunningContainerIds();
   if (containerIds.length === 0) {
     return null;
@@ -19247,24 +19250,18 @@ function deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot, workspaceFolde
 function scoreContainerMatch(inspect, hostWorkspaceRoot, configFilePath) {
   const labels = inspect.Config?.Labels ?? {};
   let score = 0;
-  let hasDevContainerLabelMatch = false;
-  const expectedLocalFolder = configFilePath ? deriveHostDevContainerRoot(configFilePath) : (0, import_path4.resolve)(hostWorkspaceRoot);
+  const expectedLocalFolder = deriveHostDevContainerRoot(configFilePath);
   for (const label of DEVCONTAINER_LOCAL_FOLDER_LABELS) {
     if (labels[label] && (0, import_path4.resolve)(labels[label]) === expectedLocalFolder) {
       score += 4;
-      hasDevContainerLabelMatch = true;
     }
   }
-  if (configFilePath) {
-    for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
-      if (labels[label] && (0, import_path4.resolve)(labels[label]) === configFilePath) {
-        score += 3;
-        hasDevContainerLabelMatch = true;
-      }
+  for (const label of DEVCONTAINER_CONFIG_FILE_LABELS) {
+    if (labels[label] && (0, import_path4.resolve)(labels[label]) === configFilePath) {
+      score += 3;
     }
   }
-  const mappedWorkspaceRoot = deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot);
-  if (mappedWorkspaceRoot && (Boolean(configFilePath) || hasDevContainerLabelMatch)) {
+  if (deriveContainerWorkspaceRoot(inspect, hostWorkspaceRoot)) {
     score += 1;
   }
   return score;
@@ -19277,10 +19274,13 @@ function containerPathToFileUri(filePath) {
   const encodedPath = normalizedPath.split("/").map((segment) => encodeURIComponent(segment)).join("/");
   return `file://${encodedPath.startsWith("/") ? encodedPath : `/${encodedPath}`}`;
 }
+var DOCKER_TIMEOUT_MS = 5e3;
 function runDocker(args) {
   const result = (0, import_child_process4.spawnSync)("docker", args, {
     encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"]
+    stdio: ["ignore", "pipe", "ignore"],
+    timeout: DOCKER_TIMEOUT_MS,
+    killSignal: "SIGKILL"
   });
   if (result.error) {
     return null;
@@ -25589,10 +25589,16 @@ async function editDiagnostics(req) {
 function diagSocketDir() {
   return (0, import_path14.join)((0, import_os4.tmpdir)(), `nord-lsp-${process.getuid ? process.getuid() : 0}`);
 }
+function isPrivate(dir) {
+  if (!process.getuid) return true;
+  const st = (0, import_fs12.lstatSync)(dir);
+  return st.isDirectory() && st.uid === process.getuid() && (st.mode & 18) === 0;
+}
 function startDiagSocket() {
   try {
     const dir = diagSocketDir();
     (0, import_fs12.mkdirSync)(dir, { recursive: true, mode: 448 });
+    if (!isPrivate(dir)) return;
     const path6 = (0, import_path14.join)(dir, `${process.ppid}-${process.pid}.sock`);
     if ((0, import_fs12.existsSync)(path6)) (0, import_fs12.unlinkSync)(path6);
     const server2 = (0, import_net.createServer)((conn) => {

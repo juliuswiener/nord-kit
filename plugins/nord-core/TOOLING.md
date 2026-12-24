@@ -66,6 +66,8 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
   npm install -g @ast-grep/napi@0.31.1
   ```
 
+- **The LSP tools ask docker only in a project with a `devcontainer.json`.** A container started
+  without one (`--override-config`) is not found by its label: name it in `NORD_LSP_CONTAINER_ID`.
 - **Two name forms, one per path. Never write both in one file.**
 
   | path | form | appears in |
@@ -118,9 +120,10 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
    `(cd mcp && npm run typecheck 2>&1 | grep 'error TS' | grep -v "Cannot find module '@ast-grep/napi'")`.
    The type-only files `src/tools/types.ts` and `src/tools/python-repl/types.ts` are erased from the
    bundle, so the metafile closure of 2026-09-06 missed them; they are restored byte for byte from
-   `juliuswiener/nord-core` at `2e531ad` (2026-11-09). No test suite ships with this copy, so there
-   is no `npm test` step here.
-5. `(cd mcp && npm run build)`.
+   `juliuswiener/nord-core` at `2e531ad` (2026-11-09).
+5. `(cd mcp && npm run build)`. Then run the tests; they probe the built files, and this must print
+   nothing: `for t in {mcp,hooks,scripts}/*.test.?js; do node $t >/dev/null 2>&1 || echo "RED: $t"; done`.
+   The gate (`.orch-gate.json`) runs only `hooks/*.test.cjs`.
 6. `(cd mcp && npm run smoke)` — diff against step 1. An unexplained count change is the finding.
 7. Bump `plugin.json` **and** `marketplace.json` in the same commit. They are separate files
    and a release with only one of them bumped installs the old version under the new number.

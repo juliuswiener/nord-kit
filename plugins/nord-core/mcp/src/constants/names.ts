@@ -22,10 +22,6 @@ export const TOOL_CATEGORIES = {
   AST: 'ast',
   PYTHON: 'python',
   CUSTOM: 'custom',
-  // Was project_memory_* until 2026-08-10; now carries claude-mem's memory_save.
-  // The kill switch `NORD_DISABLE_TOOLS=memory` therefore means something else
-  // than it did — it now removes the write path into claude-mem's observations.
-  MEMORY: 'memory',
   INTEROP: 'interop',
   CODEX: 'codex',
   GEMINI: 'gemini',

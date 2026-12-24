@@ -20,7 +20,6 @@ import { astTools } from '../tools/ast-tools.js';
 // index.js exports pythonReplTool with raw handler returning string
 import { pythonReplTool } from '../tools/python-repl/tool.js';
 import { customTools } from '../custom/index.js';
-import { claudeMemTools } from '../tools/claude-mem-tools.js';
 import { TOOL_CATEGORIES, type ToolCategory } from '../constants/index.js';
 import { filterDisabledTools, tagCategory } from './disable-tools.js';
 import { z } from 'zod';
@@ -49,7 +48,6 @@ export const allTools: ToolDef[] = [
   ...tagCategory(astTools as unknown as ToolDef[], TOOL_CATEGORIES.AST),
   { ...(pythonReplTool as unknown as ToolDef), category: TOOL_CATEGORIES.PYTHON },
   ...tagCategory(customTools as unknown as ToolDef[], TOOL_CATEGORIES.CUSTOM),
-  ...tagCategory(claudeMemTools as unknown as ToolDef[], TOOL_CATEGORIES.MEMORY),
 ];
 
 /** Tools currently enabled for standalone ListTools after NORD_DISABLE_TOOLS filtering. */

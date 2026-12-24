@@ -1,8 +1,8 @@
 /**
  * Shared Tool Definition Types
  *
- * Common interfaces for MCP tool definitions used across
- * state-tools, claude-mem-tools, and lsp-tools.
+ * Common interfaces for MCP tool definitions used by
+ * lsp-tools and the shell tools.
  */
 
 import { z } from 'zod';

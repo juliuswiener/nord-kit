@@ -11,7 +11,6 @@ export const DISABLE_TOOLS_GROUP_MAP: Record<string, ToolCategory> = {
   'python-repl': TOOL_CATEGORIES.PYTHON,
   'custom': TOOL_CATEGORIES.CUSTOM,
   'bash': TOOL_CATEGORIES.CUSTOM,
-  'memory': TOOL_CATEGORIES.MEMORY,
   'interop': TOOL_CATEGORIES.INTEROP,
   'codex': TOOL_CATEGORIES.CODEX,
   'gemini': TOOL_CATEGORIES.GEMINI,
@@ -28,8 +27,8 @@ export const DISABLE_TOOLS_GROUP_MAP: Record<string, ToolCategory> = {
  * @returns Set of ToolCategory values that should be disabled.
  *
  * @example
- * // NORD_DISABLE_TOOLS=lsp,python-repl,project-memory
- * parseDisabledGroups(); // Set { 'lsp', 'python', 'memory' }
+ * // NORD_DISABLE_TOOLS=lsp,python-repl
+ * parseDisabledGroups(); // Set { 'lsp', 'python' }
  */
 export function parseDisabledGroups(envValue?: string): Set<ToolCategory> {
   const disabled = new Set<ToolCategory>();

@@ -507,7 +507,6 @@ export function isValidTranscriptPath(transcriptPath: string): boolean {
   });
 }
 
-
 /**
  * Validate that a workingDirectory is within the trusted git top-level.
  * The trusted root is derived from process.cwd(), NOT from user input.

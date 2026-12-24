@@ -6,7 +6,6 @@ import { TOOL_CATEGORIES, type ToolCategory } from '../constants/index.js';
  */
 export const DISABLE_TOOLS_GROUP_MAP: Record<string, ToolCategory> = {
   'lsp': TOOL_CATEGORIES.LSP,
-  'ast': TOOL_CATEGORIES.AST,
   'python': TOOL_CATEGORIES.PYTHON,
   'python-repl': TOOL_CATEGORIES.PYTHON,
   'custom': TOOL_CATEGORIES.CUSTOM,

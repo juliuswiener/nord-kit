@@ -19,7 +19,6 @@ export type ModeName = typeof MODES[keyof typeof MODES];
 // Tool categories
 export const TOOL_CATEGORIES = {
   LSP: 'lsp',
-  AST: 'ast',
   PYTHON: 'python',
   CUSTOM: 'custom',
   INTEROP: 'interop',

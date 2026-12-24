@@ -5,16 +5,11 @@
  * Extracted here so tests can import the same aggregation path without triggering
  * server-side effects (Server construction, transport startup, process.exit hooks).
  *
- * AST tools (ast_grep_search, ast_grep_replace) gracefully degrade at *runtime*
- * when @ast-grep/napi is unavailable — they are always present in the registry
- * but return a helpful error message instead of results.
- *
  * Team runtime tools (nord_run_team_start, nord_run_team_status) are intentionally
  * excluded: they live in the separate "team" MCP server (bridge/team-mcp.cjs).
  */
 
 import { lspTools } from '../tools/lsp-tools.js';
-import { astTools } from '../tools/ast-tools.js';
 // IMPORTANT: Import from tool.js, NOT index.js!
 // tool.js exports pythonReplTool with wrapped handler returning { content: [...] }
 // index.js exports pythonReplTool with raw handler returning string
@@ -45,7 +40,6 @@ export interface ToolDef {
 /** All tools exposed by the standalone server, in registration order. */
 export const allTools: ToolDef[] = [
   ...tagCategory(lspTools as unknown as ToolDef[], TOOL_CATEGORIES.LSP),
-  ...tagCategory(astTools as unknown as ToolDef[], TOOL_CATEGORIES.AST),
   { ...(pythonReplTool as unknown as ToolDef), category: TOOL_CATEGORIES.PYTHON },
   ...tagCategory(customTools as unknown as ToolDef[], TOOL_CATEGORIES.CUSTOM),
 ];

@@ -42,9 +42,9 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
 - **One malformed tool must not take the registry down.** `zodToJsonSchema` now degrades to an
   empty schema instead of throwing, so the blast radius of a bad tool is that tool.
 - **A category IS a kill-switch blast radius.** `customTools` was tagged `PYTHON`, so
-  `NORD_DISABLE_TOOLS=python` silently dropped the shell along with the Python tool of that time. Name a category
-  for what you would want to turn off together, not for what the code imports. Verify with a set
-  difference, never a count: a count-only check is green when the wrong tool disappears.
+  `NORD_DISABLE_TOOLS=python` silently dropped the shell along with the Python tool of that time.
+  Name a category for what you would want to turn off together, not for what the code imports. Verify with
+  a set difference, never a count: a count-only check is green when the wrong tool disappears.
 - **An `external:` dependency has to exist on the machine, and at the pinned version.** The
   plugin payload ships **no `node_modules`**. A package in the build's `external:` array is resolved
   at runtime through the `NODE_PATH` that the bundle's banner derives from `npm root -g`. Declaring it

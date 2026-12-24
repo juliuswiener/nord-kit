@@ -23,6 +23,9 @@ const { spawnSync } = require("child_process");
 const ROOT = path.resolve(__dirname, "..");
 const HOOK = path.join(__dirname, "nord-router.js");
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+// The hook copies the statusline of THIS tree into the config directory: never into the live one.
+process.env.CLAUDE_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "rollen-cfg-"));
+process.on("exit", () => fs.rmSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true, force: true }));
 
 // What each orch preset may call. src = where the right is decided (orch_tui/internal/...).
 const RIGHTS = {

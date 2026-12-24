@@ -163,7 +163,8 @@ const A11Y_SRC = block(A11Y, "javascript");
     const sock = fs.mkdtempSync(path.join(fs.existsSync(run) ? run : os.tmpdir(), "skt-"));
     put(path.join(TMP, "bin/tmux"), `#!/bin/sh\nexec '${real}' -L k -f /dev/null "$@"\n`);
     fs.chmodSync(path.join(TMP, "bin/tmux"), 0o755);
-    const env = { PATH: `${path.join(TMP, "bin")}:${process.env.PATH}`, TMUX_TMPDIR: sock, TMUX: "", TMUX_PANE: "", PANE: "" };
+    const env = { PATH: `${path.join(TMP, "bin")}:${process.env.PATH}`, TMUX_TMPDIR: sock, TMUX: "", TMUX_PANE: "", PANE: "",
+      HOME: path.join(TMP, "user-home"), HISTFILE: "" }; // the shells in the panes write a history: never the real one
     const mux = (cmd) => sh(cmd, TMP, env);
     const wait = (cmd, re) => { for (let i = 0; i < 50; i++) { const r = mux(cmd); if (re.test(r.out)) return r.out.trim(); sh("sleep 0.1"); } return mux(cmd).out.trim(); };
     try {

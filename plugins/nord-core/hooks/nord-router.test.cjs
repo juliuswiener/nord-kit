@@ -10,6 +10,10 @@ const { spawnSync } = require("child_process");
 
 const HOOK = path.resolve(process.argv[2] || path.join(__dirname, "nord-router.js"));
 
+// The hook copies the statusline of THIS tree into the config directory: never into the live one.
+process.env.CLAUDE_CONFIG_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "nord-router-cfg-"));
+process.on("exit", () => fs.rmSync(process.env.CLAUDE_CONFIG_DIR, { recursive: true, force: true }));
+
 function render(env, payload = {}, hook = HOOK) {
   const base = { ...process.env };
   delete base.ORCH_CAN_SPAWN;

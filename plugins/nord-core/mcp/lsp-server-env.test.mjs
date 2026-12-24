@@ -36,14 +36,14 @@ process.stdin.on('data', (c) => { buf = Buffer.concat([buf, c]); for (;;) {
   const h = buf.indexOf('\\r\\n\\r\\n'); if (h < 0) return;
   const n = Number(/Content-Length: (\\d+)/.exec(buf.subarray(0, h).toString())[1]); if (buf.length < h + 4 + n) return;
   const m = JSON.parse(buf.subarray(h + 4, h + 4 + n).toString()); buf = buf.subarray(h + 4 + n);
-  if (m.method === 'initialize') send({ id: m.id, result: { capabilities: { documentSymbolProvider: true } } });
-  else if (m.method === 'textDocument/documentSymbol') send({ id: m.id, result: [] });
+  if (m.method === 'initialize') send({ id: m.id, result: { capabilities: {} } });
+  else if (m.method === 'textDocument/didOpen') send({ method: 'textDocument/publishDiagnostics', params: { uri: m.params.textDocument.uri, diagnostics: [] } });
   else if (m.method === 'shutdown') send({ id: m.id, result: null });
   else if (m.method === 'exit') process.exit(0); } });
 setTimeout(() => process.exit(0), 60000).unref();
 `;
 
-/** Ask the bundle for lsp_document_symbols on a .go file and return what the fake gopls recorded (null: none started). */
+/** Ask the bundle for lsp_diagnostics on a .go file and return what the fake gopls recorded (null: none started). */
 function probe(parentGoMemLimit) {
   const dir = mkdtempSync(join(tmpdir(), 'lsp-server-env-'));
   const bin = join(dir, 'bin');
@@ -81,7 +81,7 @@ function probe(parentGoMemLimit) {
         if (m.id === 1 && !sent) {
           sent = true;
           rpc({ method: 'notifications/initialized' });
-          rpc({ id: 2, method: 'tools/call', params: { name: 'lsp_document_symbols', arguments: { file: join(ws, 'a.go') } } });
+          rpc({ id: 2, method: 'tools/call', params: { name: 'lsp_diagnostics', arguments: { file: join(ws, 'a.go') } } });
         }
         if (m.id === 2) finish();
       }

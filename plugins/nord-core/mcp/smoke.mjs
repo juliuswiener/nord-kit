@@ -167,7 +167,7 @@ async function main() {
       ['jsonrpc error', { error: { code: -32603, message: 'Cannot convert undefined or null to object' } }],
       ['no tools array', { result: {} }],
       ['tool surface gutted', { result: { tools: [tool('Bash')] } }],
-      ['a tool too many', { result: { tools: [...TOOL_NAMES, 'lsp_hover'].map(tool) } }],
+      ['a tool too many', { result: { tools: [...TOOL_NAMES, 'a_fifth_tool'].map(tool) } }],
     ];
     let bad = 0;
     for (const [label, payload] of cases) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Pins how the LSP tools ask Docker for a devcontainer. The question is synchronous, so a Docker that does not
+ * Pins how lsp_diagnostics asks Docker for a devcontainer. The question is synchronous, so a Docker that does not
  * answer stops the WHOLE MCP server, the shell tools included.
  * Why: vault audit reviews-von-nord-kit-und-den-hooks-2026-12-23, r-kit-rand Nr. 6
  *
@@ -32,8 +32,8 @@ process.stdin.on('data', (c) => { buf = Buffer.concat([buf, c]); for (;;) {
   const h = buf.indexOf('\\r\\n\\r\\n'); if (h < 0) return;
   const n = Number(/Content-Length: (\\d+)/.exec(buf.subarray(0, h).toString())[1]); if (buf.length < h + 4 + n) return;
   const m = JSON.parse(buf.subarray(h + 4, h + 4 + n).toString()); buf = buf.subarray(h + 4 + n);
-  if (m.method === 'initialize') send({ id: m.id, result: { capabilities: { documentSymbolProvider: true } } });
-  else if (m.method === 'textDocument/documentSymbol') send({ id: m.id, result: [] });
+  if (m.method === 'initialize') send({ id: m.id, result: { capabilities: {} } });
+  else if (m.method === 'textDocument/didOpen') send({ method: 'textDocument/publishDiagnostics', params: { uri: m.params.textDocument.uri, diagnostics: [] } });
   else if (m.method === 'shutdown') send({ id: m.id, result: null });
   else if (m.method === 'exit') process.exit(0); } });
 setTimeout(() => process.exit(0), 60000).unref();
@@ -97,7 +97,7 @@ async function server({ config = false, labels = {}, env: extra = {} }, body) {
   send({ method: 'notifications/initialized' });
   try {
     await body({
-      symbols: () => tool('lsp_document_symbols', { file: join(ws, 'a.go') }),
+      diagnose: () => tool('lsp_diagnostics', { file: join(ws, 'a.go') }),
       shell: () => tool('Bash', { command: 'true' }),
       asked: () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []),
     });
@@ -117,27 +117,27 @@ const check = (name, ok, got) => {
 const CONFIG_LABEL = { 'devcontainer.local_folder': '<ws>' };
 
 for (const at of ['ps', 'inspect']) {
-  await server({ config: true, labels: CONFIG_LABEL, env: { DOCKER_HANGS_AT: at } }, async ({ symbols, shell }) => {
-    const first = symbols();
+  await server({ config: true, labels: CONFIG_LABEL, env: { DOCKER_HANGS_AT: at } }, async ({ diagnose, shell }) => {
+    const first = diagnose();
     const [lsp, bash] = [await first, await shell()];
-    check(`docker ${at} hangs: the LSP tool answers after at most about 5 s`, lsp !== null && lsp < 8000, lsp);
+    check(`docker ${at} hangs: lsp_diagnostics answers after at most about 5 s`, lsp !== null && lsp < 8000, lsp);
     check(`docker ${at} hangs: the shell answers too`, bash !== null, bash);
   });
 }
 
-await server({ config: true, labels: CONFIG_LABEL }, async ({ symbols, asked }) => {
-  const ms = await symbols();
+await server({ config: true, labels: CONFIG_LABEL }, async ({ diagnose, asked }) => {
+  const ms = await diagnose();
   check('devcontainer.json and a matching container: the server runs in the container', ms !== null && asked().some((l) => /^exec .*c0ffee gopls serve/.test(l)), asked());
 });
 
-await server({ env: { NORD_LSP_CONTAINER_ID: 'c0ffee' } }, async ({ symbols, asked }) => {
-  const ms = await symbols();
+await server({ env: { NORD_LSP_CONTAINER_ID: 'c0ffee' } }, async ({ diagnose, asked }) => {
+  const ms = await diagnose();
   check('NORD_LSP_CONTAINER_ID without a config: the server runs in that container', ms !== null && asked().some((l) => /^exec .*c0ffee gopls serve/.test(l)), asked());
 });
 
 // Even with a running container of this folder: the operator names that one in NORD_LSP_CONTAINER_ID.
-await server({ labels: CONFIG_LABEL }, async ({ symbols, asked }) => {
-  const ms = await symbols();
+await server({ labels: CONFIG_LABEL }, async ({ diagnose, asked }) => {
+  const ms = await diagnose();
   check('neither a devcontainer.json nor NORD_LSP_CONTAINER_ID: docker is never asked', ms !== null && asked().length === 0, asked());
 });
 

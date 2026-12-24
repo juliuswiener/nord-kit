@@ -42,14 +42,12 @@ const buildConfig = {
   banner: { js: banner },
   // Prefer ESM entry points so UMD packages (e.g. jsonc-parser) get properly bundled
   mainFields: ['module', 'main'],
-  // Externalize Node.js built-ins and native modules
+  // Externalize Node.js built-ins
   external: [
     'fs', 'path', 'os', 'util', 'stream', 'events',
     'buffer', 'crypto', 'http', 'https', 'url',
     'child_process', 'assert', 'module', 'net', 'tls',
     'dns', 'readline', 'tty', 'worker_threads',
-    // Native modules that can't be bundled
-    'better-sqlite3',
   ],
 };
 

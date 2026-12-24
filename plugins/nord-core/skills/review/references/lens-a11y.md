@@ -45,8 +45,8 @@ like review --scope repo --deep's tool gate. Two tiers, both in `lens-a11y/tooli
 - Only what neither tier could exercise (no browser, source-only, SR-listening) → `coverage_gap`, related
   lens findings stay `toolVerified:false`. Absence of a run is NOT a pass.
 
-The exhaustive WCAG 2.2 A/AA success-criteria checklist + BITV 2.0 / EN 301 549 mapping + Leichte-Sprache
-criteria live in `lens-a11y/wcag-bitv-checklist.md` — the lens agents read it; you don't restate it here.
+The WCAG 2.2 success-criteria checklist (every A and AA criterion) + BITV 2.0 / EN 301 549 mapping + Leichte-Sprache
+criteria live in `lens-a11y/wcag-bitv-checklist.md` — the four WCAG lenses read it; you don't restate it here.
 
 Pass three `args` to the workflow; its agents see nothing of this conversation: `target` (URL and/or source paths),
 `toolFindings` (every failure of both tiers, one per line; if no tool ran, "not run: <why>"), `tiles` (the tile paths, if any).
@@ -71,7 +71,7 @@ if (typeof toolFindings === 'object') {
 // What the tool reported, entry by entry: the lines of a text, the items of an array, an object as a whole.
 const toolLines = Array.isArray(given) ? given.map(e => typeof e === 'string' ? e : JSON.stringify(e)) : given ? String(toolFindings).split('\n').map(l => l.trim()).filter(Boolean) : []
 const tiles = (args && args.tiles) || 'no rendered tiles supplied'
-const CHECKLIST = 'Score against the exact success criteria in lens-a11y/wcag-bitv-checklist.md. Tag every finding with its WCAG SC number + level (e.g. "1.4.3 Contrast (Minimum)" AA) and, where it maps, the BITV 2.0 / EN 301 549 clause.'
+const CHECKLIST = 'Call the Skill tool with skill `nord-core:review` and read `references/lens-a11y/wcag-bitv-checklist.md` under the base directory it names (read only, start no other review) first; score against the exact success criteria in it. Tag every finding with its WCAG SC number + level (e.g. "1.4.3 Contrast (Minimum)" AA) and, where it maps, the BITV 2.0 / EN 301 549 clause.'
 const DIMENSIONS = [
   { key:'perceivable',    prompt:`WCAG Principle 1 — Perceivable. Text alternatives (1.1), time-based media captions/audio-desc (1.2), adaptable: semantic structure + meaningful sequence + identify-input-purpose (1.3), distinguishable: colour-not-sole-cue + contrast (text ≥4.5:1, large/UI ≥3:1) + resize 200% + reflow at 320px CSS px + text-spacing + content-on-hover (1.4). ${CHECKLIST}` },
   { key:'operable',       prompt:`WCAG Principle 2 — Operable. Keyboard, no trap (2.1), enough time (2.2), no >3 flashes/sec (2.3), navigable: skip link + page title + focus order + link purpose + headings/labels + visible focus + focus-not-obscured 2.4.11 (2.4), input modalities: target size ≥24px 2.5.8 + pointer gestures + label-in-name (2.5). ${CHECKLIST}` },
@@ -91,7 +91,7 @@ const FINDINGS_SCHEMA = { type:'object', properties:{ findings:{ type:'array', i
   severity:{type:'string', enum:['blocker','critical','high','medium','low']},
   confidence:{type:'string', enum:['high','medium','low']},
   toolVerified:{type:'boolean', description:'true ONLY if this came from a real a11y tool run (axe/pa11y/Lighthouse/measured contrast). With the tool line in toolEvidence it skips verify; without toolEvidence it is verified like any other finding'},
-  toolEvidence:{type:['string','null'], description:'When toolVerified: the tool-gate line this finding restates, or the exact command you ran + the output line that proves it (e.g. npx wcag-contrast-cli "#767676" "#ffffff" -> 4.54:1). Null otherwise'} },
+  toolEvidence:{type:['string','null'], description:'When toolVerified: the tool-gate line this finding restates, or the exact command you ran + the output line that proves it (e.g. the contrast command with "#767676" "#ffffff" -> 4.54). Null otherwise'} },
   required:['title','detail','where','severity','confidence'] } } }, required:['findings'] }
 const VERDICT_SCHEMA = { type:'object', properties:{ isReal:{type:'boolean'}, reason:{type:'string'},
   checked:{type:'string', enum:['confirmed','refuted','na'], description:'confirmed = re-ran the tool / inspected the actual DOM-or-tile and it holds; refuted = it does not hold; na = judgement finding, fall back to adversarial refute'} },

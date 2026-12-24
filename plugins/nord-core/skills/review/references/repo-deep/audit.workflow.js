@@ -387,11 +387,11 @@ For a library archetype, expect heavier unit coverage. For a service, expect mor
 const LANE_DEPENDENCIES = (vitals) => `${BASE_CONTEXT(vitals)}
 ## Lane: Dependencies & Supply Chain
 
-Investigate via the appropriate ecosystem tool — npm/yarn/pnpm audit, \`pip-audit\`, \`cargo audit\`, \`govulncheck\`, \`bundle audit\`:
+Investigate via the appropriate ecosystem tool — npm/yarn/pnpm audit, \`pip-audit -r requirements.txt\` (\`pip-audit .\` for a \`pyproject.toml\`; without a target it checks the active environment, not the project), \`cargo audit\`, \`govulncheck ./...\`, \`bundle audit\`. pip-audit with a target may build the packages, which runs their code: only on a tree you trust enough to install, else 'skipped'.
 - Total direct vs transitive dependency count; depth distribution.
 - Outdated direct deps: how many majors behind? (\`npm outdated\`, \`pip list --outdated\`).
 - EOL runtime: is the language/runtime version still supported?
-- Known CVEs in transitive deps. Report severity from the advisory.
+- Known CVEs in transitive deps. Report severity from the advisory; if it has none, report the hit as medium with "unrated" in the title, do not drop it.
 - License compatibility: any GPL/AGPL in a non-GPL project? Any "UNKNOWN" or missing licenses?
 - Abandoned packages: last release >2 years ago, or archived on GitHub.
 - Duplicate deps at different versions in the lockfile (\`npm ls\`, \`pip check\`).
@@ -404,17 +404,16 @@ If a dep tool isn't installed, attempt installation via the project's package ma
 
 const LANE_SECURITY = (vitals) => `${BASE_CONTEXT(vitals)}
 Call the Skill tool with skill \`nord-core:review\` and args \`--lens security\` first — it carries the checklists and the severity rules this lane is judged on.
+Then, from the same skill \`nord-core:review\`, read \`references/repo-deep/security-lane.md\` under the base directory it names — it is this lane's mandate: the secrets searches, the injection patterns, the dependency audit, the OWASP Top 10:2025 checklist and the final checklist. Work through all of it.
 ## Lane: Security
 
-Investigate:
-- Secrets in git history: run gitleaks/trufflehog if available, otherwise grep for typical patterns (\`AKIA\`, \`api_key\`, \`-----BEGIN\`, \`bearer\`, password literals).
+Investigate as well:
+- Secrets in git history: run gitleaks/trufflehog if available, otherwise the two searches of the mandate.
 - Dangerous patterns: \`eval\`, \`exec\`, raw SQL string concatenation, shell exec on user input, deserialize-from-untrusted (\`pickle.load\`, \`yaml.load\` without SafeLoader, \`marshal\`).
 - Authentication/authorization centralization. Is auth checked at one boundary or scattered across handlers? Are there endpoints with no auth annotation/middleware that should have one?
 - Crypto usage: MD5/SHA1 in non-checksum contexts, hardcoded keys, weak randomness for security (\`Math.random()\`, \`random.random()\` for tokens), ECB mode, custom crypto.
-- Input validation at trust boundaries. Output encoding for user-rendered content (XSS surface).
-- OWASP top patterns: SSRF (URL fetch from user input), XXE (XML parse without disabled entities), path traversal, insecure deserialization.
+- XXE (XML parse without disabled entities), path traversal.
 - Auth token handling: storage location, rotation strategy, scope.
-- CORS / CSP / security headers configuration.
 - Dependency CVEs with REACHABLE code paths (cross-reference Lane 4 output if available; otherwise flag as "potentially reachable").
 
 For each finding, name the file:line and the specific vulnerable pattern. Severity calibration: any unauthenticated remote attacker path = critical; insider/local-only = high or medium depending on blast radius.

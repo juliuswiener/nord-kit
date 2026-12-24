@@ -6,6 +6,9 @@ Read the relevant section only when its flag is active. Default code-review (no 
 
 When `--plan` is active, skip the JS pipeline entirely.
 
+**First — every claim**: check every file reference, function name, API call and technical claim of the plan against
+the source, as Phase 2 of `plan.md` ("Verify every claim") says. A claim nobody checked is the author's, not a fact.
+
 **Step 1 — Key Assumptions Extraction**: List every assumption (explicit + implicit). Rate each:
 VERIFIED (evidence in codebase/docs) / REASONABLE (plausible but untested) / FRAGILE (could easily be wrong).
 Fragile assumptions are highest-priority targets.
@@ -53,7 +56,7 @@ Run after the normal pipeline; append to output.
 **Risk-tier the change:**
 - **SAFE** — evidence of coverage, no blocking defects; proceed normally
 - **MONITOR** — ship with alerts armed; known gap but contained blast radius
-- **HOLD** — must not ship until specific defect or coverage gap is fixed
+- **HOLD** — must not ship until specific defect or coverage gap is fixed; the verdict is REQUEST CHANGES
 
 Include risk-tier in final output.
 
@@ -69,4 +72,4 @@ Triggered by `--api-contract` or auto-detected when the diff touches routes, exp
 - **Backward compatibility**: can existing callers continue without changes? If not, is a migration path documented?
 - **Spec / doc updates**: are new or changed contracts reflected in OpenAPI specs, GraphQL schema, or API docs?
 
-Flag any breaking change as CRITICAL unless a migration path is explicitly provided.
+Flag any breaking change as CRITICAL unless a migration path is explicitly provided. An appended CRITICAL counts like one from the pipeline: the verdict is REQUEST CHANGES, unless its confidence is low (Open Questions).

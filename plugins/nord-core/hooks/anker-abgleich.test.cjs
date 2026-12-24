@@ -889,9 +889,9 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
   kase("U3", "repo-deep.md limitations (coverage table): with thorough, only two explicit refutations drop the finding",
     rdLimit.includes("only two explicit refutations drop the finding"), [rdLimit === "" ? "bullet not found" : `says: ${around(rdLimit, /With `thorough`[^.]*/)}`]);
 
-  kase("U4", "diff-deep.md prose: an unverified finding is marked `(unverified: no verifier verdict)`, and --fix applies the confirmed findings and leaves the unverified ones",
-    diffAfter.includes("(unverified: no verifier verdict)") && /--fix[^.]*\bleave the unverified ones/.test(diffAfter),
-    [`marker present: ${diffAfter.includes("(unverified: no verifier verdict)")} ; --fix says: ${around(diffAfter, /if `--fix`[^.]*/)}`]);
+  kase("U4", "diff-deep.md prose: an unverified finding is marked `(unverified: no verifier verdict)` and is not counted as having survived the refute",
+    diffAfter.includes("(unverified: no verifier verdict)") && diffAfter.includes("is not counted as having survived the refute"),
+    [`marker present: ${diffAfter.includes("(unverified: no verifier verdict)")} ; says: ${around(diffAfter, /and is not counted[^.]*/)}`]);
 
   kase("U5", "lens-a11y.md prose: an unverified finding shows `unverified` in place of a confidence, in the confidence rule and in the output template",
     a11yConf.includes("`unverified` in place of a confidence") && a11yOut.includes("`unverified` in place of `conf`"),

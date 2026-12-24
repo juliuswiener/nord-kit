@@ -121,7 +121,7 @@ Phase 5: SYNTHESIS (1 agent, blocking after 2+3+4)
 | 2 | Code Quality & Smells | `reviewer` + `review --scope diff` | Complexity hotspots, duplication, dead code, god classes, TODO age |
 | 3 | Test Health | `test-engineer` | Coverage by tier, flakiness, isolation, mock drift, untested critical paths |
 | 4 | Dependencies & Supply Chain | (general) | Versions, CVEs, licenses, abandoned packages, lockfile drift |
-| 5 | Security | `reviewer` + `review --lens security` | Secrets (current + git history), OWASP A01–A10 full coverage, crypto, authn/authz centralization, dependency audit (npm/pip/cargo/govulncheck); findings prioritized by severity × exploitability × blast-radius |
+| 5 | Security | `reviewer` + `review --lens security` | Secrets (current + git history), OWASP Top 10:2025 full coverage, crypto, authn/authz centralization, dependency audit (npm/pip/cargo/govulncheck); findings prioritized by severity × exploitability × blast-radius |
 | 6 | Performance & Scalability | (general) | Algorithmic hotspots, N+1, sync I/O, index coverage, bundle size |
 | 7 | Observability & Operations | (general) | Logging coverage, metrics, tracing, health checks, idempotency |
 | 8 | Build, CI/CD & Release | (general) | Pipeline correctness, reproducibility, deploy, rollback, FF hygiene |
@@ -135,7 +135,7 @@ Plus meta-lanes M1 (Vital Signs + Intent Extraction), M2 (Blast Radius), M3 (Syn
 
 ### Lane 5 Security — Extended Scope
 
-Beyond the basic OWASP pattern scan, the security lane runs a full mandate: read-only guard, git-history + current-code secrets scan, `ast_grep_search` structural injection patterns, dependency audit, OWASP A01–A10 checklist, granular sub-checks, `severity × exploitability × blast-radius` prioritization, remediation timelines, and a per-lane final checklist. **Full spec: read `repo-deep/security-lane.md`** before running or tuning Lane 5.
+Beyond the basic OWASP pattern scan, the security lane runs a full mandate: read-only guard, git-history + current-code secrets scan, `ast_grep_search` structural injection patterns, dependency audit, OWASP Top 10:2025 checklist, granular sub-checks, `severity × exploitability × blast-radius` prioritization, remediation timelines, and a per-lane final checklist. **Full spec: `repo-deep/security-lane.md`**; the lane reads it first, read it too before tuning Lane 5.
 
 Needs `ast_grep_search` in your tool list. In orch no role holds it: do not retry, use Grep, and say so in your report.
 

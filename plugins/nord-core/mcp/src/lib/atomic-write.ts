@@ -3,7 +3,6 @@
  * Self-contained module with no external dependencies.
  */
 
-import * as fs from "fs/promises";
 import * as fsSync from "fs";
 import * as path from "path";
 import * as crypto from "crypto";
@@ -43,79 +42,6 @@ function writeAllSync(fd: number, content: string, label: string): void {
   }
   if (fsSync.fstatSync(fd).size !== bytes.length) {
     throw new Error(`${label} size verification failed`);
-  }
-}
-
-
-/**
- * Write JSON data atomically to a file.
- * Uses temp file + atomic rename pattern to ensure durability.
- *
- * @param filePath Target file path
- * @param data Data to serialize as JSON
- * @throws Error if JSON serialization fails or write operation fails
- */
-export async function atomicWriteJson(
-  filePath: string,
-  data: unknown,
-): Promise<void> {
-  const dir = path.dirname(filePath);
-  const base = path.basename(filePath);
-  const tempPath = path.join(dir, `.${base}.tmp.${crypto.randomUUID()}`);
-
-  let success = false;
-
-  try {
-    // Ensure parent directory exists
-    ensureDirSync(dir);
-
-    // Serialize data to JSON
-    const jsonContent = Buffer.from(JSON.stringify(data, null, 2), "utf-8");
-
-    // Write to temp file with exclusive creation (wx = O_CREAT | O_EXCL | O_WRONLY)
-    const fd = await fs.open(tempPath, "wx", 0o600);
-    try {
-      let offset = 0;
-      while (offset < jsonContent.length) {
-        const { bytesWritten } = await fd.write(
-          jsonContent,
-          offset,
-          jsonContent.length - offset,
-          offset,
-        );
-        if (bytesWritten === 0) {
-          throw new Error("Failed to write complete JSON payload");
-        }
-        offset += bytesWritten;
-      }
-      // Sync file data to disk before rename
-      await fd.sync();
-    } finally {
-      await fd.close();
-    }
-
-    // Atomic rename - replaces target file if it exists
-    // On Windows, fs.rename uses MoveFileExW with MOVEFILE_REPLACE_EXISTING
-    await fs.rename(tempPath, filePath);
-
-    success = true;
-
-    // Best-effort directory fsync to ensure rename is durable
-    try {
-      const dirFd = await fs.open(dir, "r");
-      try {
-        await dirFd.sync();
-      } finally {
-        await dirFd.close();
-      }
-    } catch {
-      // Some platforms don't support directory fsync - that's okay
-    }
-  } finally {
-    // Clean up temp file on error
-    if (!success) {
-      await fs.unlink(tempPath).catch(() => {});
-    }
   }
 }
 
@@ -176,13 +102,6 @@ export function atomicWriteSync(filePath: string, content: string): void {
   }
 }
 
-/**
- * Read and parse JSON file with error handling.
- * Returns null if file doesn't exist or on parse errors.
- *
- * @param filePath Path to JSON file
- * @returns Parsed JSON data or null on error
- */
 /**
  * Write string data atomically to a file (synchronous version).
  * Uses temp file + atomic rename pattern with fsync for durability.
@@ -348,29 +267,5 @@ export function atomicWriteBatchSync(writes: AtomicBatchWrite[]): void {
         // The temp file was renamed or could not be created.
       }
     }
-  }
-}
-
-export async function safeReadJson<T>(filePath: string): Promise<T | null> {
-  try {
-    // Check if file exists
-    await fs.access(filePath);
-
-    // Read file content
-    const content = await fs.readFile(filePath, "utf-8");
-
-    // Parse JSON
-    return JSON.parse(content) as T;
-  } catch (err) {
-    const error = err as NodeJS.ErrnoException;
-
-    // File doesn't exist - return null
-    if (error.code === "ENOENT") {
-      return null;
-    }
-
-    // Parse error or read error - return null
-    // In production, you might want to log these errors
-    return null;
   }
 }

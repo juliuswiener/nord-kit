@@ -18,24 +18,13 @@ export type {
   IndexState,
   Position,
   Range,
-  Location,
-  Hover,
-  Diagnostic,
-  DocumentSymbol,
-  SymbolInformation,
-  WorkspaceEdit,
-  CodeAction,
-  CallHierarchyItem,
-  CallHierarchyIncomingCall,
-  CallHierarchyOutgoingCall,
-  CallHierarchyResult
+  Diagnostic
 } from './client.js';
 
 export {
   LSP_SERVERS,
   getServerForFile,
   getServerForLanguage,
-  getAllServers,
   commandExists
 } from './servers.js';
 export type { LspServerConfig } from './servers.js';
@@ -50,20 +39,7 @@ export {
 export type { DevContainerContext } from './devcontainer.js';
 
 export {
-  uriToPath,
   formatPosition,
   formatRange,
-  formatLocation,
-  formatHover,
-  formatLocations,
-  formatDocumentSymbols,
-  formatWorkspaceSymbols,
-  formatDiagnostics,
-  formatCodeActions,
-  formatWorkspaceEdit,
-  formatCallHierarchyItem,
-  formatCallHierarchyItems,
-  formatCallHierarchyCalls,
-  indexCaveat,
-  countEdits
+  formatDiagnostics
 } from './utils.js';

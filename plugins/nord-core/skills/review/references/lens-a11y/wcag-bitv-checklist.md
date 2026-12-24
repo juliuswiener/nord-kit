@@ -9,7 +9,9 @@ The law, as of 2026-12:
 - BITV 2.0 names no standard itself. § 3 presumes conformity for the harmonised standard listed in the
   Official Journal of the EU: **EN 301 549 V3.2.1**, which takes over **WCAG 2.1 AA** for the web.
 - WCAG 2.2 AA is the working target of this review. ★ marks what 2.2 adds. EN 301 549 V4.1.1 (September
-  2026) takes these criteria over, but is not listed yet: report a ★ failure as a finding, do not call it a breach of the BITV.
+  2026) takes these criteria over. Its listing was expected for mid-December 2026 and is not confirmed: look at
+  <https://digital-strategy.ec.europa.eu/en/policies/latest-changes-accessibility-standard> first. Until V4.1.1 is
+  listed, report a ★ failure as a finding, do not call it a breach of the BITV.
 
 ## Principle 1 — Perceivable
 

@@ -10,10 +10,6 @@
  */
 
 import { lspTools } from '../tools/lsp-tools.js';
-// IMPORTANT: Import from tool.js, NOT index.js!
-// tool.js exports pythonReplTool with wrapped handler returning { content: [...] }
-// index.js exports pythonReplTool with raw handler returning string
-import { pythonReplTool } from '../tools/python-repl/tool.js';
 import { customTools } from '../custom/index.js';
 import { TOOL_CATEGORIES, type ToolCategory } from '../constants/index.js';
 import { filterDisabledTools, tagCategory } from './disable-tools.js';
@@ -40,7 +36,6 @@ export interface ToolDef {
 /** All tools exposed by the standalone server, in registration order. */
 export const allTools: ToolDef[] = [
   ...tagCategory(lspTools as unknown as ToolDef[], TOOL_CATEGORIES.LSP),
-  { ...(pythonReplTool as unknown as ToolDef), category: TOOL_CATEGORIES.PYTHON },
   ...tagCategory(customTools as unknown as ToolDef[], TOOL_CATEGORIES.CUSTOM),
 ];
 

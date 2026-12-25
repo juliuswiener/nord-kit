@@ -225,19 +225,27 @@ function startPlain(bashArgs: string[], cwd: string, out: Output): ChildProcess 
   });
 }
 
+/** What gives up a start that is under way, and whether the server ends: then nothing starts any more. */
+const starting = new Set<() => void>();
+let ending = false;
+
 /**
  * The same in its scope, or null when no scope starts: then nothing of the command has run.
  *
  * systemd-run can hang on a user manager that no longer answers (2026-12-25: 5 s per call in every session), and a
  * probe before the command says nothing about the start after it. So the start is its own probe: in the scope a
- * first shell reports on fd 4 and waits there. Only the answer lets it become the command.
+ * first shell reports on fd 4 and waits there. Only the answer lets it become the command. It is started with -p,
+ * so that $BASH_ENV runs in the command's own shell only, and an exported xtrace has nothing to write here.
  */
 function startInScope(bashArgs: string[], cwd: string, out: Output, signal?: AbortSignal): Promise<ChildProcess | null> {
+  const stopped = (): boolean => ending || !!signal?.aborted;
+  const notRun = (): Error => new Error('the call was cancelled before the command started');
+  if (stopped()) return Promise.reject(notRun());
   if (Date.now() < scopeRetryAt) return Promise.resolve(null);
   return new Promise((resolveStart, reject) => {
     // A job's stderr is a pipe up to here, so that what systemd-run says does not end in the job's log.
     const gate = `printf r >&4; read -r -u 4 || exit; exec ${out === 'pipe' ? '' : '2>&1 '}4>&-; exec /bin/bash -c "$@"`;
-    const child = spawn('systemd-run', [...SCOPE_ARGS, '/bin/bash', '-c', gate, 'bash', ...bashArgs], {
+    const child = spawn('systemd-run', [...SCOPE_ARGS, '/bin/bash', '-p', '-c', gate, 'bash', ...bashArgs], {
       cwd,
       windowsHide: true,
       stdio: ['ignore', out, 'pipe', out === 'pipe' ? 'pipe' : 'ignore', 'pipe'],
@@ -248,9 +256,12 @@ function startInScope(bashArgs: string[], cwd: string, out: Output, signal?: Abo
     const hear = (b: Buffer): void => { said += b; };
     const settle = (started: boolean, reason?: string): void => {
       clearTimeout(timer);
+      clearImmediate(late);
+      starting.delete(giveUp);
+      signal?.removeEventListener('abort', giveUp);
       child.off('close', onClose);
       child.stderr?.off('data', hear);
-      if (started && !signal?.aborted) {
+      if (started && !stopped()) {
         reportScope(true);
         child.stderr?.pause(); // the caller listens from here on, and resumes it
         go.end('\n');
@@ -259,12 +270,19 @@ function startInScope(bashArgs: string[], cwd: string, out: Output, signal?: Abo
       }
       try { if (child.pid) process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ }
       for (const stream of child.stdio) stream?.destroy();
-      if (signal?.aborted) return reject(new Error('the call was cancelled before the command started'));
+      if (stopped()) return reject(notRun());
       if (reason) reportScope(false, reason);
       resolveStart(null);
     };
     const onClose = (): void => settle(false, said.trim().split('\n')[0] || 'it ended at once');
-    const timer = setTimeout(() => settle(false, `no answer within ${SCOPE_START_MS} ms`), SCOPE_START_MS);
+    const giveUp = (): void => settle(false);
+    // A server that was busy for so long finds its timer due before it reads the answer that is already there: read first.
+    let late: NodeJS.Immediate | undefined;
+    const timer = setTimeout(() => {
+      late = setImmediate(() => settle(false, `no answer within ${SCOPE_START_MS} ms`));
+    }, SCOPE_START_MS);
+    starting.add(giveUp);
+    signal?.addEventListener('abort', giveUp, { once: true });
     child.once('close', onClose);
     // A working directory that cannot be entered fails here too, and that says nothing about scopes.
     child.once('error', (err) => settle(false, canEnter(cwd) ? err.message : undefined));
@@ -291,6 +309,8 @@ const foreground = new Set<number>();
 
 /** For a server that ends: a foreground command has nobody left to answer to, or to time it out. */
 export async function killForegroundCommands(): Promise<void> {
+  ending = true;
+  for (const giveUp of starting) giveUp();
   await Promise.all([...foreground].map((pid) => gracefulKill(pid, 2000)));
 }
 

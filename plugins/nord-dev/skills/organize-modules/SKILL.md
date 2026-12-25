@@ -1,14 +1,14 @@
 ---
 name: organize-modules
-description: "Organize modules vertically by feature domain, not horizontally by language construct. Use when creating new modules, reorganizing code, or deciding where to put types and functions."
-
+description: "Organize modules vertically by feature domain, not horizontally by language construct. Use when creating a new package or module, or when asked how to split or regroup modules."
 ---
 
 # Module Organization Guidelines
 
 ## Organize Vertically, Not Horizontally
 
-**Never** create a `Types`, `Constants`, or `Lib` module.
+In a new package, create no `Types`, `Constants`, or `Lib` module. Where a repository already
+has them, follow its style; regroup only when that is the task.
 
 **Vertical** (by feature domain):
 - `Syntax` -- syntax tree type + traversal utilities
@@ -27,14 +27,3 @@ description: "Organize modules vertically by feature domain, not horizontally by
 1. **Separability**: Vertical modules can be extracted into standalone packages. Horizontal modules are too coupled.
 2. **Build granularity**: Changing type inference only rebuilds modules that depend on inference. A `Types` module change rebuilds everything.
 3. **Related changes stay together**: In vertical organization, a feature change touches one module. In horizontal, every change touches every module.
-
-## Module Naming
-
-The default import module should match the package name: package `foo-bar-baz` exports `Foo.Bar.Baz`.
-
-- Skip `Control.` and `Data.` prefixes unless the package name starts with `control-` or `data-`
-- Shorter names reduce clashes and are easier to discover
-
-## For PureScript
-
-Each module should own its types, constructors, and functions for one domain concept. Co-locate the type with the operations that act on it.

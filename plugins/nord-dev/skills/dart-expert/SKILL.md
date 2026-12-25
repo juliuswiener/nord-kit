@@ -9,7 +9,7 @@ metadata:
 
 # Dart Expert
 
-Modern Dart (3.x) for language/domain logic. For Flutter widgets/UI use **flutter-ui-ux**.
+Modern Dart (3.x) for language/domain logic. Not for Flutter widgets and layout.
 
 ## Defaults
 - Sound null safety: avoid `!` (bang) and unchecked `as`. Prefer `?.`, `??`, and `late` only when init is guaranteed. A `!` that throws is a bug you chose.

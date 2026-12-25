@@ -54,7 +54,8 @@ function withServer(root, serverEnv, body) {
     };
     const timer = setTimeout(() => end(new Error('no answer within 60 s')), 60000);
     child.on('error', end);
-    child.on('exit', (code) => end(new Error(`bundle exited early (code ${code})`)));
+    const early = (code) => end(new Error(`bundle exited early (code ${code})`));
+    child.on('exit', early);
     child.stdout.on('data', (d) => {
       buf += d;
       const lines = buf.split('\n');
@@ -81,10 +82,12 @@ function withServer(root, serverEnv, body) {
       await sleep(ms);
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } }) + '\n');
     };
+    /** Ends the server the way a closing session does. */
+    const quit = () => new Promise((r) => { child.off('exit', early); child.once('exit', r); child.stdin.end(); });
     rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'bash-memlimit', version: '1' } })
       .then(() => {
         child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
-        return body({ rpc, call, bash, cancelled, alive: () => child.exitCode === null });
+        return body({ rpc, call, bash, cancelled, quit, alive: () => child.exitCode === null });
       })
       .then((v) => end(null, v), (e) => end(e));
   });
@@ -118,27 +121,31 @@ const root = join(base, 'work');
 mkdirSync(join(root, 'sub'), { recursive: true });
 execFileSync('git', ['init', '-q', root], { env });
 
-// The stand-in for systemd-run: it logs its arguments and does what the file `mode` says (ok = run the command).
+// The stand-in for systemd-run: it logs its arguments and does what the file `mode` says (ok = run the command;
+// mute = run it, but the answer of the first shell never arrives).
 const stub = join(base, 'stub');
 mkdirSync(stub);
-const [mode, log, later, stall] = ['mode', 'log', 'later', 'stall'].map((f) => join(stub, f));
+const [mode, log, later, stall, pids, spawns] = ['mode', 'log', 'later', 'stall', 'pids', 'spawns'].map((f) => join(stub, f));
 writeFileSync(join(stub, 'systemd-run'), `#!/bin/bash
 echo "$*" | head -1 >> '${log}'
+echo $$ >> '${pids}'
 case "$(cat '${mode}')" in
   hang) exec sleep 600 ;;
   refuse) echo 'Failed to connect to bus: stand-in' >&2; exit 1 ;;
+  mute) exec 4<>/dev/null ;;
 esac
 while [ "$1" != -- ]; do shift; done
 shift
 exec "$@"
 `, { mode: 0o755 });
 // Once the file `later` exists, the server's clock is 61 s ahead: that is how a test waits for the next try.
-// While `stall` exists, the server is busy for 3.2 s right after it started systemd-run.
+// While `stall` exists, the server is busy for 3.2 s right after it started systemd-run. `spawns` lists what it started.
 const clock = join(stub, 'clock.cjs');
 writeFileSync(clock, `const { existsSync } = require('node:fs');
 const now = Date.now; Date.now = () => now() + (existsSync('${later}') ? 61_000 : 0);
 const cp = require('node:child_process'); const { spawn } = cp;
 cp.spawn = (file, ...rest) => {
+  require('node:fs').appendFileSync('${spawns}', file + '\\n');
   if (file === 'systemd-run' && existsSync('${stall}')) setImmediate(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3200));
   return spawn(file, ...rest);
 };`);
@@ -276,9 +283,12 @@ try {
   }
   setMode('hang');
   await withServer(root, stubEnv, async ({ bash, cancelled }) => {
+    writeFileSync(spawns, '');
     await cancelled('echo ran > cancelled', 300);
     await sleep(4000);
-    check('F11 a call cancelled while its scope starts does not run', !existsSync(join(root, 'cancelled')), 'it ran');
+    const started = readFileSync(spawns, 'utf8');
+    check('F11 a call cancelled while its scope starts does not run, not even for a moment',
+      started.includes('systemd-run') && !started.includes('/bin/bash') && !existsSync(join(root, 'cancelled')), started);
     const next = await bash(once);
     check('F12 the server answers the next call', ranOnce(next), next);
   });
@@ -291,14 +301,54 @@ try {
     check('F13 a directory that cannot be entered does not switch the limit off', /failed to start/.test(shut) && notices(shut + '\n' + next).length === 0 && tries() === 1, shut + next);
   });
 
-  // The scope is up, but the busy server sees its own time limit first: the start is given up, and must not have run anything.
+  // The server was busy past its own time limit, and the scope is up: the answer counts, not the clock.
   setMode('ok');
   writeFileSync(stall, '');
   await withServer(root, stubEnv, async ({ bash }) => {
     const text = await bash('echo run >> twice; wc -l < twice');
-    check('F14 a start given up at the last moment does not run the command twice', ranOnce(text) && tries() === 1 && /off/.test(notices(text).join()), text);
+    check('F14 a scope that is up is taken, however late the server looks', ranOnce(text) && tries() === 1 && notices(text).length === 0, text);
   });
   rmSync(stall);
+  setMode('mute');
+  await withServer(root, stubEnv, async ({ bash }) => {
+    const text = await bash('echo run >> mute; wc -l < mute');
+    check('F15 a scope whose answer never arrives has run nothing of the command', ranOnce(text) && /off/.test(notices(text).join()), text);
+  });
+
+  // The server ends while a scope starts: nobody would wait for the command, or for a systemd-run that hangs.
+  setMode('hang');
+  await withServer(root, stubEnv, async ({ bash, quit }) => {
+    writeFileSync(pids, '');
+    void bash('echo ran > ended');
+    void bash('echo ran > ended', { run_in_background: true }); // no caller's cancel reaches this one
+    await sleep(500);
+    await quit();
+    const left = readFileSync(pids, 'utf8').split('\n').filter((p) => p && existsSync(`/proc/${p}`));
+    check('F16 a server that ends leaves no start behind', readFileSync(pids, 'utf8').split('\n').length === 3 && left.length === 0 && !existsSync(join(root, 'ended')), `pids ${left}`);
+    for (const p of left) process.kill(Number(p), 'SIGKILL');
+  });
+
+  // The shell that waits in the scope is bash too: what bash reads from the environment must not act there a second time.
+  const profile = join(base, 'bash-env');
+  writeFileSync(profile, `echo x >> '${base}/profile-runs'`);
+  for (const [kind, extra, want] of [['a command', {}, 1], ['a job', { run_in_background: true }, 2]]) { // a job has a shell around it
+    setMode('ok');
+    rmSync(join(base, 'profile-runs'), { force: true });
+    await withServer(root, { ...stubEnv, BASH_ENV: profile }, async ({ bash }) => {
+      await bash('true', extra);
+      await sleep(500);
+      // The stand-in is a bash script and reads the file as well, which systemd-run does not.
+      const runs = readFileSync(join(base, 'profile-runs'), 'utf8').split('\n').filter(Boolean).length - 1;
+      check(`F17 $BASH_ENV runs as often for ${kind} as without a scope`, runs === want, `${runs} times`);
+    });
+  }
+  setMode('ok');
+  await withServer(root, { ...stubEnv, SHELLOPTS: 'braceexpand:hashall:xtrace' }, async ({ bash }) => {
+    for (let i = 0; i < 20; i++) await bash(`echo > xtrace-${i}`, { run_in_background: true });
+    await sleep(1000);
+    const ran = Array.from({ length: 20 }, (_, i) => i).filter((i) => existsSync(join(root, `xtrace-${i}`)));
+    check('F18 an exported xtrace keeps no job from running', ran.length === 20, `ran: ${ran.length} of 20`);
+  });
 
   // G: a size systemd refuses must not switch the limit off.
   setMode('ok');

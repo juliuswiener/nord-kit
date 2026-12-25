@@ -21905,11 +21905,16 @@ function startPlain(bashArgs, cwd, out) {
     detached: true
   });
 }
+var starting = /* @__PURE__ */ new Set();
+var ending = false;
 function startInScope(bashArgs, cwd, out, signal) {
+  const stopped = () => ending || !!signal?.aborted;
+  const notRun = () => new Error("the call was cancelled before the command started");
+  if (stopped()) return Promise.reject(notRun());
   if (Date.now() < scopeRetryAt) return Promise.resolve(null);
   return new Promise((resolveStart, reject) => {
     const gate = `printf r >&4; read -r -u 4 || exit; exec ${out === "pipe" ? "" : "2>&1 "}4>&-; exec /bin/bash -c "$@"`;
-    const child = (0, import_node_child_process.spawn)("systemd-run", [...SCOPE_ARGS, "/bin/bash", "-c", gate, "bash", ...bashArgs], {
+    const child = (0, import_node_child_process.spawn)("systemd-run", [...SCOPE_ARGS, "/bin/bash", "-p", "-c", gate, "bash", ...bashArgs], {
       cwd,
       windowsHide: true,
       stdio: ["ignore", out, "pipe", out === "pipe" ? "pipe" : "ignore", "pipe"],
@@ -21922,9 +21927,12 @@ function startInScope(bashArgs, cwd, out, signal) {
     };
     const settle = (started, reason) => {
       clearTimeout(timer);
+      clearImmediate(late2);
+      starting.delete(giveUp);
+      signal?.removeEventListener("abort", giveUp);
       child.off("close", onClose);
       child.stderr?.off("data", hear);
-      if (started && !signal?.aborted) {
+      if (started && !stopped()) {
         reportScope(true);
         child.stderr?.pause();
         go.end("\n");
@@ -21936,12 +21944,18 @@ function startInScope(bashArgs, cwd, out, signal) {
       } catch {
       }
       for (const stream of child.stdio) stream?.destroy();
-      if (signal?.aborted) return reject(new Error("the call was cancelled before the command started"));
+      if (stopped()) return reject(notRun());
       if (reason) reportScope(false, reason);
       resolveStart(null);
     };
     const onClose = () => settle(false, said.trim().split("\n")[0] || "it ended at once");
-    const timer = setTimeout(() => settle(false, `no answer within ${SCOPE_START_MS} ms`), SCOPE_START_MS);
+    const giveUp = () => settle(false);
+    let late2;
+    const timer = setTimeout(() => {
+      late2 = setImmediate(() => settle(false, `no answer within ${SCOPE_START_MS} ms`));
+    }, SCOPE_START_MS);
+    starting.add(giveUp);
+    signal?.addEventListener("abort", giveUp, { once: true });
     child.once("close", onClose);
     child.once("error", (err) => settle(false, canEnter(cwd) ? err.message : void 0));
     child.on("error", () => void 0);
@@ -21952,6 +21966,8 @@ function startInScope(bashArgs, cwd, out, signal) {
 }
 var foreground = /* @__PURE__ */ new Set();
 async function killForegroundCommands() {
+  ending = true;
+  for (const giveUp of starting) giveUp();
   await Promise.all([...foreground].map((pid) => gracefulKill(pid, 2e3)));
 }
 async function runForeground(command, cwd, timeoutMs, signal) {

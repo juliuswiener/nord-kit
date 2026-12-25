@@ -72,13 +72,11 @@ function findGlobalTypeScript(): { bin: string; packageRoot: string } | null {
     if (!isAbsolute(dir) || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)) continue;
     const bin = join(dir, executable);
     if (!existsSync(bin)) continue;
-    // Only the first tsc on PATH counts: it is the one the shell would run.
+    // The first one that belongs to a TypeScript package; the shim of a version manager (volta, mise) does not.
     try {
       const packageRoot = dirname(dirname(realpathSync(bin)));   // <pkg>/bin/tsc
-      return existsSync(join(packageRoot, 'package.json')) ? { bin, packageRoot } : null;
-    } catch {
-      return null;
-    }
+      if (existsSync(join(packageRoot, 'package.json'))) return { bin, packageRoot };
+    } catch { /* gone meanwhile */ }
   }
   return null;
 }

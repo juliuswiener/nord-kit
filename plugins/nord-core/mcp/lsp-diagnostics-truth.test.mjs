@@ -263,6 +263,12 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   t = await asks('path7', '7.9.9', (p) => ({ PATH: `./node_modules/.bin:${p}/node_modules/.bin:${process.env.PATH}` }));
   check('4h nor when npm put it on PATH', /2322/.test(t) && !ran(), `${ran()} ${t}`);
 
+  const shims = join(dir, 'shims'); // volta and mise put a tsc of their own first, which is no TypeScript package
+  mkdirSync(shims);
+  writeFileSync(join(shims, 'tsc'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  t = await asks('shim', '5.9.3', () => ({ PATH: `${shims}:${process.env.PATH}` }));
+  check('4k a shim called tsc is passed over for the TypeScript behind it', /2322/.test(t), t);
+
   const bin = join(dir, 'older');
   mkdirSync(bin);
   symlinkSync(TSC5, join(bin, 'tsc'));

@@ -71,9 +71,8 @@ function findGlobalTypeScript() {
     if (!(0, import_fs.existsSync)(bin)) continue;
     try {
       const packageRoot = (0, import_path.dirname)((0, import_path.dirname)((0, import_fs.realpathSync)(bin)));
-      return (0, import_fs.existsSync)((0, import_path.join)(packageRoot, "package.json")) ? { bin, packageRoot } : null;
+      if ((0, import_fs.existsSync)((0, import_path.join)(packageRoot, "package.json"))) return { bin, packageRoot };
     } catch {
-      return null;
     }
   }
   return null;

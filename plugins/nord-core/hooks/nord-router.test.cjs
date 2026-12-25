@@ -73,6 +73,29 @@ check("fallback (no ROUTING.md): the hook emits its inline routing", fallback.in
 const fallbackShort = SKILLS.filter((s) => !new RegExp(`nord-core:${s}(?![\\w-])`).test(fallback));
 check(`fallback: names all ${SKILLS.length} skills nord-core:<name>${fallbackShort.length ? ` (missing: ${fallbackShort.join(", ")})` : ""}`, fallbackShort.length === 0);
 
+// The statusline: a session of an older plugin version must not put its copy over a newer one.
+{
+  const cfg = fs.mkdtempSync(path.join(os.tmpdir(), "nord-router-hud-"));
+  const hud = path.join(cfg, "hud", "nord-hud.mjs");
+  const session = (version) => { // a copy of the plugin whose hud names its version
+    const root = path.join(cfg, `plugin-${version}`);
+    for (const d of ["hooks", "hud", ".claude-plugin"]) fs.mkdirSync(path.join(root, d), { recursive: true });
+    fs.copyFileSync(HOOK, path.join(root, "hooks", "nord-router.js"));
+    fs.writeFileSync(path.join(root, "hud", "nord-hud.mjs"), `// ${version}`);
+    fs.writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ version }));
+    render({ CLAUDE_CONFIG_DIR: cfg }, {}, path.join(root, "hooks", "nord-router.js"));
+    return fs.readFileSync(hud, "utf8");
+  };
+  check("hud: a first session installs its copy", session("1.73.13") === "// 1.73.13");
+  check("hud: a newer version replaces it", session("1.74.9") === "// 1.74.9");
+  check("hud: 1.74.10 is newer than 1.74.9", session("1.74.10") === "// 1.74.10");
+  check("hud: an older session leaves the newer copy", session("1.73.13") === "// 1.74.10");
+  fs.writeFileSync(hud, "// damaged");
+  check("hud: the same version repairs its copy", session("1.74.10") === "// 1.74.10");
+  check("hud: no temporary file is left", fs.readdirSync(path.dirname(hud)).every((f) => !f.includes(".tmp")));
+  fs.rmSync(cfg, { recursive: true, force: true });
+}
+
 // Plan and Research fan out into many agents: both sources of the router text name the token cost.
 const COST = /15-fach|15×|15x|15 times/;
 for (const [role, text] of [["worker", worker], ["instructor", instructor]]) {

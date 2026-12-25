@@ -10,13 +10,24 @@ const os = require('os');
 
 // Self-install the custom statusline to a stable path (statusLine config can't use
 // ${CLAUDE_PLUGIN_ROOT}). Copy the latest nord-hud.mjs each session start so it stays
-// fresh across plugin updates. Set settings.json statusLine to: node ~/.claude/hud/nord-hud.mjs
+// fresh across plugin updates. A session keeps the plugin version it started with, so an old one that
+// runs on after an update must not put its older copy back. Set settings.json statusLine to: node ~/.claude/hud/nord-hud.mjs
 try {
   const cfgDir = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const dstDir = path.join(cfgDir, 'hud');
   fs.mkdirSync(dstDir, { recursive: true });
 
-  const filesToCopy = ['nord-hud.mjs', 'fetch-prices.mjs'];
+  const write = (dst, text) => { // renamed into place: a statusline never runs half a file
+    fs.writeFileSync(`${dst}.tmp${process.pid}`, text);
+    fs.renameSync(`${dst}.tmp${process.pid}`, dst);
+  };
+  const { version } = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '.claude-plugin', 'plugin.json'), 'utf8'));
+  const marker = path.join(dstDir, 'version');
+  let installed = '0';
+  try { installed = fs.readFileSync(marker, 'utf8').trim(); } catch {}
+  const older = version.localeCompare(installed, 'en', { numeric: true }) < 0;
+
+  const filesToCopy = older ? [] : ['nord-hud.mjs', 'fetch-prices.mjs'];
   for (const file of filesToCopy) {
     const src = path.join(__dirname, '..', 'hud', file);
     const dst = path.join(dstDir, file);
@@ -24,9 +35,10 @@ try {
       const a = fs.readFileSync(src, 'utf8');
       let b = '';
       try { b = fs.readFileSync(dst, 'utf8'); } catch {}
-      if (a !== b) fs.writeFileSync(dst, a);
+      if (a !== b) write(dst, a);
     }
   }
+  if (!older && version !== installed) write(marker, version);
 } catch (e) { /* non-fatal */ }
 
 // Record which plugin version THIS session is pinned to.

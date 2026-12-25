@@ -51,5 +51,9 @@ node bin/tor.cjs                              # the gate: runs the test files on
 (cd plugins/nord-core/mcp && npm run smoke)   # asks the built server for its tools
 ```
 
+Some tests of the work package read two private repositories, `~/00_projects/169_orch_tui/orch_tui` and
+`~/00_projects/vault`. Without them the gate shows a line `NICHT GEPRUEFT` for each part it left out and
+stays green.
+
 A push to `main` is a release. Order of the steps and the way back: [TOOLING.md](plugins/nord-core/TOOLING.md).
 `bin/new-project` creates a new project from `projektvorlage/`.

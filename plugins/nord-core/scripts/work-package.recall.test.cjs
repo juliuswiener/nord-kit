@@ -22,7 +22,12 @@ const bare = (s) => String(s).replace(/^\./, "").replace(/\(\)$/, "");
 // to 0.78 (a562d32 and main alike, measured 2026-11-09). The clone has no co-change
 // overlay; the recall is the same with and without it.
 // This does not measure the package on today's graph.
-const { REPO } = require("./work-package.bench.cjs")("wp-recall-", { commits: Object.keys(FX.commits) });
+const bench = require("./work-package.bench.cjs");
+if (bench.missing) {
+  console.log(`NICHT GEPRUEFT: work-package.recall: ${bench.missing}`);
+  process.exit(0);
+}
+const { REPO } = bench("wp-recall-", { commits: Object.keys(FX.commits) });
 
 let truth = 0, found = 0, aendernAll = 0, aendernHit = 0, tokens = 0;
 const missed = [];

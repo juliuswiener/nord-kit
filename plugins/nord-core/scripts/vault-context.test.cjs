@@ -16,8 +16,10 @@ const { execFileSync } = require("child_process");
 
 const VC = path.join(__dirname, "vault-context.cjs");
 const WP = path.join(__dirname, "work-package.cjs");
-const ORCH_REPO = process.env.WP_TEST_REPO || path.join(os.homedir(), "00_projects/169_orch_tui/orch_tui");
+const { SRC: ORCH_REPO, missing: noOrch } = require("./work-package.bench.cjs");
 const { vaultContext, excerptOf, VAULT } = require(VC);
+// Both are private: without one of them only `glob` can run.
+const missing = [noOrch, fs.existsSync(path.join(VAULT, ".git")) ? "" : `vault not found at ${VAULT}`].filter(Boolean).join(", ");
 
 let failed = 0;
 function check(name, ok, detail) {
@@ -154,6 +156,7 @@ const SECTIONS = {
 const only = process.argv[2];
 for (const [name, fn] of Object.entries(SECTIONS)) {
   if (only && only !== name) continue;
+  if (missing && name !== "glob") { console.log(`NICHT GEPRUEFT: vault-context ${name}: ${missing}`); continue; }
   try { fn(); } catch (e) { check(`${name}: threw`, false, e.stack.split("\n").slice(0, 3).join(" | ")); }
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");

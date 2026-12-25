@@ -19,7 +19,8 @@ const { execFileSync, spawnSync } = require("child_process");
 const WP = path.join(__dirname, "work-package.cjs");
 // AK1 replay: 94cab77 "fix(agent): hand the write's place on" changed Agent, Deliver, Interrupt.
 const HIST_COMMIT = "94cab77";
-const { REPO } = require("./work-package.bench.cjs")("wp-test-", { tree: true, commits: [HIST_COMMIT] });
+const bench = require("./work-package.bench.cjs");
+const { REPO } = bench.missing ? {} : bench("wp-test-", { tree: true, commits: [HIST_COMMIT] });
 const FIXTURE = path.join(__dirname, "work-package.fixture.json");
 
 const git = (...a) => execFileSync("git", ["-C", REPO, ...a], { encoding: "utf8", maxBuffer: 1 << 28 });
@@ -567,6 +568,7 @@ SECTIONS.waechter = function () {
 const only = process.argv[2];
 for (const [name, fn] of Object.entries(SECTIONS)) {
   if (only && only !== name) continue;
+  if (!REPO && /\bREPO\b/.test(fn)) { console.log(`NICHT GEPRUEFT: work-package ${name}: ${bench.missing}`); continue; }
   try { fn(); } catch (e) { check(`${name}: threw`, false, e.stack.split("\n").slice(0, 3).join(" | ")); }
 }
 console.log(failed ? `\n${failed} FAILED` : "\nall ok");

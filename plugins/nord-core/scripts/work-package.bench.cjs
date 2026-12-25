@@ -21,8 +21,11 @@ const path = require("path");
 const zlib = require("zlib");
 const { execFileSync } = require("child_process");
 
+const SRC = process.env.WP_TEST_REPO || path.join(os.homedir(), "00_projects/169_orch_tui/orch_tui");
+/** orch_tui is private: on another machine a test says NICHT GEPRUEFT with this text. "" when it is there. */
+const missing = fs.existsSync(path.join(SRC, ".git")) ? "" : `orch_tui not found at ${SRC}`;
+
 module.exports = function frozenBench(prefix, { tree = false, commits = [] } = {}) {
-  const SRC = process.env.WP_TEST_REPO || path.join(os.homedir(), "00_projects/169_orch_tui/orch_tui");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   process.on("exit", () => fs.rmSync(dir, { recursive: true, force: true }));
   const REPO = path.join(dir, "repo");
@@ -40,3 +43,4 @@ module.exports = function frozenBench(prefix, { tree = false, commits = [] } = {
   fs.writeFileSync(path.join(REPO, "graphify-out", "graph.json"), graph);
   return { SRC, REPO };
 };
+Object.assign(module.exports, { SRC, missing });

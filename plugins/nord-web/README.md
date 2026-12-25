@@ -23,8 +23,8 @@ Skills call `bin/nw`, a dispatcher over three venvs in `$NORD_WEB_TOOLS`
 ```bash
 bin/nw scrape <url> [--stealth] [--no-escalate] [--out f]   # Crawl4AI → markdown; exit 1 = no content
 bin/nw doc    <pdf>  [outdir]                        # MinerU → markdown (GPU)
-bin/nw pixel  <url|pdf|html> [outdir]                # pixelshot → JPEG tiles
-bin/nw doctor                                        # venv health
+bin/nw pixel  <url|pdf|html> [outdir]                # pixelshot → JPEG tiles, a new folder per call; exit 1 = none
+bin/nw doctor                                        # which tool is missing; exit 1 = at least one
 ```
 
 ## Setup (per device)
@@ -36,8 +36,23 @@ bash bin/setup.sh --stealth  # also invisible_playwright (patched-Firefox stealt
 
 Requirements: `uv`; AMD ROCm stack for GPU MinerU (torch wheel index `rocm7.2`, gfx1030 uses
 `HSA_OVERRIDE_GFX_VERSION=10.3.0`, set automatically by `nw doc`). Crawl4AI needs a Playwright
-chromium (`playwright install chromium` if `crawl4ai-setup` skips it). pixelrag PDF rendering needs
-`pdf2image` + system `poppler`.
+chromium (`playwright install chromium` if `crawl4ai-setup` skips it). pixelrag renders PDFs with the
+extra `pdf` (setup.sh takes it) and `poppler` from the system.
+
+Pinned (state of 2026-12-25): MinerU below 4, because 4.x has another command line; invisible_playwright
+at the commit of its release v77.66.0. Its first start downloads its own Firefox (about 240 MB). It is
+under **PolyForm Noncommercial 1.0.0**: a commercial use needs a message to its author first, see the end
+of its [LICENSE](https://github.com/oss-invisible/playwright/blob/893ab8b5cbb6d9fd10304f13b37b0eb2dd68f4e6/LICENSE).
+
+## Tests, and what they do not show
+
+```bash
+for t in bin/*.test.cjs; do node "$t"; done
+```
+
+They run without network and without the tools: `uv`, crawl4ai, invisible_playwright, MinerU and
+pixelshot are stubs. A real run of MinerU, pixelshot and crawl4ai has not been done. After a setup,
+try one page, one PDF and one `nw pixel` by hand before you rely on them.
 
 ## Sovereignty
 

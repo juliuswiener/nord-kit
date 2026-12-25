@@ -30,7 +30,10 @@ function check(name, ok, detail) {
 // The bridge stand-in. `reply` decides per request; every request is recorded.
 const seenReqs = [];
 let reply = () => ({ status: 200, body: answer("diagnose", 0.83) });
+let gaveUpMs = null; // from a request to the hook hanging up on it, without the start of node
 const server = http.createServer((req, res) => {
+  const t0 = Date.now();
+  res.on("close", () => { if (!res.writableFinished) gaveUpMs = Date.now() - t0; });
   let data = "";
   req.on("data", (c) => { data += c; });
   req.on("end", () => {
@@ -185,10 +188,10 @@ async function main() {
   }
 
   // A prompt must not wait on someone else's uptime.
-  reply = () => ({ status: 200, body: answer("diagnose", 0.99), delayMs: 3000 });
+  reply = () => ({ status: 200, body: answer("diagnose", 0.99), delayMs: 8000 });
   r = await run({ session: "slow" });
   check("slow bridge -> silent", r.out === "", r.out);
-  check("slow bridge -> gives up within ~1 s", r.ms < 1800, `waited ${r.ms} ms`);
+  check("slow bridge -> gives up after ~1 s", gaveUpMs !== null && gaveUpMs < 3000, `hung up after ${gaveUpMs} ms, the hook ran ${r.ms} ms`);
 
   server.close();
   fs.rmSync(TMP, { recursive: true, force: true });

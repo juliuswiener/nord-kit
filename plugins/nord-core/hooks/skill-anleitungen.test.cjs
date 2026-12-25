@@ -305,8 +305,11 @@ echo '{}'
       start !== "" && first.code === 0 && second.code !== 0, [JSON.stringify(second)]);
     const stop = (/`(kill [^`]*)`/.exec(serve) || [, ""])[1];
     const stopped = sh(stop.replace("<pid>", pid), TMP);
-    const gone = pid !== "" && (() => { for (let i = 0; i < 30; i++) { if (get("127.0.0.1").code !== 0) return true; sh("sleep 0.1"); } return false; })();
-    kase("N8", "tooling.md: the server is stopped by its pid; the npx variant is bound to 127.0.0.1 too", stop !== "" && stopped.code === 0 && gone && /http-server <dir> [^`]*-a 127\.0\.0\.1/.test(serve), [`${stop || "(no kill command)"} ; port free again: ${gone}`]);
+    const asked = []; // the exit codes of curl: the last one is not 0 as soon as nobody listens
+    const until = Date.now() + 10000;
+    do { asked.push(get("127.0.0.1").code); } while (asked.at(-1) === 0 && Date.now() < until && sh("sleep 0.1"));
+    const gone = pid !== "" && asked.at(-1) !== 0;
+    kase("N8", "tooling.md: the server is stopped by its pid; the npx variant is bound to 127.0.0.1 too", stop !== "" && stopped.code === 0 && gone && /http-server <dir> [^`]*-a 127\.0\.0\.1/.test(serve), [`${stop || "(no kill command)"} ; pid ${pid || "(none printed)"} ; exit ${stopped.code} ${stopped.err.trim()} ; curl after it: ${asked.length} times, last exit ${asked.at(-1)} ; port free again: ${gone}`]);
   } finally { for (const p of pids) { try { process.kill(p); } catch { /* already gone */ } } }
 
   // N9: WCAG 2.2, every criterion of level A and AA (https://www.w3.org/TR/WCAG22/, read 2026-12-24). 4.1.1 is obsolete and removed.

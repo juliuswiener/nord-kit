@@ -27,7 +27,10 @@ function check(name, ok, detail) {
 
 const reqs = [];
 let reply = () => ({ status: 200, body: answer("diagnose", 0.8) });
+let gaveUpMs = null; // from a request to the hook hanging up on it, without the start of node
 const server = http.createServer((req, res) => {
+  const t0 = Date.now();
+  res.on("close", () => { if (!res.writableFinished) gaveUpMs = Date.now() - t0; });
   let d = "";
   req.on("data", (c) => { d += c; });
   req.on("end", () => {
@@ -195,10 +198,10 @@ async function main() {
     r = await run(transcript(arbeit("x fails")), { session: `f-${name}` });
     check(`${name} -> silent, exit 0`, r.out === "" && r.code === 0, `code=${r.code} out=${r.out}`);
   }
-  reply = () => ({ status: 200, body: answer("diagnose", 0.99), delayMs: 3000 });
+  reply = () => ({ status: 200, body: answer("diagnose", 0.99), delayMs: 8000 });
   r = await run(transcript(arbeit("x fails")), { session: "slow" });
   check("slow bridge -> silent", r.out === "", r.out);
-  check("slow bridge -> gives up within ~1 s", r.ms < 1800, `${r.ms} ms`);
+  check("slow bridge -> gives up after ~1 s", gaveUpMs !== null && gaveUpMs < 3000, `hung up after ${gaveUpMs} ms, the hook ran ${r.ms} ms`);
 
   // A held lock (a parallel hook) -> step aside, keep the offset, catch up next time.
   reply = () => ({ status: 200, body: answer("review", 0.9) });

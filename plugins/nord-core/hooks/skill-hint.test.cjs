@@ -197,7 +197,7 @@ async function main() {
   reply = () => ({ status: 200, body: answer("diagnose", 0.99), delayMs: 8000 });
   r = await run({ session: "slow" });
   check("slow bridge -> silent", r.out === "", r.out);
-  check("slow bridge -> gives up after ~1 s", gaveUpMs !== null && gaveUpMs < 3000, `hung up after ${gaveUpMs} ms, the hook ran ${r.ms} ms`);
+  check("slow bridge -> gives up after ~1 s", gaveUpMs !== null && gaveUpMs < 3000 && r.ms < 6000, `hung up after ${gaveUpMs} ms, the hook ran ${r.ms} ms`);
 
   server.close();
   fs.rmSync(TMP, { recursive: true, force: true });

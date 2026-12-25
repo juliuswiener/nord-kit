@@ -201,7 +201,7 @@ async function main() {
   reply = () => ({ status: 200, body: answer("diagnose", 0.99), delayMs: 8000 });
   r = await run(transcript(arbeit("x fails")), { session: "slow" });
   check("slow bridge -> silent", r.out === "", r.out);
-  check("slow bridge -> gives up after ~1 s", gaveUpMs !== null && gaveUpMs < 3000, `hung up after ${gaveUpMs} ms, the hook ran ${r.ms} ms`);
+  check("slow bridge -> gives up after ~1 s", gaveUpMs !== null && gaveUpMs < 3000 && r.ms < 6000, `hung up after ${gaveUpMs} ms, the hook ran ${r.ms} ms`);
 
   // A held lock (a parallel hook) -> step aside, keep the offset, catch up next time.
   reply = () => ({ status: 200, body: answer("review", 0.9) });

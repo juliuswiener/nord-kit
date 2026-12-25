@@ -31,7 +31,7 @@ Code, und ein berechneter Graph veraltet nicht.
 
 - Alle Tests (Python-Vorlage): `pytest`
 - Ein einzelner: `pytest atoms/<kategorie>/<name>/main_test.py`
-- Alle Tests (JavaScript): `node --test` (ohne Argumente — findet den ganzen Baum
-  selbst ueber die Namensmuster `main_test.js`/`handlers_test.js`; Verzeichnisargumente
-  scheitern auf Node 26).
-- Ein einzelner: `node --test 'atoms/<kategorie>/<name>/main_test.js'`
+- Alle Tests (TypeScript): `npm test` (faehrt `node --test` ohne Argumente — findet den ganzen Baum selbst ueber
+  die Namensmuster `main_test.ts`/`handlers_test.ts`; Verzeichnisargumente scheitern auf Node 26). Nicht
+  `node --test` direkt: ein Node ohne TypeScript findet dann null Tests und meldet gruen.
+- Ein einzelner: `node --test 'atoms/<kategorie>/<name>/main_test.ts'`

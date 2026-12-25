@@ -287,8 +287,8 @@ export class LspClient {
   private buffer = Buffer.alloc(0);
   /** Open documents: host URI -> the text the server was last sent. */
   private openDocuments = new Map<string, string>();
-  /** Documents whose text a caller owns for the moment, see holdDocument(). */
-  private heldDocuments = new Map<string, Promise<void>>();
+  /** Documents with a running request, see withDocument(). */
+  private busyDocuments = new Map<string, { done: Promise<void>; ownsText: boolean }>();
   /** The workspace as of the last request; what changed since is reported to the server. */
   private sources: SourceScan | null = null;
   private diagnostics = new Map<string, Diagnostic[]>();
@@ -877,7 +877,6 @@ export class LspClient {
   async openDocument(filePath: string): Promise<number> {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
-    await this.heldDocuments.get(hostUri);
     const othersChanged = this.syncWithDisk(hostUri);
 
     if (!existsSync(filePath)) {
@@ -936,19 +935,23 @@ export class LspClient {
   }
 
   /**
-   * The caller owns this document's text until the returned function is called:
-   * openDocument waits, and no refresh from disk overwrites it (editDiagnostics
-   * asks about the pre-edit text of a file that already holds the post-edit one).
+   * One request at a time per document: each one gives the server a text and then
+   * reads the answer to it. With `ownsText` no refresh from disk overwrites that
+   * text either (editDiagnostics asks about the pre-edit text of a file that
+   * already holds the post-edit one).
    */
-  holdDocument(filePath: string): () => void {
+  async withDocument<T>(filePath: string, ownsText: boolean, fn: () => Promise<T>): Promise<T> {
     const hostUri = fileUri(filePath);
+    // A loop: of several waiting requests only one gets the document next.
+    for (let busy; (busy = this.busyDocuments.get(hostUri)); ) await busy.done;
     let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    this.heldDocuments.set(hostUri, held);
-    return () => {
-      if (this.heldDocuments.get(hostUri) === held) this.heldDocuments.delete(hostUri);
+    this.busyDocuments.set(hostUri, { done: new Promise((resolve) => { release = resolve; }), ownsText });
+    try {
+      return await fn();
+    } finally {
+      this.busyDocuments.delete(hostUri);
       release();
-    };
+    }
   }
 
   /**
@@ -959,7 +962,7 @@ export class LspClient {
   syncWithDisk(requestedUri = ''): boolean {
     let changed = this.reportChangedFiles();
     for (const [hostUri, sent] of this.openDocuments) {
-      if (hostUri === requestedUri || this.heldDocuments.has(hostUri)) continue;
+      if (hostUri === requestedUri || this.busyDocuments.get(hostUri)?.ownsText) continue;
       const path = fileURLToPath(hostUri);
       let content: string;
       try {
@@ -1163,6 +1166,10 @@ export class LspClient {
    * verdict, or gave it while it was still loading.
    */
   async diagnose(filePath: string, waitMs = PUSH_WAIT_MS): Promise<{ diagnostics: Diagnostic[]; unchecked?: string }> {
+    return this.withDocument(filePath, false, () => this.diagnoseNow(filePath, waitMs));
+  }
+
+  private async diagnoseNow(filePath: string, waitMs: number): Promise<{ diagnostics: Diagnostic[]; unchecked?: string }> {
     const since = await this.openDocument(filePath);
     const loaded = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
     while (this.indexState === 'indexing' && Date.now() < loaded) await sleep(100);
@@ -1171,12 +1178,14 @@ export class LspClient {
     const flycheck = this.supportsFlycheck && this.indexState !== 'indexing';
     const beginsAtSave = flycheck ? this.saveDocument(filePath) : 0;
     let diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
+    let flychecked = false;
     let rustcMissing: string | undefined;
     if (flycheck) {
       const { done } = await this.awaitFlycheck(filePath, beginsAtSave, waitMs, FLYCHECK_START_GRACE_MS);
       if (done) diagnostics = diagnostics.concat(this.rustcDiagnostics(filePath));
-      else rustcMissing = 'rustc has not checked it (no cargo check ran to its end)';
+      flychecked = done;
     }
+    if (this.supportsFlycheck && !flychecked) rustcMissing = 'rustc has not checked it (no cargo check ran to its end)';
     const unchecked = !this.diagnosticsAnswered(filePath)
       ? `${this.serverName} has not answered for this file`
       : this.indexState === 'indexing' ? `${this.serverName} is still loading the workspace, ask again` : rustcMissing;
@@ -1248,7 +1257,7 @@ export class LspClient {
    * The real path is still used, so imports, tsconfig and crate layout resolve
    * exactly as they do for the actual file.
    */
-  async openDocumentWithText(filePath: string, text: string): Promise<number> {
+  async openDocumentWithText(filePath: string, text: string, othersChanged = false): Promise<number> {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
 
@@ -1264,13 +1273,11 @@ export class LspClient {
     // edit that genuinely introduced a type error was reported as "no new
     // errors", the one output this hook must never produce.
     //
-    // didClose+didOpen also fixes that, and was measurably worse: the close
-    // makes the server publish an EMPTY set for the document, which arrives
-    // first and is indistinguishable from an answer about the new text. That
-    // turned a pre-existing error into "before: 0 errors", which reports an old
-    // error as newly introduced. didChange has no such side effect.
-    if (this.openDocuments.has(hostUri)) {
-      return this.changeDocument(filePath, text);
+    // Same text, and nothing else changed: the verdict stands. A push server would
+    // not repeat it, and waiting for that cost the whole budget (4 s, clangd).
+    const sent = this.openDocuments.get(hostUri);
+    if (sent !== undefined) {
+      return sent === text && !othersChanged ? -1 : this.replaceText(filePath, text);
     }
 
     this.notify('textDocument/didOpen', {
@@ -1300,6 +1307,14 @@ export class LspClient {
     this.documentVersions.set(hostUri, version);
     this.openDocuments.set(hostUri, text);
     return seenSeq;
+  }
+
+  /**
+   * Give the server the next text of an open document, so that only an answer to
+   * THIS text counts. Returns the publish count that answer has to pass.
+   */
+  async replaceText(filePath: string, text: string): Promise<number> {
+    return this.usesPull ? this.changeDocument(filePath, text) : this.reopenDocument(filePath, text);
   }
 
   /**

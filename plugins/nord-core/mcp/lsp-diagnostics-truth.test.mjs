@@ -1,6 +1,7 @@
 // lsp_diagnostics and the edit hook must never report "clean" for a state they did not check.
 // Run: node lsp-diagnostics-truth.test.mjs [--bundle <file>]   (needs tsc 7 on PATH)
 import { spawn, execFileSync } from 'node:child_process';
+import { createConnection } from 'node:net';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -41,7 +42,7 @@ function server(env = {}) {
   const request = (method, params) => new Promise((r) => { waiting.set(++id, r); p.stdin.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); });
   const ready = request('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 't', version: '0' } })
     .then(() => p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n'));
-  return { call: async (name, args) => { await ready; return request('tools/call', { name, arguments: args }); }, stop: () => p.kill() };
+  return { pid: p.pid, call: async (name, args) => { await ready; return request('tools/call', { name, arguments: args }); }, stop: () => p.kill() };
 }
 
 let cases = 0, red = 0;
@@ -90,7 +91,9 @@ function check(name, ok, got) {
 //                         and publishes an empty list the moment a document is closed
 //   rust-analyzer         pull is always empty; errors come as rustc's after didSave.
 //                         A crate path holding "loading" never reports it is ready,
-//                         one holding "nocheck" never starts cargo check.
+//                         one holding "nocheck" never starts cargo check,
+//                         one holding "late" is ready only with its first pull answer.
+// A line holding DEP is an error while dep.yaml beside the file holds one. Text holding SLOW is answered after 2 s instead of 0.2 s.
 const fakes = join(dir, 'fakes');
 mkdirSync(fakes);
 const FAKE = `#!${process.execPath}
@@ -100,7 +103,7 @@ require('fs').appendFileSync(${JSON.stringify(join(dir, 'fake.pids'))}, process.
 let buf = Buffer.alloc(0), loading = false;
 const texts = new Map();
 const send = (m) => { const s = JSON.stringify({ jsonrpc: '2.0', ...m }); process.stdout.write('Content-Length: ' + Buffer.byteLength(s) + '\\r\\n\\r\\n' + s); };
-const errors = (uri, source) => texts.get(uri).split('\\n').flatMap((l, line) => l.includes('ERR')
+const errors = (uri, source) => texts.get(uri).split('\\n').flatMap((l, line) => l.includes('ERR') || (l.includes('DEP') && /ERR/.test(require('fs').readFileSync(new URL('dep.yaml', uri), 'utf8')))
   ? [{ range: { start: { line, character: 0 }, end: { line, character: 1 } }, severity: 1, source, message: source + ' says ERR' }] : []);
 const publish = (uri, diagnostics) => send({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics } });
 const said = new Map();
@@ -112,18 +115,21 @@ const changed = (uri, text) => {
     if (said.get(uri) === line) return;
     said.set(uri, line);
     publish(uri, found);
-  }, 200);
+  }, text.includes('SLOW') ? 2000 : 200);
 };
 function handle({ id, method, params }) {
   if (method === 'initialize') {
-    loading = rust && params.rootUri.includes('loading');
+    loading = rust && /loading|late/.test(params.rootUri);
     send({ id, result: { capabilities: rust ? { diagnosticProvider: {} } : {} } });
     if (loading) send({ method: 'experimental/serverStatus', params: { quiescent: false } });
     else if (rust) send({ method: 'experimental/serverStatus', params: { quiescent: true } });
-  } else if (method === 'textDocument/didOpen') changed(params.textDocument.uri, params.textDocument.text);
+  } else if (method === 'textDocument/didOpen') { require('fs').appendFileSync(${JSON.stringify(join(dir, 'fake.opens'))}, params.textDocument.uri + '\\n'); changed(params.textDocument.uri, params.textDocument.text); }
   else if (method === 'textDocument/didChange') changed(params.textDocument.uri, params.contentChanges[0].text);
   else if (method === 'textDocument/didClose') { said.delete(params.textDocument.uri); if (!rust) publish(params.textDocument.uri, []); }
-  else if (method === 'textDocument/diagnostic') send({ id, result: { kind: 'full', items: [] } });
+  else if (method === 'textDocument/diagnostic') {
+    if (params.textDocument.uri.includes('late')) { loading = false; send({ method: 'experimental/serverStatus', params: { quiescent: true } }); }
+    send({ id, result: { kind: 'full', items: [] } });
+  }
   else if (method === 'textDocument/didSave' && rust && !loading && !params.textDocument.uri.includes('nocheck')) {
     const uri = params.textDocument.uri, progress = (kind) => send({ method: '$/progress', params: { token: 'rustAnalyzer/flycheck/0', value: { kind } } });
     progress('begin');
@@ -233,6 +239,8 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   check('5b what only rustc finds is reported', /rustc says ERR/.test(t), t);
   t = await ask(crate('nocheck', 'fn main() { ERR }\n'));
   check('5c cargo check never ran: not checked', !clean(t) && /not checked/i.test(t) && /rustc/.test(t), t);
+  t = await ask(crate('late', 'fn main() { ERR }\n'));
+  check('5d ready only after the save was skipped: not checked', !clean(t) && /not checked/i.test(t) && /rustc/.test(t), t);
   s.stop();
 }
 // The edit hook asks the same clients through dist/.
@@ -255,6 +263,90 @@ const codes = (list) => JSON.stringify(list.map((d) => d.code ?? d.message));
   const [r] = await Promise.all([edit(join(p, 'a.yaml'), 'a: 1\n', 'a: ERR\n'), edit(join(p, 'b.yaml'), 'b: 0\n', 'b: 1\n')]);
   check('1o hook: the pre-edit text is not overwritten by another edit', r.before.length === 0 && r.after.length === 1, `before=${codes(r.before)} after=${codes(r.after)}`);
 }
+// The hook holds the document while it asks about the pre-edit text, and only then.
+const within = (ms, answer) => Promise.race([answer.then((r) => r, (e) => ({ failed: String(e?.message ?? e) })), sleep(ms).then(() => ({ failed: `no answer in ${ms} ms` }))]);
+{
+  const p = project('release', { 'a.yaml': 'a: ERR\n', 'q.yaml': 'q: 1\n', 'c.yaml': 'c: SILENT\n' });
+  const f = (name) => join(p, name);
+  await edit(f('a.yaml'), 'a: 1\n', 'a: ERR\n');
+  let r = await within(8000, edit(f('a.yaml'), null, 'a: ERR\n'));
+  check('1p an edited file can be checked again', r.after?.length === 1, r.failed ?? codes(r.after));
+
+  // Another process changes it afterwards: the next request about ANY file must tell the server.
+  const A = 'import { val } from "./b";\nexport const x: number = val;\n', N = 'export const val: number = 1;\n';
+  const t = project('release-ts', { 'a.ts': A, 'b.ts': N });
+  await edit(join(t, 'b.ts'), 'export const val: number = 0;\n', N);
+  write('release-ts/b.ts', 'export const val: string = "s";\n');
+  r = await within(20000, edit(join(t, 'a.ts'), A, A));
+  check('1q an edited file changed on disk later is seen', r.after && codes(r.after).includes('2322'), r.failed ?? codes(r.after));
+
+  // Three at once: the last waits for the first, and must not run while the second holds the text.
+  const [, , last] = await Promise.all([
+    within(9000, edit(f('q.yaml'), 'q: 0\n', 'q: 1\n')),
+    within(9000, edit(f('q.yaml'), 'q: ERR\n', 'q: 1\n')),
+    within(9000, edit(f('q.yaml'), null, 'q: 1\n')),
+  ]);
+  check('1r a check next to two edits answers about the text on disk', last.answered && last.after.length === 0, last.failed ?? codes(last.after));
+  const [first, second] = await Promise.all([
+    within(9000, edit(f('q.yaml'), 'q: 0\n', 'q: 1\n')),
+    within(9000, edit(f('q.yaml'), 'q: ERR\n', 'q: 1\n')),
+  ]);
+  check('1s two edits of one file do not mix their texts', first.before?.length === 0 && second.before?.length === 1 && second.after.length === 0,
+    first.failed ?? second.failed ?? `first ${codes(first.before)} second ${codes(second.before)} ${codes(second.after)}`);
+  write('release/a.yaml', 'a: SLOW ERR\n');
+  const check1 = within(9000, edit(f('a.yaml'), null, ''));
+  await sleep(600);
+  const edit1 = within(9000, edit(f('a.yaml'), 'a: 1\n', 'a: SLOW ERR\n'));
+  r = await check1;
+  check('1t an edit does not swap the text under a running check', r.after?.length === 1, r.failed ?? codes(r.after));
+  await edit1;
+
+  // The same between the tool and the hook, which reaches the server through its socket.
+  const s = server(fakeEnv);
+  write('release/t.yaml', 't: SLOW ERR\n');
+  await s.call('lsp_diagnostics', { file: f('q.yaml') });
+  const tool = s.call('lsp_diagnostics', { file: f('t.yaml') });
+  await sleep(700);
+  const conn = createConnection(join(tmpdir(), `nord-lsp-${process.getuid()}`, `${process.pid}-${s.pid}.sock`));
+  conn.on('error', () => {}).write(JSON.stringify({ file: f('t.yaml'), beforeText: 't: 1\n', afterText: 't: SLOW ERR\n', budgetMs: 4000, waitReadyMs: 0 }) + '\n');
+  const seen = await tool;
+  check('1x nor under lsp_diagnostics', /fake says ERR/.test(seen), seen);
+  conn.destroy();
+  s.stop();
+
+  // A holder that ends without an answer, by timeout or by a crash, gives the document back.
+  r = await within(9000, edit(f('c.yaml'), 'c: 1\n', 'c: SILENT\n', 500));
+  check('2a no answer about the new text in time: the verdict on the old one does not count', r.answered === false && r.after.length === 0, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+  r = await within(9000, edit(f('a.yaml'), 'a: 1\n', 'a: SLOW ERR\n', 500));
+  check('2b nor when the server is only slow', r.answered === false, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+  write('release/dep.yaml', 'dep: 1\n');
+  write('release/d.yaml', 'd: DEP\n');
+  await edit(f('d.yaml'), 'd: 1\n', 'd: DEP\n');
+  write('release/dep.yaml', 'dep: ERR\n');
+  r = await within(9000, edit(f('d.yaml'), 'd: DEP\n', 'd: DEP too\n'));
+  check('2c an error another file brought is not blamed on the edit', r.before?.length === 1 && r.after.length === 1, r.failed ?? `before=${codes(r.before)} after=${codes(r.after)}`);
+  const began = Date.now();
+  write('release/dep.yaml', 'dep: 1\n');
+  await edit(f('d.yaml'), 'd: 2\n', 'd: 3\n');
+  const opens = () => readFileSync(join(dir, 'fake.opens'), 'utf8').split('\n').filter((u) => u.endsWith('release/d.yaml')).length;
+  const before = opens();
+  r = await within(9000, edit(f('d.yaml'), 'd: 3\n', 'd: 4\n'));
+  check('2d a clean edit after a clean edit is answered at once', r.answered && Date.now() - began < 5000, `${Date.now() - began} ms answered=${r.answered}`);
+  check('2e the server is not asked again about a text it has judged', opens() - before === 1, `${opens() - before} times opened`);
+  write('release/c.yaml', 'c: ERR\n');
+  r = await within(9000, edit(f('c.yaml'), null, 'c: ERR\n'));
+  check('1u after a timeout the file can be checked again', r.after?.length === 1, r.failed ?? codes(r.after));
+  const dying = within(9000, edit(f('c.yaml'), 'c: 1\n', 'c: SILENT\n'));
+  await sleep(800);
+  const queued = within(9000, edit(f('c.yaml'), null, 'c: ERR\n'));
+  await sleep(100);
+  killFakes();
+  const ended = await Promise.all([dying, queued]);
+  check('1v a server that dies under the holder ends the waiting ones too', ended.every((e) => !/no answer/.test(e.failed ?? '')), JSON.stringify(ended.map((e) => e.failed ?? 'answered')));
+  r = await within(9000, edit(f('c.yaml'), null, 'c: ERR\n'));
+  check('1w and the next check gets a new server', r.after?.length === 1, r.failed ?? codes(r.after));
+}
+// A test that reds here may leave a request that never ends: do not wait for it.
 await hook.disconnectAll();
 
 rmSync(dir, { recursive: true, force: true });

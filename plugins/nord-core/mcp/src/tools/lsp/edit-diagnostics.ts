@@ -62,51 +62,51 @@ export async function editDiagnostics(req: EditDiagnosticsRequest): Promise<Edit
         await new Promise((r) => setTimeout(r, 100));
       }
     }
-    let before: Diagnostic[] = [];
-    let after: Diagnostic[];
-    // rust-analyzer only: didSave starts cargo check, and rustc's errors (E0425,
-    // E0599 ...) come from nowhere else. They arrive as publishDiagnostics with
-    // source "rustc", never in the pull answer.
-    const flycheckMs = client.supportsFlycheck ? (req.flycheckMs ?? 0) : 0;
-    let rustcBefore: Diagnostic[] | null = null;
-    let release: (() => void) | undefined;
-    let openSeq = -1;
-    if (beforeText === null) {
-      openSeq = await client.openDocument(file);
-    } else {
-      // From here until the after-answer the server holds text that is not on disk.
-      release = client.holdDocument(file);
-      client.syncWithDisk();
-      // baseSeq is -1 on a fresh open and the current publish counter when the
-      // document was already open (a reused client), so the baseline is never
-      // satisfied by the previous edit's publish.
-      const baseSeq = await client.openDocumentWithText(file, beforeText);
-      before = await client.collectDiagnostics(file, budgetMs, baseSeq);
-      // The baseline costs no second flycheck: cargo check reads the file from
-      // disk, which already holds the post-edit text, so the pre-edit text cannot
-      // be checked without writing it. Baseline = the verdict of the previous
-      // flycheck this warm client saw finish (null on a cold client). Limit: an
-      // edit made behind this client's back (Bash, another tool) is not in it,
-      // and then rustc errors that predate the edit are blamed on it.
-      rustcBefore = flycheckMs > 0 ? client.rustcBaseline(file) : null;
-      if (rustcBefore) before = before.concat(rustcBefore);
-    }
-    const sentAt = beforeText === null ? openSeq : client.changeDocument(file, afterText);
-    // Save before pulling, so cargo check runs while rust-analyzer answers the pull.
-    const beginsAtSave = flycheckMs > 0 ? client.saveDocument(file) : 0;
-    after = await client.collectDiagnostics(file, budgetMs, sentAt);
-    let flycheck: EditDiagnosticsResult['flycheck'] = 'n/a';
-    let timing: EditDiagnosticsResult['timing'];
-    if (flycheckMs > 0) {
-      const f = await client.awaitFlycheck(file, beginsAtSave, flycheckMs, FLYCHECK_START_GRACE_MS);
-      flycheck = f.done ? 'done' : 'timeout';
-      timing = { flycheckMs: f.flycheckMs, firstPublishMs: f.firstPublishMs };
-      // Only a finished flycheck speaks for the post-edit text.
-      if (f.done) after = after.concat(client.rustcDiagnostics(file));
-    }
-    return {
-      before, after, answered: client.diagnosticsAnswered(file), indexState: client.indexState,
-      flycheck, rustcBaselineKnown: flycheckMs > 0 && beforeText !== null ? rustcBefore !== null : undefined, timing,
-    };
+    // From the pre-edit text until the after-answer the server holds text that is not on disk.
+    return client.withDocument(file, beforeText !== null, async () => {
+      let before: Diagnostic[] = [];
+      let after: Diagnostic[];
+      // rust-analyzer only: didSave starts cargo check, and rustc's errors (E0425,
+      // E0599 ...) come from nowhere else. They arrive as publishDiagnostics with
+      // source "rustc", never in the pull answer.
+      const flycheckMs = client.supportsFlycheck ? (req.flycheckMs ?? 0) : 0;
+      let rustcBefore: Diagnostic[] | null = null;
+      let openSeq = -1;
+      if (beforeText === null) {
+        openSeq = await client.openDocument(file);
+      } else {
+        const othersChanged = client.syncWithDisk();
+        // baseSeq is -1 on a fresh open and the current publish counter when the
+        // document was already open (a reused client), so the baseline is never
+        // satisfied by the previous edit's publish.
+        const baseSeq = await client.openDocumentWithText(file, beforeText, othersChanged);
+        before = await client.collectDiagnostics(file, budgetMs, baseSeq);
+        // The baseline costs no second flycheck: cargo check reads the file from
+        // disk, which already holds the post-edit text, so the pre-edit text cannot
+        // be checked without writing it. Baseline = the verdict of the previous
+        // flycheck this warm client saw finish (null on a cold client). Limit: an
+        // edit made behind this client's back (Bash, another tool) is not in it,
+        // and then rustc errors that predate the edit are blamed on it.
+        rustcBefore = flycheckMs > 0 ? client.rustcBaseline(file) : null;
+        if (rustcBefore) before = before.concat(rustcBefore);
+      }
+      const sentAt = beforeText === null ? openSeq : await client.replaceText(file, afterText);
+      // Save before pulling, so cargo check runs while rust-analyzer answers the pull.
+      const beginsAtSave = flycheckMs > 0 ? client.saveDocument(file) : 0;
+      after = await client.collectDiagnostics(file, budgetMs, sentAt);
+      let flycheck: EditDiagnosticsResult['flycheck'] = 'n/a';
+      let timing: EditDiagnosticsResult['timing'];
+      if (flycheckMs > 0) {
+        const f = await client.awaitFlycheck(file, beginsAtSave, flycheckMs, FLYCHECK_START_GRACE_MS);
+        flycheck = f.done ? 'done' : 'timeout';
+        timing = { flycheckMs: f.flycheckMs, firstPublishMs: f.firstPublishMs };
+        // Only a finished flycheck speaks for the post-edit text.
+        if (f.done) after = after.concat(client.rustcDiagnostics(file));
+      }
+      return {
+        before, after, answered: client.diagnosticsAnswered(file), indexState: client.indexState,
+        flycheck, rustcBaselineKnown: flycheckMs > 0 && beforeText !== null ? rustcBefore !== null : undefined, timing,
+      };
+    });
   });
 }

@@ -18634,8 +18634,8 @@ var LspClient = class _LspClient {
   buffer = Buffer.alloc(0);
   /** Open documents: host URI -> the text the server was last sent. */
   openDocuments = /* @__PURE__ */ new Map();
-  /** Documents whose text a caller owns for the moment, see holdDocument(). */
-  heldDocuments = /* @__PURE__ */ new Map();
+  /** Documents with a running request, see withDocument(). */
+  busyDocuments = /* @__PURE__ */ new Map();
   /** The workspace as of the last request; what changed since is reported to the server. */
   sources = null;
   diagnostics = /* @__PURE__ */ new Map();
@@ -19107,7 +19107,6 @@ ${content}`;
   async openDocument(filePath) {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
-    await this.heldDocuments.get(hostUri);
     const othersChanged = this.syncWithDisk(hostUri);
     if (!(0, import_fs3.existsSync)(filePath)) {
       this.closeDocument(filePath);
@@ -19158,21 +19157,24 @@ ${content}`;
     return seq;
   }
   /**
-   * The caller owns this document's text until the returned function is called:
-   * openDocument waits, and no refresh from disk overwrites it (editDiagnostics
-   * asks about the pre-edit text of a file that already holds the post-edit one).
+   * One request at a time per document: each one gives the server a text and then
+   * reads the answer to it. With `ownsText` no refresh from disk overwrites that
+   * text either (editDiagnostics asks about the pre-edit text of a file that
+   * already holds the post-edit one).
    */
-  holdDocument(filePath) {
+  async withDocument(filePath, ownsText, fn) {
     const hostUri = fileUri(filePath);
+    for (let busy; busy = this.busyDocuments.get(hostUri); ) await busy.done;
     let release;
-    const held = new Promise((resolve5) => {
+    this.busyDocuments.set(hostUri, { done: new Promise((resolve5) => {
       release = resolve5;
-    });
-    this.heldDocuments.set(hostUri, held);
-    return () => {
-      if (this.heldDocuments.get(hostUri) === held) this.heldDocuments.delete(hostUri);
+    }), ownsText });
+    try {
+      return await fn();
+    } finally {
+      this.busyDocuments.delete(hostUri);
       release();
-    };
+    }
   }
   /**
    * Tell the server what changed on disk since the last request: files it may
@@ -19182,7 +19184,7 @@ ${content}`;
   syncWithDisk(requestedUri = "") {
     let changed = this.reportChangedFiles();
     for (const [hostUri, sent] of this.openDocuments) {
-      if (hostUri === requestedUri || this.heldDocuments.has(hostUri)) continue;
+      if (hostUri === requestedUri || this.busyDocuments.get(hostUri)?.ownsText) continue;
       const path2 = (0, import_url2.fileURLToPath)(hostUri);
       let content;
       try {
@@ -19365,18 +19367,23 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * verdict, or gave it while it was still loading.
    */
   async diagnose(filePath, waitMs = PUSH_WAIT_MS) {
+    return this.withDocument(filePath, false, () => this.diagnoseNow(filePath, waitMs));
+  }
+  async diagnoseNow(filePath, waitMs) {
     const since = await this.openDocument(filePath);
     const loaded = Date.now() + INDEX_READY_RETRY_BUDGET_MS;
     while (this.indexState === "indexing" && Date.now() < loaded) await sleep(100);
     const flycheck = this.supportsFlycheck && this.indexState !== "indexing";
     const beginsAtSave = flycheck ? this.saveDocument(filePath) : 0;
     let diagnostics = await this.collectDiagnostics(filePath, waitMs, since);
+    let flychecked = false;
     let rustcMissing;
     if (flycheck) {
       const { done } = await this.awaitFlycheck(filePath, beginsAtSave, waitMs, FLYCHECK_START_GRACE_MS);
       if (done) diagnostics = diagnostics.concat(this.rustcDiagnostics(filePath));
-      else rustcMissing = "rustc has not checked it (no cargo check ran to its end)";
+      flychecked = done;
     }
+    if (this.supportsFlycheck && !flychecked) rustcMissing = "rustc has not checked it (no cargo check ran to its end)";
     const unchecked = !this.diagnosticsAnswered(filePath) ? `${this.serverName} has not answered for this file` : this.indexState === "indexing" ? `${this.serverName} is still loading the workspace, ask again` : rustcMissing;
     return { diagnostics, unchecked };
   }
@@ -19430,11 +19437,12 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * The real path is still used, so imports, tsconfig and crate layout resolve
    * exactly as they do for the actual file.
    */
-  async openDocumentWithText(filePath, text2) {
+  async openDocumentWithText(filePath, text2, othersChanged = false) {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
-    if (this.openDocuments.has(hostUri)) {
-      return this.changeDocument(filePath, text2);
+    const sent = this.openDocuments.get(hostUri);
+    if (sent !== void 0) {
+      return sent === text2 && !othersChanged ? -1 : this.replaceText(filePath, text2);
     }
     this.notify("textDocument/didOpen", {
       textDocument: { uri, languageId: this.getLanguageId(filePath), version: 1, text: text2 }
@@ -19460,6 +19468,13 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
     this.documentVersions.set(hostUri, version2);
     this.openDocuments.set(hostUri, text2);
     return seenSeq;
+  }
+  /**
+   * Give the server the next text of an open document, so that only an answer to
+   * THIS text counts. Returns the publish count that answer has to pass.
+   */
+  async replaceText(filePath, text2) {
+    return this.usesPull ? this.changeDocument(filePath, text2) : this.reopenDocument(filePath, text2);
   }
   /**
    * Whether this server runs a compiler check on save (rust-analyzer: cargo
@@ -21661,42 +21676,42 @@ async function editDiagnostics(req) {
         await new Promise((r) => setTimeout(r, 100));
       }
     }
-    let before = [];
-    let after;
-    const flycheckMs = client.supportsFlycheck ? req.flycheckMs ?? 0 : 0;
-    let rustcBefore = null;
-    let release;
-    let openSeq = -1;
-    if (beforeText === null) {
-      openSeq = await client.openDocument(file);
-    } else {
-      release = client.holdDocument(file);
-      client.syncWithDisk();
-      const baseSeq = await client.openDocumentWithText(file, beforeText);
-      before = await client.collectDiagnostics(file, budgetMs, baseSeq);
-      rustcBefore = flycheckMs > 0 ? client.rustcBaseline(file) : null;
-      if (rustcBefore) before = before.concat(rustcBefore);
-    }
-    const sentAt = beforeText === null ? openSeq : client.changeDocument(file, afterText);
-    const beginsAtSave = flycheckMs > 0 ? client.saveDocument(file) : 0;
-    after = await client.collectDiagnostics(file, budgetMs, sentAt);
-    let flycheck = "n/a";
-    let timing;
-    if (flycheckMs > 0) {
-      const f = await client.awaitFlycheck(file, beginsAtSave, flycheckMs, FLYCHECK_START_GRACE_MS);
-      flycheck = f.done ? "done" : "timeout";
-      timing = { flycheckMs: f.flycheckMs, firstPublishMs: f.firstPublishMs };
-      if (f.done) after = after.concat(client.rustcDiagnostics(file));
-    }
-    return {
-      before,
-      after,
-      answered: client.diagnosticsAnswered(file),
-      indexState: client.indexState,
-      flycheck,
-      rustcBaselineKnown: flycheckMs > 0 && beforeText !== null ? rustcBefore !== null : void 0,
-      timing
-    };
+    return client.withDocument(file, beforeText !== null, async () => {
+      let before = [];
+      let after;
+      const flycheckMs = client.supportsFlycheck ? req.flycheckMs ?? 0 : 0;
+      let rustcBefore = null;
+      let openSeq = -1;
+      if (beforeText === null) {
+        openSeq = await client.openDocument(file);
+      } else {
+        const othersChanged = client.syncWithDisk();
+        const baseSeq = await client.openDocumentWithText(file, beforeText, othersChanged);
+        before = await client.collectDiagnostics(file, budgetMs, baseSeq);
+        rustcBefore = flycheckMs > 0 ? client.rustcBaseline(file) : null;
+        if (rustcBefore) before = before.concat(rustcBefore);
+      }
+      const sentAt = beforeText === null ? openSeq : await client.replaceText(file, afterText);
+      const beginsAtSave = flycheckMs > 0 ? client.saveDocument(file) : 0;
+      after = await client.collectDiagnostics(file, budgetMs, sentAt);
+      let flycheck = "n/a";
+      let timing;
+      if (flycheckMs > 0) {
+        const f = await client.awaitFlycheck(file, beginsAtSave, flycheckMs, FLYCHECK_START_GRACE_MS);
+        flycheck = f.done ? "done" : "timeout";
+        timing = { flycheckMs: f.flycheckMs, firstPublishMs: f.firstPublishMs };
+        if (f.done) after = after.concat(client.rustcDiagnostics(file));
+      }
+      return {
+        before,
+        after,
+        answered: client.diagnosticsAnswered(file),
+        indexState: client.indexState,
+        flycheck,
+        rustcBaselineKnown: flycheckMs > 0 && beforeText !== null ? rustcBefore !== null : void 0,
+        timing
+      };
+    });
   });
 }
 

@@ -21276,6 +21276,7 @@ async function isProcessIdentityLive(pid, expectedStartIdentity, deadlineAt) {
 }
 
 // src/lib/shell-safety.ts
+var import_node_os = require("node:os");
 var import_node_path = require("node:path");
 var ALLOW = { verdict: "allow" };
 var PROTECTED_PATHS = /* @__PURE__ */ new Set([
@@ -21343,18 +21344,49 @@ function stripQuotes(token) {
   }
   return token.replace(/["']/g, "");
 }
+var ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+var KEYWORD = /^(\{|!|if|then|elif|else|while|until|do)$/;
+var WRAPPERS = /* @__PURE__ */ new Map([
+  ["sudo", /^-[CDghpRrTtUu]$/],
+  ["doas", /^-[Cu]$/],
+  ["env", /^-[Cu]$/],
+  ["command", /^$/]
+]);
+var SHELL = /^(ba|da|z|fi)?sh$/;
+function commandTokens(segment) {
+  const tokens = segment.split(/\s+/);
+  const skipOptions = (withValue) => {
+    const seen = [];
+    while (tokens[0]?.startsWith("-")) {
+      seen.push(tokens[0]);
+      tokens.splice(0, withValue.test(tokens[0]) ? 2 : 1);
+    }
+    return seen;
+  };
+  while (tokens.length > 0) {
+    tokens[0] = tokens[0].replace(/^[("']+/, "");
+    const name = stripQuotes(tokens[0]).replace(/^.*\//, "");
+    if (tokens[0] !== "" && !KEYWORD.test(tokens[0]) && !ASSIGNMENT.test(tokens[0]) && !WRAPPERS.has(name) && !SHELL.test(name)) {
+      return [name, ...tokens.slice(1)];
+    }
+    tokens.shift();
+    if (WRAPPERS.has(name)) skipOptions(WRAPPERS.get(name));
+    if (SHELL.test(name) && !skipOptions(/^-[oO]$/).some((o) => /^-[a-z]*c$/.test(o))) return [];
+  }
+  return [];
+}
+function operandOf(raw) {
+  const operand = stripQuotes(raw);
+  return operand.includes("(") ? operand : operand.replace(/\)+$/, "");
+}
 function findRmInvocations(command) {
   const found = [];
   for (const segment of splitSegments(command)) {
-    const tokens = segment.split(/\s+/).filter(Boolean);
-    let i = 0;
-    while (i < tokens.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i]) || tokens[i] === "sudo" || tokens[i] === "doas")) i++;
-    if (i >= tokens.length) continue;
-    const cmd = stripQuotes(tokens[i]);
-    if (cmd !== "rm" && !cmd.endsWith("/rm")) continue;
+    const tokens = commandTokens(segment);
+    if (tokens[0] !== "rm") continue;
     const invocation = { recursive: false, force: false, operands: [] };
     let flagsDone = false;
-    for (let j = i + 1; j < tokens.length; j++) {
+    for (let j = 1; j < tokens.length; j++) {
       const raw = tokens[j];
       if (raw === "--") {
         flagsDone = true;
@@ -21370,14 +21402,26 @@ function findRmInvocations(command) {
         }
         continue;
       }
-      invocation.operands.push(stripQuotes(raw));
+      invocation.operands.push(operandOf(raw));
     }
     found.push(invocation);
   }
   return found;
 }
 function isHomeTarget(operand) {
-  return /^(~|\$HOME|\$\{HOME\})\/?$/.test(operand);
+  const path2 = operand.replace(/\/(\.?\*+)?$/, "");
+  return /^(~|\$HOME|\$\{HOME\})$/.test(path2) || path2 === "/home" || path2 === (0, import_node_os.homedir)();
+}
+function checkFindHome(command) {
+  for (const segment of splitSegments(command)) {
+    const [name, ...rest] = commandTokens(segment).map(operandOf);
+    const at = rest.indexOf("-delete");
+    if (name !== "find" || at < 0) continue;
+    const target = rest.slice(0, at).find(isHomeTarget);
+    const picks = rest.slice(0, at).some((t) => /^-/.test(t) && !/^-(xdev|mount|depth|type|mindepth|maxdepth|[HLP])$/.test(t));
+    if (target && !picks) return { verdict: "deny", reason: `find deletes the home directory (${target})`, rule: "find-home" };
+  }
+  return ALLOW;
 }
 function protectedHit(operand) {
   if (!operand.startsWith("/")) return null;
@@ -21411,7 +21455,7 @@ function analyzeRmCommand(command) {
   for (const rm of findRmInvocations(command)) {
     for (const operand of rm.operands) {
       if (isHomeTarget(operand)) {
-        return { verdict: "deny", reason: `recursive delete of the home directory (${operand})`, rule: "rm-home" };
+        return { verdict: "deny", reason: `deletes the home directory (${operand})`, rule: "rm-home" };
       }
       if (operand === "/" || /^\/\*+$/.test(operand)) {
         return { verdict: "deny", reason: `recursive delete of the root filesystem (${operand})`, rule: "rm-root" };
@@ -21435,6 +21479,7 @@ function validateShellCommand(command, opts = {}) {
   const checks = [
     checkDangerousPatterns(command),
     analyzeRmCommand(command),
+    checkFindHome(command),
     checkProtectedPaths(command),
     checkVariableExpansionRisk(command)
   ];

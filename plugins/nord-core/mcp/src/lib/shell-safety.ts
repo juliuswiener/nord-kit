@@ -33,12 +33,20 @@
  *     strictly below /var/tmp is now allowed; /var, /var/log, /var/tmp itself
  *     and every path that `..` leads out of /var/tmp stay refused.
  *
+ *  6. The same delete in another everyday spelling was let through: `sudo -E rm`,
+ *     `env rm`, `(rm ...)`, `then rm ...`, `bash -c "rm ..."`, `rm -rf ~/*`,
+ *     `find ~ -delete`. Each command is now looked for behind these.
+ *
+ * This catches accidents. It is no security boundary: text can always be put
+ * together so that a check like this does not see it.
+ *
  * Verdicts: 'deny' blocks, 'warn' executes with a warning line prepended.
  * The original's ASK bucket contains every `rm -rf <anything>`; treating that
  * as a block would refuse `rm -rf node_modules` and take the gate-loop with it.
  * Set NORD_SHELL_STRICT=1 to promote 'warn' to 'deny'.
  */
 
+import { homedir } from 'node:os';
 import { posix } from 'node:path';
 
 export type ShellVerdict = 'allow' | 'warn' | 'deny';
@@ -122,6 +130,52 @@ interface RmInvocation {
   operands: string[];
 }
 
+const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+const KEYWORD = /^(\{|!|if|then|elif|else|while|until|do)$/;
+/** What runs the command that follows it, with the options that take a value of their own. */
+const WRAPPERS = new Map([
+  ['sudo', /^-[CDghpRrTtUu]$/],
+  ['doas', /^-[Cu]$/],
+  ['env', /^-[Cu]$/],
+  ['command', /^$/],
+]);
+const SHELL = /^(ba|da|z|fi)?sh$/;
+
+/**
+ * Correction 6: the tokens of a segment from its real command on, name first and without a path.
+ * ponytail: words are split at spaces, so a quoted word with a space in it is several.
+ */
+function commandTokens(segment: string): string[] {
+  const tokens = segment.split(/\s+/);
+  const skipOptions = (withValue: RegExp): string[] => {
+    const seen: string[] = [];
+    while (tokens[0]?.startsWith('-')) {
+      seen.push(tokens[0]);
+      tokens.splice(0, withValue.test(tokens[0]) ? 2 : 1);
+    }
+    return seen;
+  };
+
+  while (tokens.length > 0) {
+    tokens[0] = tokens[0].replace(/^[("']+/, ''); // a subshell, or the text after `bash -c`
+    const name = stripQuotes(tokens[0]).replace(/^.*\//, '');
+    if (tokens[0] !== '' && !KEYWORD.test(tokens[0]) && !ASSIGNMENT.test(tokens[0]) && !WRAPPERS.has(name) && !SHELL.test(name)) {
+      return [name, ...tokens.slice(1)];
+    }
+    tokens.shift();
+    if (WRAPPERS.has(name)) skipOptions(WRAPPERS.get(name)!);
+    // Without -c a shell runs a file, and what follows are that file's arguments.
+    if (SHELL.test(name) && !skipOptions(/^-[oO]$/).some((o) => /^-[a-z]*c$/.test(o))) return [];
+  }
+  return [];
+}
+
+/** An operand without its quotes, and without the end of the subshell around the command. */
+function operandOf(raw: string): string {
+  const operand = stripQuotes(raw);
+  return operand.includes('(') ? operand : operand.replace(/\)+$/, '');
+}
+
 /**
  * Find `rm` invocations and split flags from operands.
  *
@@ -132,19 +186,13 @@ function findRmInvocations(command: string): RmInvocation[] {
   const found: RmInvocation[] = [];
 
   for (const segment of splitSegments(command)) {
-    const tokens = segment.split(/\s+/).filter(Boolean);
-    let i = 0;
-    // Skip leading env assignments and privilege wrappers.
-    while (i < tokens.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[i]) || tokens[i] === 'sudo' || tokens[i] === 'doas')) i++;
-    if (i >= tokens.length) continue;
-
-    const cmd = stripQuotes(tokens[i]);
-    if (cmd !== 'rm' && !cmd.endsWith('/rm')) continue;
+    const tokens = commandTokens(segment);
+    if (tokens[0] !== 'rm') continue;
 
     const invocation: RmInvocation = { recursive: false, force: false, operands: [] };
     let flagsDone = false;
 
-    for (let j = i + 1; j < tokens.length; j++) {
+    for (let j = 1; j < tokens.length; j++) {
       const raw = tokens[j];
       if (raw === '--') { flagsDone = true; continue; }
 
@@ -158,7 +206,7 @@ function findRmInvocations(command: string): RmInvocation[] {
         }
         continue;
       }
-      invocation.operands.push(stripQuotes(raw));
+      invocation.operands.push(operandOf(raw));
     }
 
     found.push(invocation);
@@ -167,9 +215,23 @@ function findRmInvocations(command: string): RmInvocation[] {
   return found;
 }
 
-/** Correction 3: recognise the home directory through quotes and braces. */
+/** Correction 3: recognise the home directory through quotes and braces; all it holds counts as well. */
 function isHomeTarget(operand: string): boolean {
-  return /^(~|\$HOME|\$\{HOME\})\/?$/.test(operand);
+  const path = operand.replace(/\/(\.?\*+)?$/, '');
+  return /^(~|\$HOME|\$\{HOME\})$/.test(path) || path === '/home' || path === homedir();
+}
+
+/** `find ~ -delete`. With a condition that picks files (-name, -mtime ...) it is an everyday command. */
+export function checkFindHome(command: string): ShellSafetyResult {
+  for (const segment of splitSegments(command)) {
+    const [name, ...rest] = commandTokens(segment).map(operandOf);
+    const at = rest.indexOf('-delete');
+    if (name !== 'find' || at < 0) continue;
+    const target = rest.slice(0, at).find(isHomeTarget);
+    const picks = rest.slice(0, at).some((t) => /^-/.test(t) && !/^-(xdev|mount|depth|type|mindepth|maxdepth|[HLP])$/.test(t));
+    if (target && !picks) return { verdict: 'deny', reason: `find deletes the home directory (${target})`, rule: 'find-home' };
+  }
+  return ALLOW;
 }
 
 /** Correction 1 + 4: only ABSOLUTE operands are compared, with real containment. */
@@ -212,7 +274,7 @@ export function analyzeRmCommand(command: string): ShellSafetyResult {
   for (const rm of findRmInvocations(command)) {
     for (const operand of rm.operands) {
       if (isHomeTarget(operand)) {
-        return { verdict: 'deny', reason: `recursive delete of the home directory (${operand})`, rule: 'rm-home' };
+        return { verdict: 'deny', reason: `deletes the home directory (${operand})`, rule: 'rm-home' };
       }
       if (operand === '/' || /^\/\*+$/.test(operand)) {
         return { verdict: 'deny', reason: `recursive delete of the root filesystem (${operand})`, rule: 'rm-root' };
@@ -245,6 +307,7 @@ export function validateShellCommand(
   const checks = [
     checkDangerousPatterns(command),
     analyzeRmCommand(command),
+    checkFindHome(command),
     checkProtectedPaths(command),
     checkVariableExpansionRisk(command),
   ];

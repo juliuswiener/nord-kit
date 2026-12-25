@@ -44,11 +44,19 @@ put the selector in `where`, and the WCAG SC from the rule's tags into `wcagSC`.
 
 **Authenticated / SPA routes** (real citizen portals are behind login) — `@axe-core/cli` can't log in.
 Drive axe through a real browser session instead: log in via Claude-in-Chrome (or Playwright), then inject
-axe and collect results. Same violations JSON, but on the actual authenticated page:
+axe and collect results. Same violations JSON, but on the actual authenticated page.
+
+Inject the text of a local file, never a URL: a script from a CDN runs with the session of the logged-in
+person and can read everything on the page. Install axe-core once and name its version in the report:
+
+```bash
+npm install --prefix "<scratch>" --save-exact --ignore-scripts axe-core
+```
 
 ```js
-// after navigating + logging in with the browser:
-//   inject https://cdn.jsdelivr.net/npm/axe-core/axe.min.js, then
+// after navigating + logging in with the browser (Playwright; elsewhere evaluate the text of the file):
+await page.addScriptTag({ path: '<scratch>/node_modules/axe-core/axe.min.js' })
+// then, in the page:
 await window.axe.run(document, { runOnly: ['wcag2a','wcag2aa','wcag21aa','wcag22aa'] })
 ```
 

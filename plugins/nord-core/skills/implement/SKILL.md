@@ -253,7 +253,7 @@ only difference is who produced the split.
 to the prior one means `stallCount++` (stuck), different means `stallCount=0` and store
 the new signature (progress). **Never write `iteration`; the hook does.**
 
-**`--parallel`:** dispatch stories with disjoint `files` concurrently, one gate-worker
+**`--parallel`:** dispatch stories with disjoint `files` concurrently, one `implementer`
 each, gated independently. Stories sharing a file run sequentially, so `--parallel`
 degrades to the sequential branch rather than failing when nothing is disjoint. This is
 the mode that needs `files` per story; without it disjointness cannot be decided and the

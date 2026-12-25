@@ -116,8 +116,8 @@ for (const f of files) {
   const stuck = red.filter((s) => Number(s.redCount || 0) >= 3 && !s.escalated);
   let reason =
     `[${mode}] not done — ${red.length}/${stories.length} stories still RED (${redIds}), ` +
-    `iteration ${iter + 1}/${max}. Continue the implement loop: re-run each red story's deterministic gate ` +
-    `via a gate-worker; set passes:true in .nord/prd.json only on exit 0. Do NOT stop until all stories ` +
+    `iteration ${iter + 1}/${max}. Continue the implement loop: give each red story to an implementer, then ` +
+    `run its deterministic gate yourself; set passes:true in .nord/prd.json only on exit 0. Do NOT stop until all stories ` +
     `pass or the cap is hit.`;
   if (stuck.length) {
     reason += ` ESCALATE NOW: ${stuck.map((s) => s.id || s.desc).join(", ")} hit >=3 consecutive red ` +

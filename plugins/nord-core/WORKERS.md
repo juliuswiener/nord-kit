@@ -19,7 +19,7 @@ lists what is routable. Measured 2026-08-10, the catalog holds claude-* plus the
 `orchestrator`, `researcher`, `worker`, `worker-gemini` — every raw vendor id that used to stand here
 (`qwen3.6-plus`, `glm-5.1`, `deepseek*`, `kimi*`, `minimax*`) now fails with "may not exist or you may
 not have access to it".
-Avoid `minimax-m3` (weakest). Both dispatch paths verified: Task subagent `model:` (gate-worker) AND
+Avoid `minimax-m3` (weakest). Both dispatch paths verified: Task subagent `model:` AND
 Workflow `agent({model})` forward arbitrary ids to the bridge.
 
 ## Hard requirement — launch through the bridge

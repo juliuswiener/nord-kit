@@ -10,7 +10,7 @@
     {
       "name": "nord-core",
       "description": "nord core: multi-agent skills (review/cleanup/plan/exec), task-routing hook, nord-hud statusline, brainstorm/audit, skill-authoring, MCP.",
-      "version": "1.73.13",
+      "version": "1.74.0",
       "source": "./plugins/nord-core",
       "category": "productivity",
       "tags": [
@@ -44,7 +44,7 @@
     {
       "name": "nord-web",
       "description": "nord web-data layer: read-router (paradigm per URL/file), web-scrape (Crawl4AI local+stealth), pdf-extract (MinerU ROCm), visual-read (pixelrag visual). Local-first, data-sovereign.",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "source": "./plugins/nord-web",
       "category": "productivity",
       "tags": [

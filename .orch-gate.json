@@ -2,7 +2,7 @@
   "argv": [
     "sh",
     "-c",
-    "cd plugins && for t in nord-core/hooks/*.test.cjs nord-web/bin/*.test.cjs; do node $t >/dev/null || { echo \"ROT: $t\"; exit 1; }; done"
+    "node bin/tor.cjs"
   ],
   "silence": "90s"
 }

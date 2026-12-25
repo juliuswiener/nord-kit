@@ -1,12 +1,12 @@
 ---
 name: implement
-description: "Build something behind a deterministic gate — a test, a linter or a compiler exit code is the only verdict, never a self-assessment and never a judge model. `--from task` for one story (the only mode a worker may drive), `--from goal` to decompose a goal and drive it until everything is green, `--from plan` to take the split from a finished plan, `+ --parallel` for disjoint stories at once. Use when the user says implement, build, fix, 'make the tests pass', 'bau das', 'mach das fertig', 'implementier das', 'setz den Plan um', or hands over a plan to execute. Cheap $0 workers do the volume and this thread takes over after three consecutive reds; needs Claude Code launched through claude_bridge."
+description: "Build something behind a deterministic gate — a test, a linter or a compiler exit code is the only verdict, never a self-assessment and never a judge model. `--from task` for one story (the only mode a worker may drive), `--from goal` to decompose a goal and drive it until everything is green, `--from plan` to take the split from a finished plan, `+ --parallel` for disjoint stories at once. Use when the user says implement, build, fix, 'make the tests pass', 'bau das', 'mach das fertig', 'implementier das', 'setz den Plan um', or hands over a plan to execute. Workers do the volume and this thread takes over after three consecutive reds; needs Claude Code launched through claude_bridge."
 ---
 
 # implement
 
 A deterministic gate decides done — a test, a linter or a compiler exit code, never a
-self-assessment and never a judge model. Cheap `worker`-class subagents do the volume;
+self-assessment and never a judge model. Worker subagents do the volume;
 this thread takes over when they stall. The full invariant is
 `references/gate-pattern.md`; the worker substrate (bridge, ids, launch) is `WORKERS.md`.
 
@@ -64,9 +64,9 @@ Continue only from the resulting `backlog/<project>/<slug>.md`, whose frontmatte
 before every other preflight because a green baseline on an unqualified ticket would
 otherwise legitimize exactly the bypass the lifecycle is meant to prevent.
 
-**Preflight, and it must pass before any worker spawn.** The cheap `implementer`
-(`model: worker`) only routes to the $0 coder when Claude Code was launched through the
-bridge:
+**Preflight, and it must pass before any worker spawn.** The `implementer`
+agent asks for `model: sonnet`. The class `worker` resolves only when Claude Code was
+launched through the bridge, which maps it to a model, today a paid one:
 
 ```sh
 test -n "$ANTHROPIC_BASE_URL" \
@@ -76,7 +76,7 @@ test -n "$ANTHROPIC_BASE_URL" \
 On failure, STOP and tell the user to relaunch with `ANTHROPIC_BASE_URL` pointing at the
 bridge (`http://127.0.0.1:8318` locally, the Tailnet address from elsewhere — whichever the
 bridge is bound to), or continue with a normal-tier worker.
-Never let a worker id 404 mid-loop — `WORKERS.md` has the id→provider table.
+Never let a worker id 404 mid-loop — `WORKERS.md` has the id table.
 
 Parse the goal and the gate from the input. **The gate is a single deterministic command
 whose exit code is the verdict**, 0 = green: `pytest -q`, `ruff check .`, `cargo build`,

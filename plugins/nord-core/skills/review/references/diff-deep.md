@@ -82,8 +82,8 @@ export const meta = {
 }
 const target = String((args && args.target) || '').trim()
 if (!target) throw new Error('nothing to review: pass args.target (the diff command plus every new file, see diff.md, Target)')
-// EXPERIMENTAL (default OFF): args.cheapGather pins the GATHER lane (per-dimension review) to a $0
-// bridge worker; adversarial Verify stays on the frontier. No-runtime-gate skill → confident-wrong
+// EXPERIMENTAL (default OFF): args.cheapGather pins the GATHER lane (per-dimension review) to the
+// bridge class `worker`; adversarial Verify stays on the frontier. No-runtime-gate skill → confident-wrong
 // floor applies (see ../../implement/references/gate-pattern.md). Keep OFF until a no-regression A/B.
 const cheapGather = !!(args && args.cheapGather)
 const DIMENSIONS = [

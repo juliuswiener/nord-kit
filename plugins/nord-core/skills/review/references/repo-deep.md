@@ -54,8 +54,8 @@ Workflow({
   - `off` — trust the lanes, no verification. Only for a fast first look.
   - `thorough` — the original 3-skeptics-per-finding, majority-refute-drops behaviour. Reserve for acquisition / high-stakes / multi-contributor audits where a false positive is genuinely costly.
 - `lanes` — array of core lane keys to run *instead of* all core lanes (e.g. `['security', 'deps', 'tests']`) for a cheap targeted pass. Conditional/`extraLanes` still apply on top. An unknown key, or a value that is not an array, stops the run before the first phase: no agent has run, and the error lists the valid keys.
-- `cheapGather` (EXPERIMENTAL, default OFF) — route the **lane specialists** (Phase 2 gather) to a $0
-  bridge worker (class `worker`, needs CC launched through the bridge — see `../../WORKERS.md`) while
+- `cheapGather` (EXPERIMENTAL, default OFF) — route the **lane specialists** (Phase 2 gather) to the
+  bridge class `worker` (needs CC launched through the bridge — see `../../WORKERS.md`) while
   **Phase 3 adversarial verification + Phase 5 synthesis stay on the frontier**. This is a no-runtime-gate
   judgment skill, so the confident-wrong floor applies (`../../implement/references/gate-pattern.md`); keep
   OFF until a side-by-side run shows no quality regression vs the baseline. NOTE: wiring point is the

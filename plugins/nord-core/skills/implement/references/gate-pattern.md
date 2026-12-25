@@ -4,7 +4,7 @@ The one invariant behind nord's cheap-worker seams. Bench-verified
 (`local-llm-harness-research/BENCH-FINDINGS.md`). Cite this file; don't restate it.
 
 ## Contract
-1. **LLM proposes → DETERMINISTIC gate verifies → human decides.** No LLM judge in the $0 loop.
+1. **LLM proposes → DETERMINISTIC gate verifies → human decides.** No LLM judge in the loop.
 2. **The gate is a single command whose exit code is the ONLY verdict** — `pytest -q`, `ruff check`,
    `cargo build`, `npm test`. Never self-verify, never invent a success criterion.
 3. **Escalate to a genuinely STRONGER frontier** (Claude/Opus, the orchestrator thread) after **3
@@ -21,7 +21,7 @@ The one invariant behind nord's cheap-worker seams. Bench-verified
 
 ## The floor (know it)
 Where **no runtime gate exists** (tool-call/judgment steps), ~15-20% of cheap-worker steps are
-**confident-wrong** (right tool, valid args, wrong *value*). No $0 deterministic signal (schema
+**confident-wrong** (right tool, valid args, wrong *value*). No deterministic signal (schema
 validity = blind, 0% recall) catches them. The only gold-free signal that fires is **self-consistency
 k=3 @temp0.7** → escalate disagreers (~15-19% of steps, ~65% recall). The confident-wrong floor
 remains — closing it needs the gold, a judge, or a real runtime gate. **If the job has no

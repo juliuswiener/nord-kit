@@ -1,7 +1,7 @@
 # cheapGather A/B harness
 
 `cheapGather` routes the GATHER lane (fact collection, file reading, finding-drafting — NOT the final
-verdict) to a cheap `qwen3.6-plus` worker via the bridge. It ships **default-OFF** in `review --scope diff --deep`,
+verdict) to the class `worker` via the bridge. It ships **default-OFF** in `review --scope diff --deep`,
 `research`, and `review --scope repo --deep` because it was never measured against the frontier-only
 baseline. Run this before flipping any default to ON.
 
@@ -10,7 +10,7 @@ baseline. Run this before flipping any default to ON.
    review/research prompt. Keep both byte-identical across runs.
 2. Run the skill twice on that input, capturing the findings JSON each time:
    - **A — baseline:** `cheapGather:false` (frontier does gather + verdict).
-   - **B — cheap:** `cheapGather:true` (qwen gathers, frontier still does the verdict).
+   - **B — cheap:** `cheapGather:true` (`worker` gathers, frontier still does the verdict).
 3. Compare:
    - **count** — total findings A vs B.
    - **recall** — of A's findings, how many B also surfaced (match by file:line + category).

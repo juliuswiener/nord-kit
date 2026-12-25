@@ -14,7 +14,7 @@ claude plugin install nord-web@nord    # web pages and PDFs as text or image, on
 claude plugin install exa@nord         # Exa web search and page fetch, billed per call by Exa
 ```
 
-Each plugin stands alone. Restart the session after an install or update.
+Restart the session after an install or update.
 
 ## Requirements
 
@@ -45,7 +45,7 @@ claude plugin update nord-core@nord
 
 ```sh
 (cd plugins/nord-core/mcp && npm ci)          # once per clone
-node bin/tor.cjs                              # the gate: every test in the repo
+node bin/tor.cjs                              # the gate: runs the test files one by one
 (cd plugins/nord-core/mcp && npm run build)   # after a change in mcp/src
 (cd plugins/nord-core/mcp && npm run smoke)   # asks the built server for its tools
 ```

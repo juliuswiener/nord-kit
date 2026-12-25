@@ -70,7 +70,7 @@ A one-line routing decision per input, then the actual handoff call(s), e.g.:
 
 ```
 report.pdf       → pdf-extract   (text+tables)
-dashboard.png    → visual-read   (chart layout)
+dashboard.html   → visual-read   (chart layout)
 https://news/... → web-scrape    (normal article)
 https://portal/  → web-scrape --stealth (login wall)
 ```

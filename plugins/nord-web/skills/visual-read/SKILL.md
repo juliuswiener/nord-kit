@@ -13,11 +13,13 @@ This is the costly reader — many× the tokens of markdown — so it is the exc
 Tool entrypoint:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" pixel <url|pdf|html>           # → ./pixel-tiles/... JPEGs (paths printed)
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" pixel <url|pdf|html>           # → ./pixel-tiles/<new folder>/... JPEGs (paths printed)
 bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" pixel <url|pdf> <outdir>       # custom output dir
 ```
 
-It prints the produced tile paths. **Read those JPEGs** (Read tool) to see the page.
+It prints the paths of the tiles of this call, in reading order. **Read those JPEGs** (Read tool), all of them, to see
+the page. Exit 1 without a path means nothing was rendered: say so. A tile is at most 1568 px high, so that its
+text stays readable; a PDF page above A4 comes out higher. An image file (PNG, JPEG) needs no render: Read it directly.
 
 ## Use ONLY when layout is the meaning
 

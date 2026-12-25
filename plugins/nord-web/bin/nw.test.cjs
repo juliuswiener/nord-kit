@@ -49,9 +49,9 @@ check("a tile of an earlier page is not printed, and it is still there", !one.pr
 const two = pixel(["https://site.example", "my tiles"], { DRAW: "1" });
 check("a second, shorter page gets a folder of its own", two.code === 0 && two.printed.length === 1 && !one.printed.includes(two.printed[0]) && there(one), { one, two });
 const height = Number((/--tile-height (\d+)/.exec(one.called) || [])[1]);
-check("a tile is at most 1568 px high, so that Claude does not shrink it", height > 0 && height <= 1568, one.called);
+check("a tile is at most 1568 px high, so that its text stays readable", height > 0 && height <= 1568, one.called);
 const dpi = Number((/--dpi (\d+)/.exec(one.called) || [])[1]); // --tile-height does not apply to a PDF: there one page is one tile
-check("so is an A4 page of a PDF (297 mm)", dpi > 100 && Math.ceil((297 / 25.4) * dpi) <= 1568, one.called);
+check("so is an A4 page of a PDF (842 pt)", dpi > 100 && Math.ceil((842 / 72) * dpi) <= 1568, one.called);
 const here = pixel(["report.pdf"]);
 check("without a folder the tiles go below ./pixel-tiles", here.code === 0 && here.printed.length === 2 && here.printed.every((f) => f.startsWith("./pixel-tiles/")), here);
 const none = pixel(["https://site.example"], { DRAW: "0" });

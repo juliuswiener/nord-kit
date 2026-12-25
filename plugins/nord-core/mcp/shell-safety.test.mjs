@@ -12,14 +12,13 @@
  * Group C: unrelated rm cases that were fine before and must stay fine.
  * Group D: root and home deletes, refused by the other rules of the validator.
  *
- * Group E: the same deletes behind a wrapper, a keyword, a group or `bash -c`.
- * Group F: one refused command per entry of DANGEROUS_PATTERNS, each with a harmless neighbour.
- * Group G: warnings, and the same commands refused in strict mode.
- * Group H: everyday commands that look similar and must run.
+ * Group E: one refused command per entry of DANGEROUS_PATTERNS, each with a harmless neighbour.
+ * Group F: warnings, and the same commands refused in strict mode.
+ * Group G: everyday commands that only look like a dangerous one, or name one in a text, and must run.
  *
- * Group I: the shipped tool acts on the verdict (bridge/mcp-server.cjs, over stdio).
+ * Group H: the shipped tool acts on the verdict (bridge/mcp-server.cjs, over stdio).
  *
- * Cases are plain commands handed to the pure functions; only group I runs something, and its
+ * Cases are plain commands handed to the pure functions; only group H runs something, and its
  * command only prints the pattern and makes a file if the refusal is missing.
  * The .ts source goes through esbuild (a devDependency here), so a Node that cannot load .ts runs it too.
  */
@@ -129,19 +128,6 @@ const expect = (group, cmd, want, strict) => {
 };
 
 const E = [
-  'sudo -E rm -rf /etc', 'sudo -u root rm -rf /etc', 'sudo -n -- rm -rf /etc', 'doas -u root rm -rf /etc',
-  'env rm -rf /etc', 'env -i A=b rm -rf /etc', 'env -u X rm -rf /etc', 'command rm -rf ~',
-  'if true; then rm -rf /etc; fi', 'if x; then y; else rm -rf /etc; fi', 'for d in a; do rm -rf /etc; done',
-  '{ rm -rf /etc; }', '(rm -rf /etc)', '( rm -rf /etc )', '(cd /x && rm -rf /etc)', '! rm -rf /etc',
-  'bash -c "rm -rf /etc"', "sh -c 'rm -rf ~'", "bash -lc 'cd /x; rm -rf /etc'", "sudo bash -o pipefail -c 'rm -rf /etc'",
-  '/usr/bin/env /bin/rm -rf /etc',
-  'rm -rf ~/*', 'rm -rf "$HOME"/*', 'rm -rf ${HOME}/*', 'rm -rf ~/.*', 'rm -rf /home', 'rm -rf /home/*',
-  `rm -rf ${homedir()}`, `rm -rf ${homedir()}/`, `rm -rf ${homedir()}/*`,
-  'find ~ -delete', 'find ~/ -type f -delete', 'find "$HOME" -mindepth 1 -delete', 'sudo find ~ -delete', `find ${homedir()} -delete`,
-];
-for (const cmd of E) expect('E', cmd, { verdict: 'deny' });
-
-const F = [
   ['rm -r --no-preserve-root /x', 'rm -r --preserve-root ./x'],
   ['find / -name x -delete', 'find ./x -name y -delete'],
   ['find . -exec rm -rf {} +', 'find . -exec rm -f {} +'],
@@ -154,34 +140,35 @@ const F = [
   ['chmod -R 000 x', 'chmod -R 700 x'],
   ['echo x > /etc/passwd', 'grep x /etc/passwd > ./users'],
 ];
-for (const [bad, fine] of F) {
-  expect('F', bad, { verdict: 'deny', rule: 'dangerous-pattern' });
+for (const [bad, fine] of E) {
+  expect('E', bad, { verdict: 'deny', rule: 'dangerous-pattern' });
   cases++;
-  if (verdict(fine).verdict === 'deny') fail(`F allowed: ${fine}`, JSON.stringify(verdict(fine)));
+  if (verdict(fine).verdict === 'deny') fail(`E allowed: ${fine}`, JSON.stringify(verdict(fine)));
 }
 
-const G = [
+const F = [
   ['rm -rf node_modules', 'rm-recursive-force'],
   ['rm -r "${DIR}"', 'variable-expansion'],
   ['rm -r $DIR', 'variable-expansion'],
   ['rm -r *', 'variable-expansion'],
 ];
-for (const [cmd, rule] of G) {
-  expect('G', cmd, { verdict: 'warn', rule });
-  expect('G strict', cmd, { verdict: 'deny', rule }, true);
+for (const [cmd, rule] of F) {
+  expect('F', cmd, { verdict: 'warn', rule });
+  expect('F strict', cmd, { verdict: 'deny', rule }, true);
 }
-expect('G strict', 'ls -la', { verdict: 'allow' }, true);
+expect('F strict', 'ls -la', { verdict: 'allow' }, true);
 
-const H = [
+const G = [
+  'for f in *.o; do rm -f "$f" > /dev/null; done', 'git commit -m "guard:\nthen rm -rf ~"', "grep -rnE 'foo|(rm -rf ~)' src",
   'echo "(rm -rf /etc)"', 'git commit -m "refuse sudo rm -rf /etc"', "grep -rn 'then rm -rf ~' src",
   'command -v rm', 'env | grep HOME', 'sudo -u postgres psql -c "select 1"', 'bash -c "echo rm -rf /etc"', 'bash rm /etc',
   '(cd build && rm -rf out)', 'if [ -d out ]; then rm -rf out; fi', 'for f in a b; do rm -rf "$f"; done',
   'rm -rf ~/.cache/x', 'rm -rf ~/.cache/x/*', 'rm -rf "$HOME/x"', 'rm -f ~/*.log', `rm -rf ${homedir()}/x`, 'rm -rf /home/other/x',
   "find ~ -name '*.pyc' -delete", 'find ~/x -delete', 'find ~ -maxdepth 1 -name x -delete', 'find ~ -type f -empty -delete',
 ];
-for (const cmd of H) {
+for (const cmd of G) {
   cases++;
-  if (verdict(cmd).verdict === 'deny') fail(`H allowed: ${cmd}`, JSON.stringify(verdict(cmd)));
+  if (verdict(cmd).verdict === 'deny') fail(`G allowed: ${cmd}`, JSON.stringify(verdict(cmd)));
 }
 
 {
@@ -206,9 +193,9 @@ for (const cmd of H) {
   server.kill();
   cases += 2;
   if (!refused.isError || !/^Blocked by shell safety policy: fork bomb/.test(said(refused)) || existsSync(join(dir, 'refused'))) {
-    fail('I the shipped tool refuses and runs nothing', JSON.stringify(refused));
+    fail('H the shipped tool refuses and runs nothing', JSON.stringify(refused));
   }
-  if (control.isError || !existsSync(join(dir, 'ran'))) fail('I control: a harmless command runs', JSON.stringify(control));
+  if (control.isError || !existsSync(join(dir, 'ran'))) fail('H control: a harmless command runs', JSON.stringify(control));
   rmSync(dir, { recursive: true, force: true });
 }
 

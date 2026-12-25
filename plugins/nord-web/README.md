@@ -21,8 +21,8 @@ Skills call `bin/nw`, a dispatcher over three venvs in `$NORD_WEB_TOOLS`
 (default `~/02_Software/nord-web-tools`):
 
 ```bash
-bin/nw scrape <url> [--stealth] [--no-escalate] [--out f]   # Crawl4AI → markdown; exit 1 = no content
-bin/nw doc    <pdf>  [outdir]                        # MinerU → markdown (GPU)
+bin/nw scrape <url> [--stealth] [--no-escalate] [--allow-local] [--out f]   # Crawl4AI → markdown; exit 1 = no content, 2 = local address
+bin/nw doc    <pdf>  [outdir]                        # MinerU → markdown (GPU), a new folder per call; exit 1 = none
 bin/nw pixel  <url|pdf|html> [outdir]                # pixelshot → JPEG tiles, a new folder per call; exit 1 = none
 bin/nw doctor                                        # which tool is missing; exit 1 = at least one
 ```
@@ -39,7 +39,9 @@ Requirements: `uv`; AMD ROCm stack for GPU MinerU (torch wheel index `rocm7.2`, 
 chromium (`playwright install chromium` if `crawl4ai-setup` skips it). pixelrag renders PDFs with the
 extra `pdf` (setup.sh takes it) and `poppler` from the system.
 
-Pinned (state of 2026-12-25): MinerU below 4, because 4.x has another command line; invisible_playwright
+Pinned (state of 2026-12-25): crawl4ai 0.9.7 and pixelrag 0.4.0, which `scrape.py` and `nw` were written for; torch
+2.12.1, but not torchvision, whose version uv takes from what fits torch; MinerU below 4, because 4.x has another
+command line; invisible_playwright
 at the commit of its release v77.66.0. Its first start downloads its own Firefox (about 240 MB). It is
 under **PolyForm Noncommercial 1.0.0**: a commercial use needs a message to its author first, see the end
 of its [LICENSE](https://github.com/oss-invisible/playwright/blob/893ab8b5cbb6d9fd10304f13b37b0eb2dd68f4e6/LICENSE).

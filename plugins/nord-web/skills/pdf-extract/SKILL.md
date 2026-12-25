@@ -13,12 +13,15 @@ is the default document reader. Reach for visual-read only when layout itself ca
 Tool entrypoint:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" doc <file.pdf>             # → ./mineru-out/<name>/... markdown
-bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" doc <file.pdf> <outdir>    # custom output dir
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" doc '<file.pdf>'             # → ./mineru-out/<new folder>/<name>/... markdown
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" doc '<file.pdf>' '<outdir>'  # custom output dir
 ```
 
-After it runs, read the produced `*.md` under the output dir. MinerU also writes extracted tables
-and a content-list JSON alongside the markdown.
+Keep the single quotes: a file name may hold `&`, `;` or `$(…)`, and the shell would run it. A name that itself holds
+a `'` you refuse: tell the user, do not run it.
+
+The last line it prints is the folder of this call: read the `*.md` below it. MinerU also writes extracted tables
+and a content-list JSON alongside the markdown. Exit 1 without a folder means there is no markdown: say so.
 
 ## Why text-first (the token argument)
 

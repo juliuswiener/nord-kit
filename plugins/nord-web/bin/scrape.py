@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """nw scrape — fetch a URL to clean markdown via Crawl4AI (local, no API).
 
-  scrape.py <http(s) url> [--stealth] [--no-escalate] [--out FILE]
+  scrape.py <http(s) url> [--stealth] [--no-escalate] [--allow-local] [--out FILE]
 
 Default path: Crawl4AI (chromium) → the whole page as markdown, nothing pruned.
-Exit 1 with a [scrape-failed] line when there is no content: HTTP status from 400 on, no answer, no text.
+Exit 1 with a [scrape-failed] line when there is no content: HTTP status from 400 on, no answer, no text, a bot wall.
+Exit 2 when the address, or the one a redirect ends at, is on this machine or in its network (--allow-local allows it).
 
 --stealth path: fetch the page on-device with invisible_playwright's patched Firefox
 (C++-level fingerprint stealth, for anti-bot/login/sensitive sites), then convert the HTML to
@@ -13,6 +14,8 @@ simulate_user) if invisible_playwright isn't installed or fails to launch.
 """
 import asyncio
 import argparse
+import ipaddress
+import socket
 import sys
 from urllib.parse import urlsplit
 
@@ -21,16 +24,38 @@ def failed(url, why):
     print(f"[scrape-failed] {url}: {why}", file=sys.stderr)
 
 
+def refuse_local(url):
+    """Exit 2 when the name leads to this machine or its network, 1 when it leads nowhere. sys.exit passes `except Exception`.
+
+    ponytail: looks at the first and the last address. What scripts of the page fetch, and a name that answers
+    otherwise a second later (DNS rebinding), get through. Upgrade path: a proxy that checks every connection."""
+    host = urlsplit(url).hostname
+    if not host or "\\" in url:  # a browser reads http:127.0.0.1, http:///127.0.0.1 and http://127.0.0.1\\@x as 127.0.0.1
+        print(f"[scrape-refused] {url}: not a complete address", file=sys.stderr)
+        sys.exit(2)
+    try:
+        found = {ipaddress.ip_address(a[4][0]) for a in socket.getaddrinfo(host, None)}
+    except (OSError, UnicodeError) as e:
+        failed(url, e)
+        sys.exit(1)
+    for ip in found:
+        if not ip.is_global:  # private, loopback, link-local, and the rest that is no address of the internet
+            print(f"[scrape-refused] {url}: {ip} is on this machine or in its own network; --allow-local allows it", file=sys.stderr)
+            sys.exit(2)
+
+
 def _md(res):
     return getattr(res.markdown, "raw_markdown", None) or ""
 
 
-def stealth_fetch_html(url):
+def stealth_fetch_html(url, allow_local):
     """Sync — patched-Firefox fetch, runs fully before any asyncio loop. Returns (HTML, HTTP status) or raises."""
     from invisible_playwright import InvisiblePlaywright
     with InvisiblePlaywright(headless=True) as browser:
         page = browser.new_page()
         answer = page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        if not allow_local:
+            refuse_local(page.url)
         html = page.content()
     return html, answer.status if answer else None
 
@@ -42,7 +67,7 @@ async def html_to_md(html):
     return _md(res)
 
 
-async def crawl_url(url, stealth_evasion):
+async def crawl_url(url, stealth_evasion, allow_local):
     """Returns (markdown, HTTP status); the markdown is None when the fetch failed, and the reason is printed."""
     from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
     try:
@@ -65,12 +90,14 @@ async def crawl_url(url, stealth_evasion):
     if not getattr(res, "success", False):
         failed(url, getattr(res, "error_message", None) or "unknown")
         return None, status
+    if not allow_local:
+        refuse_local(getattr(res, "redirected_url", None) or url)
     return _md(res), status
 
 
 # Bot-wall / block markers — if a plain fetch returns these (or nothing), escalate to stealth.
-# ponytail: words on a short page. A wall is a few sentences long; an article about captchas is longer, and a short
-# one costs one needless fetch. Upgrade path: the HTML patterns of crawl4ai's antibot_detector.py.
+# ponytail: words on a short page. A wall is a few sentences long; an article about captchas is longer. A short one
+# costs a needless fetch and ends as a failure, whose message quotes the text. Upgrade path: the HTML patterns of crawl4ai's antibot_detector.py.
 _WALL_MAX_CHARS = 2000
 _WALL_MARKERS = (
     "enable javascript", "verify you are human", "are you a robot", "captcha",
@@ -92,7 +119,7 @@ def is_wall(text):
 
 def fetch_stealth(args):
     try:
-        html, status = stealth_fetch_html(args.url)           # sync, completes before asyncio
+        html, status = stealth_fetch_html(args.url, args.allow_local)           # sync, completes before asyncio
         if status and status >= 400:
             failed(args.url, f"HTTP {status}")
             return None
@@ -100,7 +127,7 @@ def fetch_stealth(args):
     except Exception as e:
         print(f"[stealth] invisible_playwright unavailable ({e}); "
               f"falling back to Crawl4AI evasion", file=sys.stderr)
-        return asyncio.run(crawl_url(args.url, stealth_evasion=True))[0]
+        return asyncio.run(crawl_url(args.url, stealth_evasion=True, allow_local=args.allow_local))[0]
 
 
 def get_markdown(args):
@@ -108,7 +135,7 @@ def get_markdown(args):
         return fetch_stealth(args)
     # Default: plain local fetch, auto-escalate to stealth once on a block/empty result.
     # 404 and 410 say that the page is not there; another browser does not change that.
-    text, status = asyncio.run(crawl_url(args.url, stealth_evasion=False))
+    text, status = asyncio.run(crawl_url(args.url, stealth_evasion=False, allow_local=args.allow_local))
     if not args.no_escalate and status not in (404, 410) and is_wall(text):
         print("[escalate] plain fetch looks blocked/empty — retrying with --stealth", file=sys.stderr)
         return fetch_stealth(args)
@@ -121,16 +148,23 @@ def main():
     ap.add_argument("--stealth", action="store_true", help="force stealth fetch (skip plain)")
     ap.add_argument("--no-escalate", action="store_true",
                     help="plain only; do not auto-retry stealth on a block/empty result")
+    ap.add_argument("--allow-local", action="store_true",
+                    help="also read addresses on this machine and in its network")
     ap.add_argument("--out")
     args = ap.parse_args()
     if urlsplit(args.url).scheme not in ("http", "https"):  # Crawl4AI would also read file:// and raw://
         ap.error(f"only http:// and https:// addresses, not {args.url}")
+    if not args.allow_local:
+        refuse_local(args.url)
 
     text = get_markdown(args)
     if text is None:
         sys.exit(1)
     if not text.strip():
         failed(args.url, "no text on the page")
+        sys.exit(1)
+    if is_wall(text):
+        failed(args.url, f"looks like a bot wall, not like the page: {' '.join(text.split())[:300]}")
         sys.exit(1)
     if args.out:
         with open(args.out, "w") as f:

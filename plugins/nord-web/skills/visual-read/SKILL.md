@@ -13,9 +13,12 @@ This is the costly reader — many× the tokens of markdown — so it is the exc
 Tool entrypoint:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" pixel <url|pdf|html>           # → ./pixel-tiles/<new folder>/... JPEGs (paths printed)
-bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" pixel <url|pdf> <outdir>       # custom output dir
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" pixel '<url|pdf|html>'         # → ./pixel-tiles/<new folder>/... JPEGs (paths printed)
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" pixel '<url|pdf>' '<outdir>'   # custom output dir
 ```
+
+Keep the single quotes: a link may hold `&`, `;` or `$(…)`, and the shell would run it. An address or a file name
+that itself holds a `'` you refuse: tell the user, do not run it.
 
 It prints the paths of the tiles of this call, in reading order. **Read those JPEGs** (Read tool), all of them, to see
 the page. Exit 1 without a path means nothing was rendered: say so. A tile is at most 1568 px high, so that its

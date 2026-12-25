@@ -25,6 +25,7 @@ if [ "$1" = venv ]; then
   if [ -e "$dir" ] && [[ " $* " != *" --allow-existing "* ]]; then echo "A virtual environment already exists at: $dir" >&2; exit 2; fi
   mkdir -p "$dir/bin"; echo "export VIRTUAL_ENV='$PWD/$dir'" > "$dir/bin/activate"
   VIRTUAL_ENV="$PWD/$dir" tool python
+elif [[ "$*" == *crawl4ai* ]]; then tool crawl4ai-setup
 elif [[ "$*" == *mineru* ]]; then tool mineru
 elif [[ "$*" == *pixelrag* ]]; then tool pixelshot
 fi`);
@@ -48,7 +49,8 @@ const tools = path.join(TMP, "tools");
 const first = run(tools);
 check("`bash bin/setup.sh` passes from the plugin folder", first.status === 0, first.said);
 check("MinerU stays below 4: nw calls the 3.x command line", first.asked.includes("<mineru[core]>=3,<4>"), first.asked);
-check("pixelrag comes with its PDF part", first.asked.includes("<pixelrag[pdf]>"), first.asked);
+check("crawl4ai is the version scrape.py was written for", first.asked.includes("<crawl4ai==0.9.7>"), first.asked);
+check("pixelrag comes with its PDF part, in the version nw was written for", first.asked.includes("<pixelrag[pdf]==0.4.0>"), first.asked);
 check("without --stealth there is no stealth browser", !/invisible|oss-invisible/.test(first.asked), first.asked);
 const second = run(tools);
 check("second run passes over the existing venvs", second.status === 0, second.said);
@@ -60,7 +62,7 @@ check("--stealth names the licence", /PolyForm Noncommercial/.test(third.stdout)
 check("doctor passes when every tool is there", doctor(tools).status === 0, doctor(tools).stdout);
 const none = doctor(path.join(TMP, "nowhere"));
 check("doctor exits 1 when everything is missing", none.status === 1 && (none.stdout.match(/MISSING/g) || []).length === 3, `exit ${none.status}: ${none.stdout}`);
-for (const [tool, venv] of [["python", "scrape-venv"], ["mineru", "mineru-venv"], ["pixelshot", "pixel-venv"]]) {
+for (const [tool, venv] of [["python", "scrape-venv"], ["crawl4ai-setup", "scrape-venv"], ["mineru", "mineru-venv"], ["pixelshot", "pixel-venv"]]) {
   const half = path.join(TMP, `without-${tool}`);
   const r = run(half, [], { LEAVE_OUT: tool });
   const missing = (doctor(half).stdout.match(/\S+(?= MISSING)/g) || []).join();

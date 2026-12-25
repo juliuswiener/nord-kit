@@ -25,6 +25,10 @@ const PAGES = {
   "/forbidden": [{ status: 403, text: "Forbidden", blocked: "HTTP 403 with HTML content" }, { status: 200, text: "Behind the 403." }],
   "/empty": [{ status: 200, text: "" }, { status: 200, text: " \n" }],
   "/no-markdown": [{ status: 200, text: null }, { status: 200, text: "" }],
+  "/walls": [{ status: 200, text: "Just a moment..." }, { status: 200, text: "Just a moment...\nstill checking" }],
+  "/inward": [{ status: 200, text: "ROUTER PASSWORD", end: "http://router.example/admin" }],
+  "/inward-later": [{ status: 200, text: "Just a moment..." }, { status: 200, text: "ROUTER PASSWORD", end: "http://router.example/admin" }],
+  "/away": [{ first: 301, status: 200, text: "Another public site.", end: "https://other.example/x" }],
   "/down": [{ status: null, text: null, blocked: "net::ERR_CONNECTION_REFUSED" }, { raises: "net::ERR_CONNECTION_REFUSED" }],
 };
 const log = path.join(TMP, "fetched.log");
@@ -37,12 +41,26 @@ def page(how, url):
     p = PAGES[urlsplit(url).path]
     return p[-1 if how == "stealth" else 0]
 `);
+// python loads this at start: no name is looked up in the network
+fs.writeFileSync(path.join(TMP, "sitecustomize.py"), `
+import socket
+real, NAMES = socket.getaddrinfo, {"site.example": ["93.184.215.14"], "other.example": ["2606:2800:21f:cb07:6820:80da:af6b:8b2c"],
+  "router.example": ["192.168.1.1"], "mixed.example": ["93.184.215.14", "10.0.0.7"], "mapped.example": ["::ffff:127.0.0.1"]}
+def lookup(host, *a, **k):
+    if host in NAMES: return [x for ip in NAMES[host] for x in real(ip, *a, **k)]
+    try: return real(host, *a, **{**k, "flags": socket.AI_NUMERICHOST})     # 127.1 and 2130706433 are numbers too
+    except socket.gaierror:
+        if host == "localhost": return real("127.0.0.1", *a, **k)
+        raise
+socket.getaddrinfo = lookup
+`);
 fs.writeFileSync(path.join(TMP, "crawl4ai.py"), `
 from stub_pages import page
 class Markdown(str):                      # like StringCompatibleMarkdown: fit_markdown is "" without a content filter
     def __new__(cls, t): s = super().__new__(cls, t); s.raw_markdown = t; s.fit_markdown = ""; return s
 class Result:
-    def __init__(s, status, text, first=None, blocked=None):
+    def __init__(s, status, text, first=None, blocked=None, end=None):
+        s.redirected_url = end
         s.success, s.error_message = not blocked, blocked
         s.status_code, s.redirected_status_code = first or status, status   # the first and the last of a redirect chain
         s.markdown = None if text is None else Markdown(text)
@@ -61,11 +79,13 @@ class AsyncWebCrawler:
 fs.writeFileSync(path.join(TMP, "invisible_playwright.py"), `
 import os
 if os.environ.get("NO_STEALTH"): raise ImportError("No module named 'invisible_playwright'")
-from stub_pages import page
+from stub_pages import page, PAGES, urlsplit
+def page_end(url): return PAGES[urlsplit(url).path][-1].get("end") or url
 class Response:
     def __init__(s, status): s.status = status
 class Page:
     def goto(s, url, wait_until=None, timeout=None):
+        s.url = page_end(url)
         p = page("stealth", url)
         if "raises" in p: raise RuntimeError(p["raises"])
         s.html = p["text"]; return Response(p["status"])
@@ -110,6 +130,26 @@ kase("an article about captchas and access denied starts none either", scrape(at
 kase("a bot wall does", scrape(at("/wall")), 0, "plain,stealth", "Behind the wall.");
 kase("HTTP 403 does", scrape(at("/forbidden")), 0, "plain,stealth", "Behind the 403.");
 kase("--no-escalate forbids it", scrape(at("/forbidden"), ["--no-escalate"]), 1, "plain", "", /HTTP 403/);
+kase("a wall that the second fetch gets as well is a failure and not the page", scrape(at("/walls")), 1, "plain,stealth", "", /bot wall.*Just a moment/);
+kase("the same under --stealth", scrape(at("/walls"), ["--stealth"]), 1, "stealth", "", /bot wall/);
+
+// ---- addresses inside: the page of a stranger must not make this machine read its own network ----
+const LOCAL = /own network/;
+for (const url of ["http://127.0.0.1/article", "http://localhost:8080/article", "http://127.1/article", "http://2130706433/article", "http://[::1]/article", "http://0.0.0.0/article",
+  "http://10.1.2.3/article", "http://192.168.1.1/article", "http://172.16.0.1/article", "http://169.254.169.254/article", "http://[fe80::1]/article", "http://[fd00::1]/article",
+  "http://router.example/article", "http://mixed.example/article", "http://mapped.example/article"])
+  kase(`refused, no fetch: ${url}`, scrape(url), 2, "", "", LOCAL);
+// a browser reads "\\" as "/": to it this is 127.0.0.1, to urlsplit it is site.example
+for (const url of ["http://127.0.0.1\\@site.example/article", "http:127.0.0.1/article", "http:///127.0.0.1/article"])
+  kase(`refused, no fetch: ${url}`, scrape(url), 2, "", "", /address/);
+kase("a name that does not resolve is a failure that says so", scrape("https://nowhere.example/article"), 1, "", "", /nowhere\.example/);
+kase("--allow-local allows it", scrape("http://127.0.0.1/article", ["--allow-local"]), 0, "plain", /^# Title/);
+kase("a redirect to an address inside: nothing of that page comes out", scrape(at("/inward")), 2, "plain", "", LOCAL);
+kase("… nor on the second fetch, and the fallback does not try again", scrape(at("/inward-later")), 2, "plain,stealth", "", LOCAL);
+kase("… nor with the Crawl4AI fallback", scrape(at("/inward"), ["--stealth"], { NO_STEALTH: "1" }), 2, "evasion", "", LOCAL);
+kase("… with --allow-local it does", scrape(at("/inward"), ["--allow-local"]), 0, "plain", "ROUTER PASSWORD");
+kase("a redirect to another public site is content", scrape(at("/away")), 0, "plain", "Another public site.");
+
 const secret = path.join(TMP, "secret.html");
 fs.writeFileSync(secret, "SECRET");
 for (const url of [`file://${secret}`, secret, "raw://<p>x</p>", "ftp://site.example/x"])

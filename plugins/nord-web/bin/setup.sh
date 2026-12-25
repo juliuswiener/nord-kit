@@ -20,7 +20,7 @@ mkdir -p "$TOOLS"; cd "$TOOLS"
 echo "== scrape-venv: Crawl4AI =="
 uv venv --allow-existing --python "$PYVER" scrape-venv
 ( source scrape-venv/bin/activate
-  uv pip install crawl4ai
+  uv pip install "crawl4ai==0.9.7"  # scrape.py was written for this version
   crawl4ai-setup || python -m playwright install chromium
   if [ "$WITH_STEALTH" = 1 ]; then
     # Stealth backend for hard anti-bot/sensitive sites — on-device, patched Firefox.
@@ -39,7 +39,7 @@ uv venv --allow-existing --python "$PYVER" mineru-venv
 echo "== pixel-venv: pixelrag (pixelshot render) =="
 uv venv --allow-existing --python "$PYVER" pixel-venv
 ( source pixel-venv/bin/activate
-  uv pip install "pixelrag[pdf]"  # the extra renders PDFs; it also needs poppler from the system
+  uv pip install "pixelrag[pdf]==0.4.0"  # nw was written for this version; the extra renders PDFs; it also needs poppler from the system
 )
 
 echo "== done. doctor: =="

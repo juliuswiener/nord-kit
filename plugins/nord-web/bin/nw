@@ -22,13 +22,15 @@ case "$cmd" in
     ;;
   doc)
     [ -x "$MINERU_VENV/bin/mineru" ] || die "mineru-venv missing ($MINERU_VENV) — run nord-web/bin/setup.sh"
-    # nw doc <pdf> [outdir]   -> markdown under outdir (default ./mineru-out)
+    # nw doc <pdf> [outdir]   -> markdown in a new folder under outdir (default ./mineru-out); prints that folder
     src="${1:?usage: nw doc <pdf> [outdir]}"; out="${2:-./mineru-out}"
     # ROCm: gfx1030 needs the 10.3.0 override on some stacks; harmless otherwise.
     export HSA_OVERRIDE_GFX_VERSION="${HSA_OVERRIDE_GFX_VERSION:-10.3.0}"
     export MINERU_DEVICE_MODE="${MINERU_DEVICE_MODE:-cuda}"  # torch-rocm presents as cuda
-    "$MINERU_VENV/bin/mineru" -p "$src" -o "$out" "${@:3}"
-    echo "$out"
+    mkdir -p "$out"; run="$(mktemp -d "$out/XXXXXXXX")"  # a folder per call: what an earlier run left is not this result
+    "$MINERU_VENV/bin/mineru" -p "$src" -o "$run" "${@:3}"
+    [ -n "$(find "$run" -type f -name '*.md')" ] || { echo "nw: no markdown for $src" >&2; exit 1; }
+    echo "$run"
     ;;
   pixel)
     [ -x "$PIXEL_VENV/bin/pixelshot" ] || die "pixel-venv missing ($PIXEL_VENV) — run nord-web/bin/setup.sh"
@@ -47,12 +49,14 @@ case "$cmd" in
     echo "$tiles"
     ;;
   doctor)
-    # looks for the program each subcommand starts; exit 1 when one is missing
+    # looks for the programs each subcommand needs; exit 1 when one is missing
     echo "NORD_WEB_TOOLS=$TOOLS"
     rc=0
-    for v in scrape-venv/bin/python mineru-venv/bin/mineru pixel-venv/bin/pixelshot; do
-      if [ -x "$TOOLS/$v" ]; then echo "  [ok] ${v%%/*}"; else echo "  [--] ${v%%/*} MISSING"; rc=1; fi
-    done
+    # a venv has python before anything is installed: crawl4ai-setup shows that crawl4ai is in it
+    while read -r v progs; do
+      ok=1; for p in $progs; do [ -x "$TOOLS/$v/bin/$p" ] || ok=0; done
+      if [ $ok = 1 ]; then echo "  [ok] $v"; else echo "  [--] $v MISSING"; rc=1; fi
+    done <<< $'scrape-venv python crawl4ai-setup\nmineru-venv mineru\npixel-venv pixelshot'
     exit $rc
     ;;
   *)

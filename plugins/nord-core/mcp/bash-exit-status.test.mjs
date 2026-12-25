@@ -177,7 +177,7 @@ try {
 
   // ── 2: the exit status of a background job ────────────────────────────────────────────────────
   const notDone = (r) => r.isError && exitCode(r) !== 0 && !r.seen.includes('PASSED');
-  await withServer(async ({ call, background, settle }) => {
+  await withServer(async ({ root, call, background, settle }) => {
     const job = await background('sleep 41 && echo PASSED');
     await sleep(300);
     await call('KillShell', { shell_id: job.jobId });
@@ -214,6 +214,13 @@ try {
     const self = await background('kill -9 $$');
     const s = await settle(self.jobId);
     check('2h a job that SIGKILLs its own shell is a failure', s.isError && exitCode(s) !== 0, s.text);
+
+    // Its log holds whatever it printed, and lies in a repository without a .gitignore.
+    const dir = join(root, '.nord', 'state', 'shell-jobs', self.jobId);
+    const mode = (p) => (statSync(p).mode & 0o777).toString(8);
+    check('2k only the owner reads the log of a job', mode(dir) === '700' && mode(join(dir, 'output.log')) === '600', `${mode(dir)} ${mode(join(dir, 'output.log'))}`);
+    const listed = execFileSync('git', ['-C', root, 'status', '--short', '-uall'], { env, encoding: 'utf8' });
+    check('2l git does not list it', !listed.includes('.nord'), listed);
   });
   // The memory limit hits a grandchild; systemd then stops the whole scope with SIGTERM.
   let scopes = true;

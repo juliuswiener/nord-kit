@@ -21687,11 +21687,12 @@ var jobExitPath = (jobId, root) => (0, import_node_path2.join)(jobDir(jobId, roo
 var jobMetaPath = (jobId, root) => (0, import_node_path2.join)(jobDir(jobId, root), "meta.json");
 function createJobDir(jobId, root) {
   const dir = jobDir(jobId, root);
-  (0, import_node_fs.mkdirSync)(dir, { recursive: true });
+  (0, import_node_fs.mkdirSync)(dir, { recursive: true, mode: 448 });
+  (0, import_node_fs.writeFileSync)((0, import_node_path2.join)(getShellJobsDir(root), ".gitignore"), "*\n");
   return dir;
 }
 function openJobLog(jobId, root) {
-  return (0, import_node_fs.openSync)(jobLogPath(jobId, root), "a");
+  return (0, import_node_fs.openSync)(jobLogPath(jobId, root), "a", 384);
 }
 function writeJobRecord(rec, root) {
   atomicWriteJsonSync(jobMetaPath(rec.jobId, root), rec);

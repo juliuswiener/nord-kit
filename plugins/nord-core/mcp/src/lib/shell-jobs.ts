@@ -95,15 +95,20 @@ export const jobLogPath = (jobId: string, root?: string): string => join(jobDir(
 export const jobExitPath = (jobId: string, root?: string): string => join(jobDir(jobId, root), 'exit');
 export const jobMetaPath = (jobId: string, root?: string): string => join(jobDir(jobId, root), 'meta.json');
 
+/**
+ * A log holds whatever the command printed, keys as well, and lies in the project tree: only the
+ * owner may read it, and git never lists it, whatever the project's own .gitignore says.
+ */
 export function createJobDir(jobId: string, root?: string): string {
   const dir = jobDir(jobId, root);
-  mkdirSync(dir, { recursive: true });
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  writeFileSync(join(getShellJobsDir(root), '.gitignore'), '*\n');
   return dir;
 }
 
 /** Open the log for append and hand the fd to the child as stdout and stderr. */
 export function openJobLog(jobId: string, root?: string): number {
-  return openSync(jobLogPath(jobId, root), 'a');
+  return openSync(jobLogPath(jobId, root), 'a', 0o600);
 }
 
 export function writeJobRecord(rec: ShellJobRecord, root?: string): void {

@@ -1,7 +1,8 @@
 # nord — Claude Code marketplace
 
 A personal Claude Code marketplace with five plugins of its own. It also lists third-party plugins by
-reference; `claude plugin install <name>@nord` pulls those from their upstream repos.
+reference, each pinned to one commit; `claude plugin install <name>@nord` pulls that commit from the upstream
+repo. To take a newer one, read the changes and raise its `sha` in `.claude-plugin/marketplace.json`.
 
 ## Install
 

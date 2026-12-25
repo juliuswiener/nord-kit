@@ -10,7 +10,7 @@
     {
       "name": "nord-core",
       "description": "nord core: multi-agent skills (review/cleanup/plan/exec), task-routing hook, nord-hud statusline, brainstorm/audit, skill-authoring, MCP.",
-      "version": "1.74.1",
+      "version": "1.74.2",
       "source": "./plugins/nord-core",
       "category": "productivity",
       "tags": [
@@ -67,49 +67,12 @@
       ]
     },
     {
-      "name": "oh-my-claudecode",
-      "description": "nord fork of oh-my-claudecode: multi-agent runtime (trace/sciomc/CLI). Planning, cleanup, skill-authoring and the ralph/team/autopilot execution modes pruned \u2014 superseded by nord-core (the three execution modes are nord-core's `implement --from goal|plan` since 1.45.0).",
-      "source": {
-        "source": "url",
-        "url": "https://github.com/juliuswiener/oh-my-claudecode.git"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "claude-mem",
-      "description": "Persistent memory system for Claude Code - context compression across sessions",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/thedotmack/claude-mem.git",
-        "path": "plugin",
-        "ref": "main"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "superpowers",
-      "description": "Core skills library: TDD, debugging, collaboration patterns, and proven techniques",
-      "source": {
-        "source": "url",
-        "url": "https://github.com/obra/superpowers.git"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "claude-session-driver",
-      "description": "Launch, control, and monitor other Claude Code sessions as workers via tmux",
-      "source": {
-        "source": "url",
-        "url": "https://github.com/obra/claude-session-driver.git"
-      },
-      "category": "productivity"
-    },
-    {
       "name": "double-shot-latte",
       "description": "Stop 'Would you like me to continue?' interruptions. Automatically evaluates whether Claude should continue working usin",
       "source": {
         "source": "url",
-        "url": "https://github.com/obra/double-shot-latte.git"
+        "url": "https://github.com/obra/double-shot-latte.git",
+        "sha": "dfe756798327554783e77758d9d50d44b4308bbf"
       },
       "category": "productivity"
     },
@@ -120,7 +83,8 @@
         "source": "git-subdir",
         "url": "https://github.com/anthropics/claude-plugins-official.git",
         "path": "external_plugins/github",
-        "ref": "main"
+        "ref": "main",
+        "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
       },
       "category": "productivity"
     },
@@ -131,29 +95,8 @@
         "source": "git-subdir",
         "url": "https://github.com/anthropics/claude-plugins-official.git",
         "path": "plugins/claude-md-management",
-        "ref": "main"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "skill-creator",
-      "description": "Create new skills, improve existing skills, and measure skill performance. Use when users want to create a skill from sc",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/anthropics/claude-plugins-official.git",
-        "path": "plugins/skill-creator",
-        "ref": "main"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "claude-code-setup",
-      "description": "Analyze codebases and recommend tailored Claude Code automations such as hooks, skills, MCP servers, and subagents.",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/anthropics/claude-plugins-official.git",
-        "path": "plugins/claude-code-setup",
-        "ref": "main"
+        "ref": "main",
+        "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
       },
       "category": "productivity"
     },
@@ -164,7 +107,8 @@
         "source": "git-subdir",
         "url": "https://github.com/anthropics/claude-plugins-official.git",
         "path": "plugins/lua-lsp",
-        "ref": "main"
+        "ref": "main",
+        "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
       },
       "category": "productivity"
     },
@@ -175,18 +119,8 @@
         "source": "git-subdir",
         "url": "https://github.com/anthropics/claude-plugins-official.git",
         "path": "plugins/rust-analyzer-lsp",
-        "ref": "main"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "plugin-dev",
-      "description": "Comprehensive toolkit for developing Claude Code plugins. Includes 7 expert skills covering hooks, MCP integration, comm",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/anthropics/claude-plugins-official.git",
-        "path": "plugins/plugin-dev",
-        "ref": "main"
+        "ref": "main",
+        "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
       },
       "category": "productivity"
     },
@@ -197,7 +131,8 @@
         "source": "git-subdir",
         "url": "https://github.com/anthropics/claude-plugins-official.git",
         "path": "plugins/clangd-lsp",
-        "ref": "main"
+        "ref": "main",
+        "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
       },
       "category": "productivity"
     },
@@ -208,39 +143,8 @@
         "source": "git-subdir",
         "url": "https://github.com/anthropics/claude-plugins-official.git",
         "path": "plugins/agent-sdk-dev",
-        "ref": "main"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "circleback",
-      "description": "Circleback conversational context integration. Search and access meetings, emails, calendar events, and more.",
-      "source": {
-        "source": "url",
-        "url": "https://github.com/circlebackai/claude-code-plugin.git",
-        "sha": "6369dec7da4059dd0a12cf1b62ba749799ee15ef"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "frontend-design",
-      "description": "Create distinctive, production-grade frontend interfaces with high design quality. Generates creative, polished code tha",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/anthropics/claude-plugins-official.git",
-        "path": "plugins/frontend-design",
-        "ref": "main"
-      },
-      "category": "productivity"
-    },
-    {
-      "name": "create-worktrees",
-      "description": "Creates git worktrees for all open PRs or specific branches, handling branches with slashes, cleaning up stale worktrees",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/ccplugins/awesome-claude-code-plugins.git",
-        "path": "plugins/create-worktrees",
-        "ref": "main"
+        "ref": "main",
+        "sha": "c9308d8f85c0dd11919e9c9620743e5246980241"
       },
       "category": "productivity"
     },
@@ -249,7 +153,8 @@
       "description": "Real-time statusline showing context usage, active tools, running agents, and todo progress. Always visible below your i",
       "source": {
         "source": "url",
-        "url": "https://github.com/jarrodwatts/claude-hud.git"
+        "url": "https://github.com/jarrodwatts/claude-hud.git",
+        "sha": "34bd955b6d42937ab6f34e3bee7c6b3deeade1a7"
       },
       "category": "productivity"
     }

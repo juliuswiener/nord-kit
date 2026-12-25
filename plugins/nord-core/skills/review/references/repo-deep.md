@@ -119,7 +119,7 @@ Phase 5: SYNTHESIS (1 agent, blocking after 2+3+4)
 |---|------|------------------|---------------|
 | 1 | Architecture & Module Boundaries | `reviewer` | Coupling, cycles, layering violations, stated-vs-actual structure |
 | 2 | Code Quality & Smells | `reviewer` + `review --scope diff` | Complexity hotspots, duplication, dead code, god classes, TODO age |
-| 3 | Test Health | `test-engineer` | Coverage by tier, flakiness, isolation, mock drift, untested critical paths |
+| 3 | Test Health | `reviewer` | Coverage by tier, flakiness, isolation, mock drift, untested critical paths |
 | 4 | Dependencies & Supply Chain | (general) | Versions, CVEs, licenses, abandoned packages, lockfile drift |
 | 5 | Security | `reviewer` + `review --lens security` | Secrets (current + git history), OWASP Top 10:2025 full coverage, crypto, authn/authz centralization, dependency audit (npm/pip/cargo/govulncheck); findings prioritized by severity × exploitability × blast-radius |
 | 6 | Performance & Scalability | (general) | Algorithmic hotspots, N+1, sync I/O, index coverage, bundle size |

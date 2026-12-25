@@ -1,5 +1,7 @@
 # Skillset Curation — Tasks
 
+> Alter Planungsstand vom Sommer 2026. Was heute gilt, steht in der [README](README.md).
+
 Status: ▢ todo · ◐ doing · ✓ done · ⚠ blocked/decision
 
 ## Phase 1 — Sofort-Cleanup

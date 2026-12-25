@@ -131,8 +131,8 @@ Until the fix is out, `claude plugin disable nord-core@nord` switches the plugin
 its hooks and guards; `claude plugin enable nord-core@nord` switches it back on.
 
 Tried on 2026-12-25 in a throwaway `CLAUDE_CONFIG_DIR`, with a local bare repo as the marketplace: bad
-release, revert, higher number, update, and an unchanged number that did not arrive. A revert that keeps
-the old, lower number installed too, but it reuses the cache dir of that number. **Not tried:** the
+release, revert, higher number, update, and an unchanged number that did not arrive. The old, lower
+number installs too, but from its old cache dir: new text under it did not arrive. **Not tried:** the
 GitHub remote, auto-update at session start, and what a running session does before its restart.
 
 ## Do NOT

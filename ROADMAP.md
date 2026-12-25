@@ -1,5 +1,7 @@
 # Skillset Curation — Roadmap
 
+> Alter Planungsstand vom Sommer 2026. Was heute gilt, steht in der [README](README.md).
+
 **Ziel:** Ein eigenes, kuratiertes Skillset in der nord-Distribution. Kein Overlap aus
 dutzenden Plugins. Ein Namespace, selbst besessen, ordner-granular kontrolliert.
 

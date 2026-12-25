@@ -18,12 +18,13 @@ Unless the user named files or a PR, this prints what is under review:
 
 ```bash
 base=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || echo main)   # or the branch it merges into
-git status --porcelain -uall | grep . || git diff --name-status "$base"...HEAD
+git diff --merge-base --name-status "$base" && git status --porcelain -uall | sed -n '/^??/p'
 ```
 
-- **Uncommitted work** → review `git diff HEAD` plus every `??` file: a new file is in no diff, read it whole.
-- **Clean tree** → the change is committed: review `git diff <base>...HEAD`.
-- **No output** → say "nothing to review" and stop. An empty target is not a clean review.
+- **Output** → review `git diff --merge-base <base>`: everything since the branch left `<base>`, committed or not.
+  Read every `??` file whole: a new file is in no diff. If one is clearly not part of the change, name it and leave it out.
+- **An error** (no such base, no merge base) → say "could not run" and why, then ask for the base. Never "nothing to review".
+- **No output and exit 0** → say "nothing to review" and stop. An empty target is not a clean review.
 
 Name the target you reviewed in the report.
 

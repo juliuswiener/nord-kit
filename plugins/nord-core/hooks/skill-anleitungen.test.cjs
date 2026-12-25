@@ -78,7 +78,7 @@ const A11Y_SRC = block(A11Y, "javascript");
   kase("V3", "diff-deep.md Phase A does not send the agent back to the reviewer's own confidence (FINDINGS_SCHEMA), and says what an unverified CRITICAL/HIGH does to the verdict",
     phaseA !== "" && !/FINDINGS_SCHEMA|matches the schema field/.test(phaseA) && /unverified/.test(phaseA), [phaseA.slice(0, 500)]);
 
-  // ---- T1..T3: the target. A new file is in no diff, a committed branch is in no `git diff HEAD`. ----
+  // ---- T1..T3, T6, T7: the target. A new file is in no diff, a committed branch is in no `git diff HEAD`. ----
   const target = block(section(DIFF, "## Target", "\n## General pass"), "bash");
   const repo = (name, steps) => {
     const d = path.join(TMP, name); fs.mkdirSync(d);
@@ -102,6 +102,14 @@ const A11Y_SRC = block(A11Y, "javascript");
   const nobase = repo("nobase", `${commit} && git branch -D main`);
   kase("T3", "diff.md Target: nothing changed gives no output and exit 0; a missing base branch is an error, not an empty answer",
     clean.code === 0 && clean.out.trim() === "" && nobase.code !== null && nobase.code !== 0, [JSON.stringify(clean), JSON.stringify(nobase)]);
+
+  const mixed = repo("mixed", `${commit} && echo 2 >> old.txt && echo n > notes.txt`);
+  // the text names the command that shows the change itself; it must cover the same three
+  const shown = /review `(git diff [^\n]*?)`/.exec(section(DIFF, "## Target", "\n## General pass"));
+  const text = shown ? sh(`${target.split("\n")[0]}\n${shown[1].replace("<base>", '"$base"')}`, path.join(TMP, "mixed")) : { code: null, out: "" };
+  kase("T6", "diff.md Target: a stray new file or an uncommitted change does not hide what the branch committed, neither in the list nor in the diff it says to review",
+    mixed.code === 0 && ["feat.js", "old.txt", "?? notes.txt"].every((f) => mixed.out.includes(f)) && text.code === 0 && text.out.includes("feat.js") && text.out.includes("old.txt"), [JSON.stringify(mixed), JSON.stringify(shown && shown[1]), JSON.stringify(text)]);
+  kase("T7", "diff.md Target: says that an error is `could not run` and not an empty target", /\*\*An error\*\*[^\n]*could not run[^\n]*Never "nothing to review"/.test(section(DIFF, "## Target", "\n## General pass")));
 
   const noTarget = async (src, args) => {
     let calls = 0;

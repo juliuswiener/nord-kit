@@ -1,8 +1,8 @@
 {
   "$schema": "https://anthropic.com/claude-code/plugin.schema.json",
   "name": "nord-ee",
-  "version": "1.2.7",
-  "description": "nord EE/hardware suite: KiCad, SPICE, EMC, distributor search (DigiKey/Mouser/LCSC/element14), BOM, JLCPCB/PCBWay fab, Vivado.",
+  "version": "2.0.0",
+  "description": "nord EE helpers: two short texts, an electronics reference and Vivado FPGA builds.",
   "author": {
     "name": "Julius Wiener",
     "email": "gyptii@gmail.com"

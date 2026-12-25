@@ -41,7 +41,7 @@ check("worker: dagger is still explained", worker.includes("`†` runs in the ma
 check("worker: table is still there", worker.includes("| **Implement**"));
 
 check("instructor: 'Not loaded' kept", instructor.includes("Not loaded"));
-check("instructor: names the off plugins, not their tools", instructor.includes("`nord-ee`") && !instructor.includes("kicad-analyze"));
+check("instructor: names the off plugins, not their tools", instructor.includes("`nord-ee`") && !instructor.includes("ee-reference"));
 check("instructor: 'unless its preset is `qualifier`' kept", instructor.includes("unless its preset is `qualifier`"));
 check("instructor: 'Run it yourself' kept", instructor.includes("Run it yourself before you hand work over"));
 check("instructor: vault first, the memory search only when the vault is silent", /vault[^\n]*\n?[^\n]*`mcp__plugin_nord-mem_mcp-search__search`[^\n]*only when the vault/i.test(instructor));

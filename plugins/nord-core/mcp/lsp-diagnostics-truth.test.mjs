@@ -93,6 +93,8 @@ function check(name, ok, got) {
 //                         A crate path holding "loading" never reports it is ready,
 //                         one holding "nocheck" never starts cargo check,
 //                         one holding "late" is ready only with its first pull answer.
+// Closing a text holding LATECLOSE is answered after 1.5 s, one holding NOCLOSE never.
+// With VERSION in the text a verdict names the document version it is about, like gopls.
 // A line holding DEP is an error while dep.yaml beside the file holds one. Text holding SLOW is answered after 2 s instead of 0.2 s.
 const fakes = join(dir, 'fakes');
 mkdirSync(fakes);
@@ -105,17 +107,18 @@ const texts = new Map();
 const send = (m) => { const s = JSON.stringify({ jsonrpc: '2.0', ...m }); process.stdout.write('Content-Length: ' + Buffer.byteLength(s) + '\\r\\n\\r\\n' + s); };
 const errors = (uri, source) => texts.get(uri).split('\\n').flatMap((l, line) => l.includes('ERR') || (l.includes('DEP') && /ERR/.test(require('fs').readFileSync(new URL('dep.yaml', uri), 'utf8')))
   ? [{ range: { start: { line, character: 0 }, end: { line, character: 1 } }, severity: 1, source, message: source + ' says ERR' }] : []);
-const publish = (uri, diagnostics) => send({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics } });
-const said = new Map();
-const changed = (uri, text) => {
+const publish = (uri, diagnostics, version) => send({ method: 'textDocument/publishDiagnostics', params: { uri, diagnostics, version } });
+const said = new Map(), running = new Map(); // a close ends the analysis of the text, as in the real servers
+const changed = (uri, text, version) => {
   texts.set(uri, text);
   if (rust || text.includes('SILENT')) return;
-  setTimeout(() => {
+  clearTimeout(running.get(uri));
+  running.set(uri, setTimeout(() => {
     const found = errors(uri, 'fake'), line = JSON.stringify(found);
     if (said.get(uri) === line) return;
     said.set(uri, line);
-    publish(uri, found);
-  }, text.includes('SLOW') ? 2000 : 200);
+    publish(uri, found, text.includes('VERSION') ? version : undefined);
+  }, text.includes('SLOW') ? 2000 : 200));
 };
 function handle({ id, method, params }) {
   if (method === 'initialize') {
@@ -123,9 +126,14 @@ function handle({ id, method, params }) {
     send({ id, result: { capabilities: rust ? { diagnosticProvider: {} } : {} } });
     if (loading) send({ method: 'experimental/serverStatus', params: { quiescent: false } });
     else if (rust) send({ method: 'experimental/serverStatus', params: { quiescent: true } });
-  } else if (method === 'textDocument/didOpen') { require('fs').appendFileSync(${JSON.stringify(join(dir, 'fake.opens'))}, params.textDocument.uri + '\\n'); changed(params.textDocument.uri, params.textDocument.text); }
+  } else if (method === 'textDocument/didOpen') { require('fs').appendFileSync(${JSON.stringify(join(dir, 'fake.opens'))}, params.textDocument.uri + '\\n'); changed(params.textDocument.uri, params.textDocument.text, params.textDocument.version); }
   else if (method === 'textDocument/didChange') changed(params.textDocument.uri, params.contentChanges[0].text);
-  else if (method === 'textDocument/didClose') { said.delete(params.textDocument.uri); if (!rust) publish(params.textDocument.uri, []); }
+  else if (method === 'textDocument/didClose') {
+    const uri = params.textDocument.uri, text = texts.get(uri);
+    said.delete(uri);
+    clearTimeout(running.get(uri));
+    if (!rust && !text.includes('NOCLOSE')) text.includes('LATECLOSE') ? setTimeout(() => publish(uri, []), 1500) : publish(uri, []);
+  }
   else if (method === 'textDocument/diagnostic') {
     if (params.textDocument.uri.includes('late')) { loading = false; send({ method: 'experimental/serverStatus', params: { quiescent: true } }); }
     send({ id, result: { kind: 'full', items: [] } });
@@ -333,6 +341,43 @@ const within = (ms, answer) => Promise.race([answer.then((r) => r, (e) => ({ fai
   r = await within(9000, edit(f('d.yaml'), 'd: 3\n', 'd: 4\n'));
   check('2d a clean edit after a clean edit is answered at once', r.answered && Date.now() - began < 5000, `${Date.now() - began} ms answered=${r.answered}`);
   check('2e the server is not asked again about a text it has judged', opens() - before === 1, `${opens() - before} times opened`);
+
+  // A change that a request about another file reported to the server still counts for this one.
+  write('release/dep.yaml', 'dep: 1\n');
+  write('release/d.yaml', 'd: DEP\n');
+  await edit(f('d.yaml'), null, '');
+  write('release/dep.yaml', 'dep: ERR\n');
+  await edit(f('q.yaml'), null, '');
+  r = await within(9000, edit(f('d.yaml'), null, ''));
+  check('2f a dependency that changed before a check of another file is seen', r.answered && r.after.length === 1, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+  write('release/dep.yaml', 'dep: 1\n');
+  await edit(f('q.yaml'), null, '');
+  r = await within(9000, edit(f('d.yaml'), 'd: DEP\n', 'd: DEP too\n'));
+  check('2g and so by the baseline of an edit', r.before?.length === 0 && r.after.length === 0, r.failed ?? `before=${codes(r.before)} after=${codes(r.after)}`);
+
+  // A busy server sends the empty list of the close after the next text was opened: it is no answer about that text.
+  write('release/l.yaml', 'l: LATECLOSE\n');
+  await edit(f('l.yaml'), null, '');
+  write('release/l.yaml', 'l: SLOW LATECLOSE ERR\n');
+  r = await within(9000, edit(f('l.yaml'), null, ''));
+  check('2h the late empty list of a close is no verdict', r.after?.length === 1, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+  r = await within(9000, edit(f('l.yaml'), 'l: SLOW LATECLOSE\n', 'l: SLOW LATECLOSE ERR\n', 1200));
+  check('2i nor when the time ends right after it', r.answered === false, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+  write('release/l.yaml', 'l: SLOW LATECLOSE\n');
+  r = await within(9000, edit(f('l.yaml'), null, ''));
+  check('2j the answer after it is one, also when the file is clean', r.answered && r.after.length === 0, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+  write('release/n.yaml', 'n: NOCLOSE\n');
+  await edit(f('n.yaml'), null, '');
+  write('release/n.yaml', 'n: NOCLOSE too\n');
+  r = await within(9000, edit(f('n.yaml'), null, '', 1500));
+  check('2k an empty list that may be the one of the close is no verdict', r.answered === false, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+  write('release/n.yaml', 'n: NOCLOSE ERR\n');
+  r = await within(9000, edit(f('n.yaml'), null, '', 1500));
+  check('2l an error is one', r.answered && r.after.length === 1, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+  write('release/n.yaml', 'n: NOCLOSE VERSION\n');
+  r = await within(9000, edit(f('n.yaml'), null, '', 1500));
+  check('2m an empty list that names the version of the new text is one', r.answered && r.after.length === 0, r.failed ?? `answered=${r.answered} ${codes(r.after)}`);
+
   write('release/c.yaml', 'c: ERR\n');
   r = await within(9000, edit(f('c.yaml'), null, 'c: ERR\n'));
   check('1u after a timeout the file can be checked again', r.after?.length === 1, r.failed ?? codes(r.after));

@@ -18634,6 +18634,11 @@ var LspClient = class _LspClient {
   buffer = Buffer.alloc(0);
   /** Open documents: host URI -> the text the server was last sent. */
   openDocuments = /* @__PURE__ */ new Map();
+  /** How often anything changed on disk, as syncWithDisk() saw it, and that count when a document's text was sent. */
+  changes = 0;
+  sentAt = /* @__PURE__ */ new Map();
+  /** Closed documents whose empty list has not arrived yet, see handleNotification(). */
+  closeOwed = /* @__PURE__ */ new Set();
   /** Documents with a running request, see withDocument(). */
   busyDocuments = /* @__PURE__ */ new Map();
   /** The workspace as of the last request; what changed since is reported to the server. */
@@ -18799,6 +18804,7 @@ Install with: ${this.serverConfig.installHint}`
       this.initialized = false;
       this.rejectPendingRequests(new Error("Client disconnected"));
       this.openDocuments.clear();
+      this.closeOwed.clear();
       this.diagnostics.clear();
       this.wakeWaiters();
     }
@@ -18900,6 +18906,15 @@ ${content}`);
   handleNotification(notification) {
     if (notification.method === "textDocument/publishDiagnostics") {
       const params = this.translateIncomingPayload(notification.params);
+      if (this.closeOwed.has(params.uri)) {
+        const open = this.openDocuments.has(params.uri);
+        if (open && params.version !== void 0 && params.version === this.documentVersions.get(params.uri)) {
+          this.closeOwed.delete(params.uri);
+        } else if (params.diagnostics.length === 0) {
+          this.closeOwed.delete(params.uri);
+          return;
+        } else if (!open) return;
+      }
       this.diagnostics.set(params.uri, params.diagnostics);
       this.diagnosticsUpdatedAt.set(params.uri, Date.now());
       this.diagnosticsSeq.set(params.uri, (this.diagnosticsSeq.get(params.uri) ?? 0) + 1);
@@ -19107,7 +19122,7 @@ ${content}`;
   async openDocument(filePath) {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
-    const othersChanged = this.syncWithDisk(hostUri);
+    this.syncWithDisk(hostUri);
     if (!(0, import_fs3.existsSync)(filePath)) {
       this.closeDocument(filePath);
       throw new Error(`File not found: ${filePath}`);
@@ -19124,8 +19139,9 @@ ${content}`;
           text: content
         }
       });
-      this.openDocuments.set(hostUri, content);
-    } else if (!this.usesPull && (sent !== content || othersChanged)) {
+      this.documentVersions.set(hostUri, 1);
+      this.rememberText(hostUri, content);
+    } else if (!this.usesPull && !this.verdictStands(hostUri, content)) {
       seq = await this.reopenDocument(filePath, content);
     } else if (sent !== content) {
       this.forgetVerdict(hostUri);
@@ -19145,7 +19161,7 @@ ${content}`;
   async reopenDocument(filePath, content) {
     const hostUri = fileUri(filePath);
     this.closeDocument(filePath);
-    await this.awaitPublish(hostUri, 1e3);
+    for (const end = Date.now() + 1e3; this.process && this.closeOwed.has(hostUri) && Date.now() < end; ) await sleep(10);
     this.forgetVerdict(hostUri);
     const seq = this.diagnosticsSeq.get(hostUri) ?? 0;
     const version2 = (this.documentVersions.get(hostUri) ?? 1) + 1;
@@ -19153,8 +19169,16 @@ ${content}`;
       textDocument: { uri: this.toServerUri(hostUri), languageId: this.getLanguageId(filePath), version: version2, text: content }
     });
     this.documentVersions.set(hostUri, version2);
-    this.openDocuments.set(hostUri, content);
+    this.rememberText(hostUri, content);
     return seq;
+  }
+  rememberText(hostUri, text2) {
+    this.openDocuments.set(hostUri, text2);
+    this.sentAt.set(hostUri, this.changes);
+  }
+  /** Whether the server was last sent this text, and nothing on disk changed since. */
+  verdictStands(hostUri, text2) {
+    return this.openDocuments.get(hostUri) === text2 && this.sentAt.get(hostUri) === this.changes;
   }
   /**
    * One request at a time per document: each one gives the server a text and then
@@ -19179,7 +19203,7 @@ ${content}`;
   /**
    * Tell the server what changed on disk since the last request: files it may
    * have read itself (didChangeWatchedFiles; tsc 7 never looks again without it)
-   * and documents we opened earlier. True when anything did.
+   * and documents we opened earlier. Counts it in `changes` when anything did.
    */
   syncWithDisk(requestedUri = "") {
     let changed = this.reportChangedFiles();
@@ -19200,7 +19224,7 @@ ${content}`;
         changed = true;
       }
     }
-    return changed;
+    if (changed) this.changes++;
   }
   reportChangedFiles() {
     const before = this.sources?.files;
@@ -19239,6 +19263,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
       textDocument: { uri }
     });
     this.openDocuments.delete(hostUri);
+    if (!this.usesPull) this.closeOwed.add(hostUri);
     this.forgetVerdict(hostUri);
   }
   /**
@@ -19437,17 +19462,16 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * The real path is still used, so imports, tsconfig and crate layout resolve
    * exactly as they do for the actual file.
    */
-  async openDocumentWithText(filePath, text2, othersChanged = false) {
+  async openDocumentWithText(filePath, text2) {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
-    const sent = this.openDocuments.get(hostUri);
-    if (sent !== void 0) {
-      return sent === text2 && !othersChanged ? -1 : this.replaceText(filePath, text2);
+    if (this.openDocuments.has(hostUri)) {
+      return this.verdictStands(hostUri, text2) ? -1 : this.replaceText(filePath, text2);
     }
     this.notify("textDocument/didOpen", {
       textDocument: { uri, languageId: this.getLanguageId(filePath), version: 1, text: text2 }
     });
-    this.openDocuments.set(hostUri, text2);
+    this.rememberText(hostUri, text2);
     this.documentVersions.set(hostUri, 1);
     return -1;
   }
@@ -19466,7 +19490,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
       contentChanges: [{ text: text2 }]
     });
     this.documentVersions.set(hostUri, version2);
-    this.openDocuments.set(hostUri, text2);
+    this.rememberText(hostUri, text2);
     return seenSeq;
   }
   /**
@@ -21685,8 +21709,8 @@ async function editDiagnostics(req) {
       if (beforeText === null) {
         openSeq = await client.openDocument(file);
       } else {
-        const othersChanged = client.syncWithDisk();
-        const baseSeq = await client.openDocumentWithText(file, beforeText, othersChanged);
+        client.syncWithDisk();
+        const baseSeq = await client.openDocumentWithText(file, beforeText);
         before = await client.collectDiagnostics(file, budgetMs, baseSeq);
         rustcBefore = flycheckMs > 0 ? client.rustcBaseline(file) : null;
         if (rustcBefore) before = before.concat(rustcBefore);

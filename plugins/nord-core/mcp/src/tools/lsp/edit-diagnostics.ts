@@ -75,11 +75,11 @@ export async function editDiagnostics(req: EditDiagnosticsRequest): Promise<Edit
       if (beforeText === null) {
         openSeq = await client.openDocument(file);
       } else {
-        const othersChanged = client.syncWithDisk();
+        client.syncWithDisk();
         // baseSeq is -1 on a fresh open and the current publish counter when the
         // document was already open (a reused client), so the baseline is never
         // satisfied by the previous edit's publish.
-        const baseSeq = await client.openDocumentWithText(file, beforeText, othersChanged);
+        const baseSeq = await client.openDocumentWithText(file, beforeText);
         before = await client.collectDiagnostics(file, budgetMs, baseSeq);
         // The baseline costs no second flycheck: cargo check reads the file from
         // disk, which already holds the post-edit text, so the pre-edit text cannot

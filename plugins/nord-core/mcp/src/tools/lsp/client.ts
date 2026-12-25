@@ -287,6 +287,11 @@ export class LspClient {
   private buffer = Buffer.alloc(0);
   /** Open documents: host URI -> the text the server was last sent. */
   private openDocuments = new Map<string, string>();
+  /** How often anything changed on disk, as syncWithDisk() saw it, and that count when a document's text was sent. */
+  private changes = 0;
+  private sentAt = new Map<string, number>();
+  /** Closed documents whose empty list has not arrived yet, see handleNotification(). */
+  private closeOwed = new Set<string>();
   /** Documents with a running request, see withDocument(). */
   private busyDocuments = new Map<string, { done: Promise<void>; ownsText: boolean }>();
   /** The workspace as of the last request; what changed since is reported to the server. */
@@ -491,6 +496,7 @@ export class LspClient {
       this.initialized = false;
       this.rejectPendingRequests(new Error('Client disconnected'));
       this.openDocuments.clear();
+      this.closeOwed.clear();
       this.diagnostics.clear();
       // Wake all diagnostic waiters so their setTimeout closures can be GC'd
       this.wakeWaiters();
@@ -620,7 +626,23 @@ export class LspClient {
    */
   private handleNotification(notification: JsonRpcNotification): void {
     if (notification.method === 'textDocument/publishDiagnostics') {
-      const params = this.translateIncomingPayload(notification.params) as { uri: string; diagnostics: Diagnostic[] };
+      const params = this.translateIncomingPayload(notification.params) as { uri: string; diagnostics: Diagnostic[]; version?: number };
+      // A push server empties the list of a document we close, and a busy one does so
+      // after we opened it again. An empty list that may be this one is no verdict on
+      // the new text, unless it names the version of that text (gopls does).
+      // ponytail: a server that neither empties the list nor names a version leaves a
+      // clean file "not checked" after each change; ask such a server without closing.
+      // And an empty verdict on the old text that a server still sends after the close
+      // is taken for the list of the close.
+      if (this.closeOwed.has(params.uri)) {
+        const open = this.openDocuments.has(params.uri);
+        if (open && params.version !== undefined && params.version === this.documentVersions.get(params.uri)) {
+          this.closeOwed.delete(params.uri);
+        } else if (params.diagnostics.length === 0) {
+          this.closeOwed.delete(params.uri);
+          return;
+        } else if (!open) return; // the last word on the closed text
+      }
       this.diagnostics.set(params.uri, params.diagnostics);
       this.diagnosticsUpdatedAt.set(params.uri, Date.now());
       this.diagnosticsSeq.set(params.uri, (this.diagnosticsSeq.get(params.uri) ?? 0) + 1);
@@ -877,7 +899,7 @@ export class LspClient {
   async openDocument(filePath: string): Promise<number> {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
-    const othersChanged = this.syncWithDisk(hostUri);
+    this.syncWithDisk(hostUri);
 
     if (!existsSync(filePath)) {
       this.closeDocument(filePath);
@@ -897,8 +919,9 @@ export class LspClient {
           text: content
         }
       });
-      this.openDocuments.set(hostUri, content);
-    } else if (!this.usesPull && (sent !== content || othersChanged)) {
+      this.documentVersions.set(hostUri, 1);
+      this.rememberText(hostUri, content);
+    } else if (!this.usesPull && !this.verdictStands(hostUri, content)) {
       seq = await this.reopenDocument(filePath, content);
     } else if (sent !== content) {
       this.forgetVerdict(hostUri);
@@ -922,7 +945,7 @@ export class LspClient {
     const hostUri = fileUri(filePath);
     this.closeDocument(filePath);
     // Closing publishes an empty list; that one must not count as the answer.
-    await this.awaitPublish(hostUri, 1000);
+    for (const end = Date.now() + 1000; this.process && this.closeOwed.has(hostUri) && Date.now() < end; ) await sleep(10);
     this.forgetVerdict(hostUri);
     const seq = this.diagnosticsSeq.get(hostUri) ?? 0;
     const version = (this.documentVersions.get(hostUri) ?? 1) + 1;
@@ -930,8 +953,18 @@ export class LspClient {
       textDocument: { uri: this.toServerUri(hostUri), languageId: this.getLanguageId(filePath), version, text: content }
     });
     this.documentVersions.set(hostUri, version);
-    this.openDocuments.set(hostUri, content);
+    this.rememberText(hostUri, content);
     return seq;
+  }
+
+  private rememberText(hostUri: string, text: string): void {
+    this.openDocuments.set(hostUri, text);
+    this.sentAt.set(hostUri, this.changes);
+  }
+
+  /** Whether the server was last sent this text, and nothing on disk changed since. */
+  private verdictStands(hostUri: string, text: string): boolean {
+    return this.openDocuments.get(hostUri) === text && this.sentAt.get(hostUri) === this.changes;
   }
 
   /**
@@ -957,9 +990,9 @@ export class LspClient {
   /**
    * Tell the server what changed on disk since the last request: files it may
    * have read itself (didChangeWatchedFiles; tsc 7 never looks again without it)
-   * and documents we opened earlier. True when anything did.
+   * and documents we opened earlier. Counts it in `changes` when anything did.
    */
-  syncWithDisk(requestedUri = ''): boolean {
+  syncWithDisk(requestedUri = ''): void {
     let changed = this.reportChangedFiles();
     for (const [hostUri, sent] of this.openDocuments) {
       if (hostUri === requestedUri || this.busyDocuments.get(hostUri)?.ownsText) continue;
@@ -978,7 +1011,7 @@ export class LspClient {
         changed = true;
       }
     }
-    return changed;
+    if (changed) this.changes++;
   }
 
   private reportChangedFiles(): boolean {
@@ -1027,6 +1060,7 @@ export class LspClient {
     });
 
     this.openDocuments.delete(hostUri);
+    if (!this.usesPull) this.closeOwed.add(hostUri);
     this.forgetVerdict(hostUri);
   }
 
@@ -1257,7 +1291,7 @@ export class LspClient {
    * The real path is still used, so imports, tsconfig and crate layout resolve
    * exactly as they do for the actual file.
    */
-  async openDocumentWithText(filePath: string, text: string, othersChanged = false): Promise<number> {
+  async openDocumentWithText(filePath: string, text: string): Promise<number> {
     const hostUri = fileUri(filePath);
     const uri = this.toServerUri(hostUri);
 
@@ -1275,16 +1309,15 @@ export class LspClient {
     //
     // Same text, and nothing else changed: the verdict stands. A push server would
     // not repeat it, and waiting for that cost the whole budget (4 s, clangd).
-    const sent = this.openDocuments.get(hostUri);
-    if (sent !== undefined) {
-      return sent === text && !othersChanged ? -1 : this.replaceText(filePath, text);
+    if (this.openDocuments.has(hostUri)) {
+      return this.verdictStands(hostUri, text) ? -1 : this.replaceText(filePath, text);
     }
 
     this.notify('textDocument/didOpen', {
       textDocument: { uri, languageId: this.getLanguageId(filePath), version: 1, text }
     });
 
-    this.openDocuments.set(hostUri, text);
+    this.rememberText(hostUri, text);
     this.documentVersions.set(hostUri, 1);
     return -1;
   }
@@ -1305,7 +1338,7 @@ export class LspClient {
       contentChanges: [{ text }]
     });
     this.documentVersions.set(hostUri, version);
-    this.openDocuments.set(hostUri, text);
+    this.rememberText(hostUri, text);
     return seenSeq;
   }
 

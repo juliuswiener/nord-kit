@@ -330,22 +330,24 @@ echo '{}'
     tool.length > 2 && !/1\.4\.11|duplicate/i.test(tool[1]) && /1\.4\.3/.test(tool[1]) && /1\.4\.11/.test(tool[2]), tool);
 
   // N13: the agent sits in the project under review: a file of a skill is out of its reach unless the prompt says how to get to the skill's folder.
+  const SKILLS = path.join(ROOT, "skills");
   const prompts = [];
   const note = (answer) => async (p, opts) => { prompts.push({ label: opts.label, p }); return answer(opts.label); };
   const f = { title: "t", detail: "d", where: "x", severity: "high", confidence: "high", file: "a.js", line: 1 };
   await runScript(DEEP_SRC, { target: "x" }, note((l) => l.startsWith("review:") ? { findings: [f] } : held));
   await runScript(A11Y_SRC, { target: "x" }, note((l) => l.startsWith("review:") ? { findings: [f] } : held));
   const vitals = { archetype: "frontend", languages: [], loc: 1, demographics: { contributors_90d: 1 } };
-  await runScript(read("review/references/repo-deep/audit.workflow.js"), { path: "/no/such/repo", extraLanes: ["a11y", "bundle", "i18n", "compliance", "ml", "embedded"] },
+  await runScript(read("review/references/repo-deep/audit.workflow.js"), { path: "/no/such/repo", skills: SKILLS, extraLanes: ["a11y", "bundle", "i18n", "compliance", "ml", "embedded"] },
     note((l) => l === "vitals" ? vitals : l.startsWith("find:") ? { lane: l.slice(5), summary: "s", findings: [], skipped: [] } : l === "blast-radius" ? { hotspots: [] } : { summary_markdown: "# s" }));
   const own = mdFiles(path.join(ROOT, "skills")).map((x) => path.relative(path.join(ROOT, "skills"), x)).filter((x) => x.includes("/references/"));
   const refs = prompts.flatMap(({ label, p }) => p.split("\n").flatMap((line) => [...line.matchAll(/[\w./-]+\.(?:md|js)\b/g)].map((m) => m[0])
-    .filter((name) => own.some((x) => x.endsWith(`/${name.replace(/^(\.\.?\/)+/, "")}`))).map((name) => ({ label, name, line }))));
-  const reach = (r) => { const s = /skill `nord-core:([\w-]+)`/.exec(r.line); return !!s && /under the base directory it names/.test(r.line) && own.includes(`${s[1]}/${r.name}`); };
-  const wants = [["find:security", "references/repo-deep/security-lane.md"], ...["perceivable", "operable", "understandable", "robust"].map((k) => [`review:${k}`, "references/lens-a11y/wcag-bitv-checklist.md"])];
-  kase("N13", "every prompt under review/ that names a file of a skill says which skill to load and gives the path under its base directory; the security lane gets security-lane.md, the four WCAG lenses the checklist",
-    refs.every(reach) && wants.every(([l, n]) => refs.some((r) => r.label === l && r.name === n)),
-    [...refs.filter((r) => !reach(r)).map((r) => `out of reach: ${r.label} ${r.name}`), ...wants.filter(([l, n]) => !refs.some((r) => r.label === l && r.name === n)).map(([l, n]) => `not named: ${l} ${n}`)]);
+    .filter((name) => name.startsWith(SKILLS) || own.some((x) => x.endsWith(`/${name.replace(/^(\.\.?\/)+/, "")}`))).map((name) => ({ label, name, line }))));
+  const reach = (r) => { if (r.name.startsWith(SKILLS)) return fs.existsSync(r.name); const s = /skill `nord-core:([\w-]+)`/.exec(r.line); return !!s && /under the base directory it names/.test(r.line) && own.includes(`${s[1]}/${r.name}`); };
+  const inSkills = (label, ...files) => files.map((f) => [label, path.join(SKILLS, f)]);
+  const wants = [...inSkills("find:security", "review/references/lens-security.md", "review/references/repo-deep/security-lane.md"), ...inSkills("find:code-quality", "review/references/diff.md"), ...inSkills("find:tests", "implement/references/test-strategy.md"), ...["perceivable", "operable", "understandable", "robust"].map((k) => [`review:${k}`, "references/lens-a11y/wcag-bitv-checklist.md"])];
+  kase("N13", "every prompt under review/ that names a file of a skill gives its whole path, or the skill to load and the path under its base directory; the three lanes with a reference and the four WCAG lenses get theirs, and no lane loads a whole skill for it",
+    !prompts.some((x) => x.label.startsWith("find:") && /Skill tool/.test(x.p)) && refs.every(reach) && wants.every(([l, n]) => refs.some((r) => r.label === l && r.name === n)),
+    [...prompts.filter((x) => x.label.startsWith("find:") && /Skill tool/.test(x.p)).map((x) => `loads a skill: ${x.label}`), ...refs.filter((r) => !reach(r)).map((r) => `out of reach: ${r.label} ${r.name}`), ...wants.filter(([l, n]) => !refs.some((r) => r.label === l && r.name === n)).map(([l, n]) => `not named: ${l} ${n}`)]);
 
   // N14..N16: security-lane.md. The agent does not sit in the tree under review: every command names it.
   const elsewhere = path.join(TMP, "else where"); fs.mkdirSync(elsewhere);

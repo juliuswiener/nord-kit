@@ -33,17 +33,18 @@ You MUST invoke the bundled Workflow script with **absolute paths** and **args a
 ```
 Workflow({
   scriptPath: '<plugin-root>/skills/review/references/repo-deep/audit.workflow.js',
-  args: { path: '/absolute/path/to/repo', archetype: 'auto' }
+  args: { path: '/absolute/path/to/repo', skills: '<plugin-root>/skills', archetype: 'auto' }
 })
 ```
 
 **Common failure modes — avoid these:**
 - ❌ `scriptPath: '~/.claude/...'` — tilde may not expand. Use full absolute path.
 - ❌ `args: '{"path": "..."}'` — args must be a JSON object, not a string.
-- ❌ Omitting `args` — the script has no cwd access and cannot infer the target. `args.path` is required.
+- ❌ Omitting `args` — the script has no cwd access and cannot infer the target or its own folder. `args.path` and `args.skills` are required.
 
 **Args:**
 - `path` (REQUIRED) — absolute path to the repo root.
+- `skills` (REQUIRED) — absolute path of the `skills` folder of nord-core, the same root as in `scriptPath`. Three lanes read their reference from it.
 - `archetype` — `auto` | `library` | `service` | `frontend` | `monorepo` | `cli` | `ml` | `embedded`. Determines which conditional lanes activate. `auto` lets Phase 1 infer it.
 - `extraLanes` — array of conditional lane keys to force-enable (e.g. `['a11y', 'i18n', 'compliance']`). An unknown key, or a value that is not an array, stops the run before the first phase: no agent has run, and the error lists the valid keys.
 - `severityFloor` — `low` | `medium` | `high` (default `low`). Drops findings below this severity from the synthesis.

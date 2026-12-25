@@ -46,7 +46,7 @@ function scenario(lanes = {}, synthesis = { summary_markdown: "# Audit Summary" 
 }
 async function go(args, lanes, synthesis, vitals) {
   const s = scenario(lanes, synthesis, vitals);
-  const r = await runScript(SRC, { path: "/no/such/repo", ...args }, s.agent);
+  const r = await runScript(SRC, { path: "/no/such/repo", skills: "/no/such/skills", ...args }, s.agent);
   return { ...r, seen: s.seen, row: (k) => (r.out.coverage?.rows || []).find((x) => x.lane === k) };
 }
 
@@ -127,7 +127,7 @@ const brief = (r) => (r ? `${r.state}${r.reason ? ` (${r.reason})` : ""}` : "(no
   const refuse = async (args) => {
     const s = scenario();
     let err = null;
-    try { await runScript(SRC, { path: "/no/such/repo", ...args }, s.agent); } catch (e) { err = e; }
+    try { await runScript(SRC, { path: "/no/such/repo", skills: "/no/such/skills", ...args }, s.agent); } catch (e) { err = e; }
     return { err, msg: err ? String(err.message) : "", agents: Object.keys(s.seen.prompts) };
   };
   const said = (args, r) => `${JSON.stringify(args)} -> ${r.err ? `threw ${JSON.stringify(r.msg.slice(0, 60))}` : "no error"}, ${r.agents.length} agent call(s)`;
@@ -234,7 +234,7 @@ const brief = (r) => (r ? `${r.state}${r.reason ? ` (${r.reason})` : ""}` : "(no
         if (opts.label === "synthesis") return { summary_markdown: "# Audit Summary" };
         throw new Error(`unexpected agent label ${opts.label}`);
       };
-      const r = await runScript(SRC, { path: "/no/such/repo", ...args }, agent);
+      const r = await runScript(SRC, { path: "/no/such/repo", skills: "/no/such/skills", ...args }, agent);
       const srow = (r.out.coverage?.rows || []).find((x) => x.lane === "security");
       const head = (r.out.report?.summary_markdown || "").split("# Audit Summary")[0]; // the script's block, before the model's text
       return { ...r, calls, srow, head, headLine: head.split("\n").find((l) => /^- security/.test(l)) || "",
@@ -292,23 +292,23 @@ const brief = (r) => (r ? `${r.state}${r.reason ? ` (${r.reason})` : ""}` : "(no
     ["lanes", "extraLanes"].every((n) => /unknown key/i.test(argLine(n)) && /not an array/i.test(argLine(n)) && /before the first phase/i.test(argLine(n))),
     ["lanes", "extraLanes"].map((n) => `${n} line: ${JSON.stringify(argLine(n).slice(0, 110))}`));
 
-  // ---- K*: a lane prompt names a skill the lane agent can load (audit r-kit-skills Nr. 5) ----
-  // The agent sits in the audited repo: a path relative to the script's folder does not exist there, and a name with
-  // flags ("review --lens security") is no skill name.
-  const lanePrompt = (k) => base.seen.prompts[`find:${k}`] || "";
+  // ---- K*: a lane prompt names a file the lane agent can read (audit r-kit-skills Nr. 5) ----
+  // The agent sits in the audited repo: a path relative to the script's folder does not exist there, so the prompt gives
+  // the whole path below args.skills. Loading the skill instead cost the tests lane 16 KB for a reference of 2 KB.
   const want = {
-    "code-quality": { skill: "review", args: "--scope diff" },
-    security: { skill: "review", args: "--lens security" },
-    tests: { skill: "implement", file: "references/test-strategy.md" },
+    "code-quality": "review/references/diff.md",
+    security: "review/references/lens-security.md",
+    tests: "implement/references/test-strategy.md",
   };
-  for (const [k, w] of Object.entries(want)) {
-    const p = lanePrompt(k);
-    const first = p.split("\n").find((l) => /carries the checklists/.test(l)) || "";
-    const exists = fs.existsSync(path.join(ROOT, "skills", w.skill, "SKILL.md")) && (!w.file || fs.existsSync(path.join(ROOT, "skills", w.skill, w.file)));
-    kase(`K-${k}`, `the ${k} lane names the skill \`nord-core:${w.skill}\`${w.args ? ` with args \`${w.args}\`` : ` and its \`${w.file}\``}, no flag in the name, no path out of the skill`,
-      exists && first.includes(`\`nord-core:${w.skill}\``) && (!w.args || first.includes(`args \`${w.args}\``)) && (!w.file || first.includes(`\`${w.file}\``)) && !first.includes("../"),
-      [`files exist: ${exists} ; prompt line: ${first.slice(0, 220)}`]);
+  for (const [k, file] of Object.entries(want)) {
+    const first = (base.seen.prompts[`find:${k}`] || "").split("\n").find((l) => /carries the checklists/.test(l)) || "";
+    const exists = fs.existsSync(path.join(ROOT, "skills", file));
+    kase(`K-${k}`, `the ${k} lane reads ${file} by its whole path and loads no skill for it`,
+      exists && first.includes(`\`/no/such/skills/${file}\``) && !/Skill tool/.test(first),
+      [`file exists: ${exists} ; prompt line: ${first.slice(0, 220)}`]);
   }
+  const bare = await runScript(SRC, { path: "/no/such/repo" }, async () => null).then(() => "ran", (e) => e.message);
+  kase("K-args", "without args.skills the run stops before the first agent and says what is missing", /args\.skills/.test(bare), [bare.slice(0, 200)]);
 
   // ---- X*: a thrown agent after the lanes ran loses nothing (a null already did not) ----
   const boom = () => { throw new Error("agent died"); };
@@ -321,7 +321,7 @@ const brief = (r) => (r ? `${r.state}${r.reason ? ` (${r.reason})` : ""}` : "(no
       if (hit) return typeof answers[hit] === "function" ? answers[hit]() : answers[hit];
       return s.agent(prompt, opts);
     };
-    try { return (await runScript(SRC, { path: "/no/such/repo", ...args }, agent)).out; } catch (e) { return { threw: String(e && e.message || e) }; }
+    try { return (await runScript(SRC, { path: "/no/such/repo", skills: "/no/such/skills", ...args }, agent)).out; } catch (e) { return { threw: String(e && e.message || e) }; }
   };
   const xshow = (r) => `threw=${r.threw} findings=${JSON.stringify((r.findings || []).map((f) => f.id))} security=${brief(r.coverage?.rows.find((x) => x.lane === "security"))} failed=${JSON.stringify(r.failed) || "(missing)"}`;
   const srowOf = (r) => r.coverage?.rows.find((x) => x.lane === "security");

@@ -28,15 +28,16 @@ if (typeof resolvedArgs === 'string') {
 }
 
 const path = resolvedArgs?.path
-if (!path) {
+const skills = resolvedArgs?.skills
+if (!path || !skills) {
   throw new Error(
-    `audit.workflow.js: args.path is required (absolute path to repo root).\n\n` +
+    `audit.workflow.js: args.path (absolute path to repo root) and args.skills (absolute path of <nord-core>/skills) are required.\n\n` +
     `CORRECT INVOCATION:\n` +
     `  Workflow({\n` +
     `    scriptPath: '<nord-core>/skills/review/references/repo-deep/audit.workflow.js',\n` +
-    `    args: { path: '/absolute/path/to/repo', archetype: 'auto' }\n` +
+    `    args: { path: '/absolute/path/to/repo', skills: '<nord-core>/skills', archetype: 'auto' }\n` +
     `  })\n\n` +
-    `Required: args.path (absolute path).\n` +
+    `Required: args.path, args.skills (absolute paths).\n` +
     `Optional: archetype ('auto'|'library'|'service'|'frontend'|'monorepo'|'cli'|'ml'|'embedded'),\n` +
     `          extraLanes (string[]), severityFloor ('low'|'medium'|'high'), maxFindingsPerLane (number).\n\n` +
     `Received args (type=${typeof args}): ${JSON.stringify(args)?.slice(0, 300)}`
@@ -335,6 +336,10 @@ ${JSON.stringify(vitals.intent ?? {}, null, 2)}
 Return a single LaneOutput object.
 `
 
+// A script cannot see its own folder, so args.skills names it. Loading a whole skill for one of its references
+// cost the lane up to 16 KB for 2 KB.
+const readFirst = (file) => `Read \`${skills}/${file}\` (this file only, load no skill) first`
+
 const LANE_ARCHITECTURE = (vitals) => `${BASE_CONTEXT(vitals)}
 ## Lane: Architecture & Module Boundaries
 
@@ -351,7 +356,7 @@ Findings should name the module/file and the specific structural problem, not va
 `
 
 const LANE_CODE_QUALITY = (vitals) => `${BASE_CONTEXT(vitals)}
-Call the Skill tool with skill \`nord-core:review\` and args \`--scope diff\` first — it carries the checklists and the severity rules this lane is judged on.
+${readFirst('review/references/diff.md')} — it carries the checklists and the severity rules this lane is judged on.
 ## Lane: Code Quality & Smells
 
 Investigate:
@@ -368,7 +373,7 @@ Skip pure style issues a formatter handles. Focus on structural and semantic sme
 `
 
 const LANE_TEST_HEALTH = (vitals) => `${BASE_CONTEXT(vitals)}
-Call the Skill tool with skill \`nord-core:implement\` and read \`references/test-strategy.md\` under the base directory it names (read only, implement nothing) first — it carries the checklists and the severity rules this lane is judged on.
+${readFirst('implement/references/test-strategy.md')} — it carries the checklists and the severity rules this lane is judged on.
 ## Lane: Test Health
 
 Investigate:
@@ -404,8 +409,8 @@ If a dep tool isn't installed, attempt installation via the project's package ma
 `
 
 const LANE_SECURITY = (vitals) => `${BASE_CONTEXT(vitals)}
-Call the Skill tool with skill \`nord-core:review\` and args \`--lens security\` first — it carries the checklists and the severity rules this lane is judged on.
-Then, from the same skill \`nord-core:review\`, read \`references/repo-deep/security-lane.md\` under the base directory it names — it is this lane's mandate: the secrets searches, the injection patterns, the dependency audit, the OWASP Top 10:2025 checklist and the final checklist. Work through all of it.
+${readFirst('review/references/lens-security.md')} — it carries the checklists and the severity rules this lane is judged on.
+Then read \`${skills}/review/references/repo-deep/security-lane.md\` — it is this lane's mandate: the secrets searches, the injection patterns, the dependency audit, the OWASP Top 10:2025 checklist and the final checklist. Work through all of it.
 ## Lane: Security
 
 Investigate as well:

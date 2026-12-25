@@ -48,7 +48,7 @@ async function auditRun(findings, approve, extraArgs = {}) {
     if (opts.label === "synthesis") seen.synthPrompt = prompt;
     return {}; // blast-radius, synthesis
   };
-  const { out } = await runScript(AUDIT, { path: "/no/such/repo", lanes: ["security"], ...extraArgs }, agent);
+  const { out } = await runScript(AUDIT, { path: "/no/such/repo", skills: "/no/such/skills", lanes: ["security"], ...extraArgs }, agent);
   return { shown, kept: out.findings.map((f) => f.id), seen };
 }
 
@@ -175,7 +175,7 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
       return {};
     };
     try {
-      const { out } = await runScript(AUDIT, { path: "/no/such/repo", lanes: ["security"], verifyIntensity: intensity }, agent);
+      const { out } = await runScript(AUDIT, { path: "/no/such/repo", skills: "/no/such/skills", lanes: ["security"], verifyIntensity: intensity }, agent);
       const row = out.coverage.rows.find((r) => r.lane === "security");
       return { kept: out.findings.map((f) => f.id).join(), state: row.state, unverified: row.unverified.join(), headline: out.coverage.headline };
     } catch (e) { return { kept: "", state: `script threw ${e.message}`, unverified: "", headline: "" }; }
@@ -910,7 +910,7 @@ const metaOf = (src) => { const m = /export const meta = (\{[\s\S]*?\n\})/.exec(
       if (opts.label.startsWith("verify:")) return answers[n++ % answers.length];
       return {};
     };
-    return (await runScript(AUDIT, { path: "/no/such/repo", lanes: ["security"], verifyIntensity: tier }, agent)).out.findings[0];
+    return (await runScript(AUDIT, { path: "/no/such/repo", skills: "/no/such/skills", lanes: ["security"], verifyIntensity: tier }, agent)).out.findings[0];
   }
   const uApprove = { isReal: true, confidence: "high", reasoning: "r" }; // the verifier's own confidence: the script must not hand it on to the finding
   const u7 = { "thorough, no answer": await uFinding("thorough", [null]), "thorough, approved": await uFinding("thorough", [uApprove]), "standard, no answer": await uFinding("standard", [null]), "standard, approved": await uFinding("standard", [{ verdicts: [{ findingId: "d1", ...uApprove }] }]) };

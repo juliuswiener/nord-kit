@@ -21851,35 +21851,93 @@ function backgroundScript(exitPath) {
     "exit $?"
   ].join("\n");
 }
-var memoryMax = () => process.env.NORD_SHELL_MEMORY_MAX || "6G";
-var swapMax = () => process.env.NORD_SHELL_SWAP_MAX || "2G";
-var limitNoticeShown = false;
-function scopeArgs() {
-  return ["--user", "--scope", "--collect", "-q", "--expand-environment=no", "--description=nord shell (memory limit)", "-p", `MemoryMax=${memoryMax()}`, "-p", `MemorySwapMax=${swapMax()}`, "--"];
+var limitNotices = [];
+function takeLimitNotice() {
+  return limitNotices.splice(0).join("\n") || null;
 }
-function shellInvocation(...bashArgs) {
-  const probe = (0, import_node_child_process.spawnSync)("systemd-run", [...scopeArgs(), "true"], { stdio: "ignore", timeout: 5e3 });
-  if (probe.status === 0) return { file: "systemd-run", args: [...scopeArgs(), "/bin/bash", "-c", ...bashArgs], notice: null };
-  const notice = limitNoticeShown ? null : "[memory limit: off \u2014 systemd-run --user does not start a scope here; commands run without a limit]";
-  limitNoticeShown = true;
-  return { file: "/bin/bash", args: ["-c", ...bashArgs], notice };
+var MEMORY_MAX = sizeFromEnv("NORD_SHELL_MEMORY_MAX", "6G");
+var SWAP_MAX = sizeFromEnv("NORD_SHELL_SWAP_MAX", "2G");
+var SCOPE_ARGS = ["--user", "--scope", "--collect", "-q", "--expand-environment=no", "--description=nord shell (memory limit)", "-p", `MemoryMax=${MEMORY_MAX}`, "-p", `MemorySwapMax=${SWAP_MAX}`, "--"];
+function sizeFromEnv(name, fallback) {
+  const value = process.env[name];
+  if (!value || /^(\d+(\.\d+)?[KMGT%]?|infinity)$/.test(value)) return value || fallback;
+  limitNotices.push(`[memory limit: ${name}=${value} is no size systemd knows (write 8G, not 8GB); ${fallback} holds]`);
+  return fallback;
+}
+var SCOPE_START_MS = 1e3;
+var SCOPE_RETRY_MS = 6e4;
+var scopeRetryAt = 0;
+var scopeWorks = true;
+function reportScope(works, reason = "") {
+  if (!works) scopeRetryAt = Date.now() + SCOPE_RETRY_MS;
+  if (works === scopeWorks) return;
+  scopeWorks = works;
+  limitNotices.push(works ? "[memory limit: on again]" : `[memory limit: off \u2014 systemd-run --user does not start a scope here (${reason}); commands run without a limit until it does]`);
+}
+function startPlain(bashArgs, cwd, out) {
+  return (0, import_node_child_process.spawn)("/bin/bash", ["-c", ...bashArgs], {
+    cwd,
+    windowsHide: true,
+    stdio: out === "pipe" ? ["ignore", "pipe", "pipe", "pipe"] : ["ignore", out, out],
+    // Process-group leader — the single line that makes the timeout able to reach grandchildren.
+    detached: true
+  });
+}
+function startInScope(bashArgs, cwd, out, signal) {
+  if (Date.now() < scopeRetryAt) return Promise.resolve(null);
+  return new Promise((resolveStart, reject) => {
+    const gate = `printf r >&4; read -r -u 4 || exit; exec ${out === "pipe" ? "" : "2>&1 "}4>&-; exec /bin/bash -c "$@"`;
+    const child = (0, import_node_child_process.spawn)("systemd-run", [...SCOPE_ARGS, "/bin/bash", "-c", gate, "bash", ...bashArgs], {
+      cwd,
+      windowsHide: true,
+      stdio: ["ignore", out, "pipe", out === "pipe" ? "pipe" : "ignore", "pipe"],
+      detached: true
+    });
+    const go = child.stdio[4];
+    let said = "";
+    const hear = (b) => {
+      said += b;
+    };
+    const settle = (started, reason) => {
+      clearTimeout(timer);
+      child.off("close", onClose);
+      child.stderr?.off("data", hear);
+      if (started && !signal?.aborted) {
+        reportScope(true);
+        child.stderr?.pause();
+        go.end("\n");
+        resolveStart(child);
+        return;
+      }
+      try {
+        if (child.pid) process.kill(-child.pid, "SIGKILL");
+      } catch {
+      }
+      for (const stream of child.stdio) stream?.destroy();
+      if (signal?.aborted) return reject(new Error("the call was cancelled before the command started"));
+      if (reason) reportScope(false, reason);
+      resolveStart(null);
+    };
+    const onClose = () => settle(false, said.trim().split("\n")[0] || "it ended at once");
+    const timer = setTimeout(() => settle(false, `no answer within ${SCOPE_START_MS} ms`), SCOPE_START_MS);
+    child.once("close", onClose);
+    child.once("error", (err) => settle(false, canEnter(cwd) ? err.message : void 0));
+    child.on("error", () => void 0);
+    child.stderr?.on("data", hear);
+    go?.on("error", () => void 0);
+    go?.once("data", () => settle(true));
+  });
 }
 var foreground = /* @__PURE__ */ new Set();
 async function killForegroundCommands() {
   await Promise.all([...foreground].map((pid) => gracefulKill(pid, 2e3)));
 }
-function runForeground(command, cwd, timeoutMs, signal) {
+async function runForeground(command, cwd, timeoutMs, signal) {
+  const bashArgs = [foregroundPrelude() + command];
+  const scoped = IS_WINDOWS ? null : await startInScope(bashArgs, cwd, "pipe", signal);
   return new Promise((resolveRun) => {
-    const inv = IS_WINDOWS ? null : shellInvocation(foregroundPrelude() + command);
-    const child = IS_WINDOWS ? (0, import_node_child_process.spawn)("cmd.exe", ["/c", command], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : (0, import_node_child_process.spawn)(inv.file, inv.args, {
-      cwd,
-      windowsHide: true,
-      // fd 3 carries the final $PWD back without a temp file.
-      stdio: ["ignore", "pipe", "pipe", "pipe"],
-      // Process-group leader — the single line that makes the timeout able
-      // to reach grandchildren.
-      detached: true
-    });
+    const child = IS_WINDOWS ? (0, import_node_child_process.spawn)("cmd.exe", ["/c", command], { cwd, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }) : scoped ?? startPlain(bashArgs, cwd, "pipe");
+    const memNotice = takeLimitNotice();
     const stdout = createStreamCollector({ maxBytes: DEFAULT_STDOUT_MAX_BYTES });
     const stderr = createStreamCollector({ maxBytes: DEFAULT_STDERR_MAX_BYTES });
     const cwdChunks = [];
@@ -21888,6 +21946,7 @@ function runForeground(command, cwd, timeoutMs, signal) {
     let settled = false;
     child.stdout?.on("data", (b) => stdout.push(b));
     child.stderr?.on("data", (b) => stderr.push(b));
+    child.stderr?.resume();
     const side = child.stdio[3];
     if (side && typeof side.on === "function") {
       side.on("data", (b) => cwdChunks.push(b));
@@ -21921,7 +21980,7 @@ function runForeground(command, cwd, timeoutMs, signal) {
         reportedCwd: reported || null,
         timedOut,
         startFailed,
-        memNotice: inv?.notice ?? null
+        memNotice
       });
     };
     const timer = setTimeout(() => {
@@ -22058,15 +22117,9 @@ async function startBackground(command, cwd, root, warning) {
   const exitPath = jobExitPath(jobId, root);
   const logFd = openJobLog(jobId, root);
   try {
-    const inv = shellInvocation(backgroundScript(exitPath), "bash", command);
-    const child = (0, import_node_child_process.spawn)(inv.file, inv.args, {
-      cwd,
-      windowsHide: true,
-      // The kernel writes the child's output straight into the log, so it keeps
-      // accumulating even if this MCP server is restarted mid-job.
-      stdio: ["ignore", logFd, logFd],
-      detached: true
-    });
+    const bashArgs = [backgroundScript(exitPath), "bash", command];
+    const child = await startInScope(bashArgs, cwd, logFd) ?? startPlain(bashArgs, cwd, logFd);
+    child.stderr?.destroy();
     const spawnError = new Promise((report) => child.on("error", report));
     child.unref();
     const pid = child.pid ?? 0;
@@ -22089,7 +22142,8 @@ async function startBackground(command, cwd, root, warning) {
     watchJobLogs(root);
     const lines = [];
     if (warning) lines.push(`[safety] ${warning}`);
-    if (inv.notice) lines.push(inv.notice);
+    const memNotice = takeLimitNotice();
+    if (memNotice) lines.push(memNotice);
     lines.push("Started in background.");
     lines.push(`bash_id: ${jobId}`);
     lines.push(`pid: ${pid}`);

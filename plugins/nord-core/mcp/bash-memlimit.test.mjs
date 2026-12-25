@@ -11,13 +11,14 @@
  * Probes the BUILT bundle (default ../bridge/mcp-server.cjs) over stdio JSON-RPC, like bash-cwd-notice.test.mjs.
  * The server is started with a 64M limit (NORD_SHELL_MEMORY_MAX=64M, NORD_SHELL_SWAP_MAX=0), so no case holds
  * more than 200 MB. MemoryMax alone does not kill, it swaps out (audits/2026-08-25-memorymax-toetet-nicht-ohne-swapmax),
- * hence the swap limit 0 here. Needs `systemd-run --user`, python3 and systemctl; without them the cases are red,
- * on purpose (no silent skip). Needs Node >= 20 and git, installs nothing.
+ * hence the swap limit 0 here. The limit itself needs python3 and a `systemd --user` that answers; without one its
+ * cases are left out and a line NICHT GEPRUEFT says so. The rest runs with a stand-in for systemd-run in PATH.
+ * Needs Node >= 20 and git, installs nothing.
  */
 import { spawn, execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const NOTICE = '[memory limit:';
@@ -73,10 +74,17 @@ function withServer(root, serverEnv, body) {
       return msg.result?.content?.[0]?.text ?? JSON.stringify(msg);
     };
     const bash = (command, extra = {}) => call('Bash', { command, ...extra });
+    /** Sends the call, takes it back after `ms`. */
+    const cancelled = async (command, ms) => {
+      void bash(command);
+      const requestId = id;
+      await sleep(ms);
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } }) + '\n');
+    };
     rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'bash-memlimit', version: '1' } })
       .then(() => {
         child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n');
-        return body({ call, bash, alive: () => child.exitCode === null });
+        return body({ rpc, call, bash, cancelled, alive: () => child.exitCode === null });
       })
       .then((v) => end(null, v), (e) => end(e));
   });
@@ -110,7 +118,35 @@ const root = join(base, 'work');
 mkdirSync(join(root, 'sub'), { recursive: true });
 execFileSync('git', ['init', '-q', root], { env });
 
+// The stand-in for systemd-run: it logs its arguments and does what the file `mode` says (ok = run the command).
+const stub = join(base, 'stub');
+mkdirSync(stub);
+const [mode, log, later] = ['mode', 'log', 'later'].map((f) => join(stub, f));
+writeFileSync(join(stub, 'systemd-run'), `#!/bin/bash
+echo "$*" | head -1 >> '${log}'
+case "$(cat '${mode}')" in
+  hang) exec sleep 600 ;;
+  refuse) echo 'Failed to connect to bus: stand-in' >&2; exit 1 ;;
+esac
+while [ "$1" != -- ]; do shift; done
+shift
+exec "$@"
+`, { mode: 0o755 });
+// Once the file `later` exists, the server's clock is 61 s ahead: that is how a test waits for the next try.
+const clock = join(stub, 'clock.cjs');
+writeFileSync(clock, `const now = Date.now; Date.now = () => now() + (require('node:fs').existsSync('${later}') ? 61_000 : 0);`);
+const stubEnv = { ...env, PATH: stub + delimiter + env.PATH, NODE_OPTIONS: `--require ${clock}` };
+const setMode = (m) => { writeFileSync(mode, m); writeFileSync(log, ''); rmSync(later, { force: true }); };
+const tries = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).length;
+const notices = (text) => parts(text).head.filter((l) => l.startsWith(NOTICE));
+const timed = async (p) => { const t0 = performance.now(); const text = await p; return { text, ms: Math.round(performance.now() - t0) }; };
+
+let scopes = true;
+try { execFileSync('systemd-run', ['--user', '--scope', '--quiet', 'true'], { stdio: 'ignore', timeout: 5000, killSignal: 'SIGKILL' }); } catch { scopes = false; }
+if (!scopes) console.log('NICHT GEPRUEFT: memory limit, systemd --user does not answer');
+
 try {
+  if (scopes) {
   // A: the control first. A command under the limit finishes, so a kill below is the limit and not a broken python3.
   await withServer(root, env, async ({ bash }) => {
     const small = parts(await bash(GROW(32)));
@@ -131,8 +167,11 @@ try {
   const left = [...failedUnits()].filter((u) => !failedBefore.has(u));
   check('B5 the kill leaves no failed scope behind (--collect)', left.length === 0, JSON.stringify(left));
 
+  }
+
   // C: the shell of every day does not change, and says nothing about the limit.
-  await withServer(root, env, async ({ bash, call }) => {
+  setMode('ok');
+  await withServer(root, scopes ? env : stubEnv, async ({ bash, call }) => {
     const plain = await bash('echo hi');
     check('C1 a plain call renders exactly as before', plain.trimEnd() === 'Exit code: 0\n--- stdout ---\nhi', JSON.stringify(plain));
     const split = parts(await bash('echo OUT; echo ERR >&2; exit 7'));
@@ -152,6 +191,7 @@ try {
     const killed = await call('KillShell', { shell_id: jobId ?? 'none' });
     check('C7 KillShell stops the background job', /Killed job/.test(killed) && !/Status: running/.test(killed), killed);
 
+    if (!scopes) return;
     const over = await bash(GROW(200), { run_in_background: true });
     const overId = /bash_id: (\S+)/.exec(over)?.[1];
     let seen = '';
@@ -164,6 +204,7 @@ try {
     check('C8 a background job over the limit does not finish', !!overId && !/Status: running/.test(last) && !seen.includes('done 200'), seen);
   });
 
+  if (scopes) {
   // E: the text of a command does not land in the user journal (systemd-run names the scope after the command line, and the journal keeps it).
   const marker = `SECRET_${process.pid}_${Date.now().toString(36)}`;
   await withServer(root, env, async ({ bash }) => {
@@ -173,6 +214,8 @@ try {
   const journal = execFileSync('journalctl', ['--user', '--since', '2 min ago', '--no-pager'], { encoding: 'utf8', maxBuffer: 1 << 28 });
   check('E1 the command text is not in the user journal (--description)', !journal.includes(marker), 'marker found in the journal');
 
+  }
+
   // D: no systemd-run --user, no limit: the command still runs, and the one notice says why.
   await withServer(root, { ...env, XDG_RUNTIME_DIR: '/nonexistent', DBUS_SESSION_BUS_ADDRESS: '' }, async ({ bash }) => {
     const first = parts(await bash('echo hi'));
@@ -181,6 +224,83 @@ try {
     const second = parts(await bash('echo hi'));
     check('D3 the notice is not repeated', second.head.filter((l) => l.startsWith(NOTICE)).length === 0, JSON.stringify(second.head));
   });
+
+  // F: a user manager that no longer answers (2026-12-25: every call of every session waited 5 s for it, and the server with it).
+  const once = 'echo run >> runs; cat runs | wc -l; rm runs';
+  const ranOnce = (text) => exitCode(parts(text).head) === 0 && parts(text).out === '1';
+  setMode('hang');
+  await withServer(root, stubEnv, async ({ rpc, bash }) => {
+    const first = timed(bash(once));
+    await sleep(100);
+    const list = await timed(rpc('tools/list', {}));
+    const one = await first;
+    check('F1 the first command runs, once, after a short wait', ranOnce(one.text) && one.ms < 3000, JSON.stringify(one));
+    check('F2 and says that there is no limit', notices(one.text).length === 1 && /off/.test(notices(one.text)[0]), one.text);
+    check('F3 the server answers other calls meanwhile', list.ms < 700, `${list.ms} ms`);
+    const two = await timed(bash(once));
+    check('F4 the next command does not wait again', ranOnce(two.text) && two.ms < 700 && tries() === 1, JSON.stringify({ ...two, tries: tries() }));
+    check('F5 and does not repeat the notice', notices(two.text).length === 0, two.text);
+    const job = await bash('echo OUT; echo ERR >&2', { run_in_background: true });
+    check('F6 a background command starts too', /bash_id: /.test(job), job);
+    setMode('ok');
+    writeFileSync(later, '');
+    const back = await bash(once);
+    check('F7 a minute later the scope is tried again, and the answer says that the limit is back', ranOnce(back) && tries() === 1 && /on again/.test(notices(back).join()), back);
+    // The manager can stop answering between two commands: a start that worked says nothing about the next one.
+    writeFileSync(mode, 'hang'); // not setMode(): the clock must not go back
+    const lost = await timed(bash(once));
+    check('F8 a start that hangs after good ones is given up too', ranOnce(lost.text) && lost.ms < 3000 && /off/.test(notices(lost.text).join()), JSON.stringify(lost));
+  });
+
+  // The rest of the start: what is refused, what a job's log holds, what a cancel and a bad directory do.
+  setMode('refuse');
+  await withServer(root, stubEnv, async ({ bash }) => {
+    const refused = await bash(once);
+    check('F9 a refused start names its reason once, outside of stderr', ranOnce(refused) && /Failed to connect to bus: stand-in/.test(notices(refused).join()) && parts(refused).err === '', refused);
+  });
+  for (const m of ['ok', 'refuse']) {
+    setMode(m);
+    await withServer(root, stubEnv, async ({ bash, call }) => {
+      const started = await bash('echo OUT; echo ERR >&2; exit 3', { run_in_background: true });
+      await sleep(700);
+      const got = await call('BashOutput', { bash_id: /bash_id: (\S+)/.exec(started)?.[1] ?? 'none' });
+      check(`F10 (${m}) a job's log holds both streams and nothing else`, /Exit code: 3/.test(got) && got.endsWith('--- new output ---\nOUT\nERR\n'), started + got);
+    });
+  }
+  setMode('hang');
+  await withServer(root, stubEnv, async ({ bash, cancelled }) => {
+    await cancelled('echo ran > cancelled', 300);
+    await sleep(2000);
+    check('F11 a call cancelled while its scope starts does not run', !existsSync(join(root, 'cancelled')), 'it ran');
+    const next = await bash(once);
+    check('F12 the server answers the next call', ranOnce(next), next);
+  });
+  setMode('ok');
+  await withServer(root, stubEnv, async ({ bash }) => {
+    mkdirSync(join(root, 'locked'), { mode: 0o000 });
+    const shut = await bash('echo never', { cwd: 'locked' });
+    chmodSync(join(root, 'locked'), 0o700);
+    const next = await bash(once);
+    check('F13 a directory that cannot be entered does not switch the limit off', /failed to start/.test(shut) && notices(shut + '\n' + next).length === 0 && tries() === 1, shut + next);
+  });
+
+  // G: a size systemd refuses must not switch the limit off.
+  setMode('ok');
+  await withServer(root, { ...stubEnv, NORD_SHELL_MEMORY_MAX: '8GB', NORD_SHELL_SWAP_MAX: '1g' }, async ({ bash }) => {
+    const text = await bash('echo hi');
+    const args = readFileSync(log, 'utf8');
+    check('G1 the defaults hold instead of a mistyped size', /MemoryMax=6G /.test(args) && /MemorySwapMax=2G /.test(args), args);
+    const head = parts(text).head.join('\n');
+    check('G2 the answer names the setting and its value', /NORD_SHELL_MEMORY_MAX=8GB/.test(head) && /NORD_SHELL_SWAP_MAX=1g/.test(head) && !/ off /.test(head), text);
+    check('G3 once', notices(await bash('echo hi')).length === 0, 'repeated');
+  });
+  for (const size of ['8G', '1.5G', '512M', '50%', 'infinity', '1073741824']) {
+    setMode('ok');
+    await withServer(root, { ...stubEnv, NORD_SHELL_MEMORY_MAX: size }, async ({ bash }) => {
+      const text = await bash('echo hi');
+      check(`G4 ${size} is passed on`, readFileSync(log, 'utf8').includes(`MemoryMax=${size} `) && notices(text).length === 0, text);
+    });
+  }
 } catch (e) {
   console.error(`bash-memlimit: could not run: ${e?.stack ?? e}`);
   rmSync(base, { recursive: true, force: true });

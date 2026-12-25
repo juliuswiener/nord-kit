@@ -10,8 +10,9 @@
  *
  * Probes the BUILT bundle (default ../bridge/mcp-server.cjs) over stdio JSON-RPC, like the other
  * bash-*.test.mjs. Every experiment starts its own server in its own throwaway git repo. Needs
- * Node >= 20, git, python3 and `systemd-run --user`; installs nothing. Every process a case leaves
- * behind is killed at the end.
+ * Node >= 20, git and python3; installs nothing. Case 2i also needs a `systemd --user` that answers:
+ * without one it is left out and a line NICHT GEPRUEFT says so. Every process a case leaves behind is
+ * killed at the end.
  */
 import { spawn, execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs';
@@ -215,7 +216,10 @@ try {
     check('2h a job that SIGKILLs its own shell is a failure', s.isError && exitCode(s) !== 0, s.text);
   });
   // The memory limit hits a grandchild; systemd then stops the whole scope with SIGTERM.
-  await withServer(async ({ background, settle }) => {
+  let scopes = true;
+  try { execFileSync('systemd-run', ['--user', '--scope', '--quiet', 'true'], { stdio: 'ignore', timeout: 5000, killSignal: 'SIGKILL' }); } catch { scopes = false; }
+  if (!scopes) console.log('NICHT GEPRUEFT: memory limit on a grandchild (2i), systemd --user does not answer');
+  else await withServer(async ({ background, settle }) => {
     const grow = 'python3 -I -c "b=[bytearray(b\\"x\\")*(8<<20) for i in range(25)]"';
     const job = await background(`cd . && bash -c '${grow}; sleep 5' && echo PASSED`);
     const r = await settle(job.jobId);
@@ -240,7 +244,8 @@ try {
     const job = await background(stubborn('bg'));
     await sleep(500);
     const k = await call('KillShell', { shell_id: job.jobId });
-    check('4b KillShell kills a child that ignores SIGTERM', !running(pidOf('bg')) && /forced/.test(k.text), k.text);
+    // Not the word `forced`: a dead child that nobody reaps (a hanging systemd --user) still counts as alive there.
+    check('4b KillShell kills a child that ignores SIGTERM', !running(pidOf('bg')) && /^Killed job/.test(k.text), k.text);
   });
 
   // ── 5: an ended job is not a running one, polled or not ───────────────────────────────────────

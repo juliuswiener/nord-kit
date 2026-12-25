@@ -30,8 +30,9 @@
  * directly; shipping a raw `inputSchema` here once took down all 55 tools.
  */
 
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { accessSync, closeSync, constants, realpathSync, rmSync, statSync } from 'node:fs';
+import type { Socket } from 'node:net';
 import { isAbsolute, relative, resolve as resolvePath } from 'node:path';
 import { z } from 'zod';
 import type { ToolDefinition } from '../../tools/types.js';
@@ -167,6 +168,12 @@ function backgroundScript(exitPath: string): string {
 }
 
 
+/** What the next answer says about the limit: a change of its state, or a setting that cannot be used. */
+const limitNotices: string[] = [];
+function takeLimitNotice(): string | null {
+  return limitNotices.splice(0).join('\n') || null;
+}
+
 /**
  * Memory limit of one command: the command runs in its own transient systemd scope.
  * MemoryMax alone does not kill, it swaps out; MemorySwapMax is the half that kills
@@ -174,22 +181,95 @@ function backgroundScript(exitPath: string): string {
  * otherwise turn `$$` into `$` and drop `${VAR}` in the command. --collect: a killed scope would stay "failed".
  * -q: no "Running as unit" line on stderr.
  */
-const memoryMax = (): string => process.env.NORD_SHELL_MEMORY_MAX || '6G';
-const swapMax = (): string => process.env.NORD_SHELL_SWAP_MAX || '2G';
-let limitNoticeShown = false;
+const MEMORY_MAX = sizeFromEnv('NORD_SHELL_MEMORY_MAX', '6G');
+const SWAP_MAX = sizeFromEnv('NORD_SHELL_SWAP_MAX', '2G');
+const SCOPE_ARGS = ['--user', '--scope', '--collect', '-q', '--expand-environment=no', '--description=nord shell (memory limit)', '-p', `MemoryMax=${MEMORY_MAX}`, '-p', `MemorySwapMax=${SWAP_MAX}`, '--'];
 
-function scopeArgs(): string[] {
-  return ['--user', '--scope', '--collect', '-q', '--expand-environment=no', '--description=nord shell (memory limit)', '-p', `MemoryMax=${memoryMax()}`, '-p', `MemorySwapMax=${swapMax()}`, '--'];
+/** systemd refuses a size like `8GB` or `8g`, and then no command had a limit at all: the default holds instead. */
+function sizeFromEnv(name: string, fallback: string): string {
+  const value = process.env[name];
+  if (!value || /^(\d+(\.\d+)?[KMGT%]?|infinity)$/.test(value)) return value || fallback;
+  limitNotices.push(`[memory limit: ${name}=${value} is no size systemd knows (write 8G, not 8GB); ${fallback} holds]`);
+  return fallback;
 }
 
-/** The command in its scope, or as before (plus one notice per server) when a scope cannot start. */
-function shellInvocation(...bashArgs: string[]): { file: string; args: string[]; notice: string | null } {
-  // ponytail: one probe process per call (4 to 5 ms); remember the result per server if the cost ever shows up.
-  const probe = spawnSync('systemd-run', [...scopeArgs(), 'true'], { stdio: 'ignore', timeout: 5000 });
-  if (probe.status === 0) return { file: 'systemd-run', args: [...scopeArgs(), '/bin/bash', '-c', ...bashArgs], notice: null };
-  const notice = limitNoticeShown ? null : '[memory limit: off — systemd-run --user does not start a scope here; commands run without a limit]';
-  limitNoticeShown = true;
-  return { file: '/bin/bash', args: ['-c', ...bashArgs], notice };
+/** How long a scope may take to start, and how long no command tries again after one did not. */
+const SCOPE_START_MS = 1000;
+const SCOPE_RETRY_MS = 60_000;
+let scopeRetryAt = 0;
+let scopeWorks = true;
+
+function reportScope(works: boolean, reason = ''): void {
+  if (!works) scopeRetryAt = Date.now() + SCOPE_RETRY_MS;
+  if (works === scopeWorks) return;
+  scopeWorks = works;
+  limitNotices.push(works
+    ? '[memory limit: on again]'
+    : `[memory limit: off — systemd-run --user does not start a scope here (${reason}); commands run without a limit until it does]`);
+}
+
+/** Where a command's output goes: to pipes (foreground, fd 3 carries $PWD back), or to the log of a job. */
+type Output = 'pipe' | number;
+
+/** `/bin/bash -c …bashArgs` without a limit. */
+function startPlain(bashArgs: string[], cwd: string, out: Output): ChildProcess {
+  return spawn('/bin/bash', ['-c', ...bashArgs], {
+    cwd,
+    windowsHide: true,
+    stdio: out === 'pipe' ? ['ignore', 'pipe', 'pipe', 'pipe'] : ['ignore', out, out],
+    // Process-group leader — the single line that makes the timeout able to reach grandchildren.
+    detached: true,
+  });
+}
+
+/**
+ * The same in its scope, or null when no scope starts: then nothing of the command has run.
+ *
+ * systemd-run can hang on a user manager that no longer answers (2026-12-25: 5 s per call in every session), and a
+ * probe before the command says nothing about the start after it. So the start is its own probe: in the scope a
+ * first shell reports on fd 4 and waits there. Only the answer lets it become the command.
+ */
+function startInScope(bashArgs: string[], cwd: string, out: Output, signal?: AbortSignal): Promise<ChildProcess | null> {
+  if (Date.now() < scopeRetryAt) return Promise.resolve(null);
+  return new Promise((resolveStart, reject) => {
+    // A job's stderr is a pipe up to here, so that what systemd-run says does not end in the job's log.
+    const gate = `printf r >&4; read -r -u 4 || exit; exec ${out === 'pipe' ? '' : '2>&1 '}4>&-; exec /bin/bash -c "$@"`;
+    const child = spawn('systemd-run', [...SCOPE_ARGS, '/bin/bash', '-c', gate, 'bash', ...bashArgs], {
+      cwd,
+      windowsHide: true,
+      stdio: ['ignore', out, 'pipe', out === 'pipe' ? 'pipe' : 'ignore', 'pipe'],
+      detached: true,
+    });
+    const go = child.stdio[4] as Socket;
+    let said = '';
+    const hear = (b: Buffer): void => { said += b; };
+    const settle = (started: boolean, reason?: string): void => {
+      clearTimeout(timer);
+      child.off('close', onClose);
+      child.stderr?.off('data', hear);
+      if (started && !signal?.aborted) {
+        reportScope(true);
+        child.stderr?.pause(); // the caller listens from here on, and resumes it
+        go.end('\n');
+        resolveStart(child);
+        return;
+      }
+      try { if (child.pid) process.kill(-child.pid, 'SIGKILL'); } catch { /* gone */ }
+      for (const stream of child.stdio) stream?.destroy();
+      if (signal?.aborted) return reject(new Error('the call was cancelled before the command started'));
+      if (reason) reportScope(false, reason);
+      resolveStart(null);
+    };
+    const onClose = (): void => settle(false, said.trim().split('\n')[0] || 'it ended at once');
+    const timer = setTimeout(() => settle(false, `no answer within ${SCOPE_START_MS} ms`), SCOPE_START_MS);
+    child.once('close', onClose);
+    // A working directory that cannot be entered fails here too, and that says nothing about scopes.
+    child.once('error', (err) => settle(false, canEnter(cwd) ? err.message : undefined));
+    child.on('error', () => undefined);
+    child.stderr?.on('data', hear);
+    go?.on('error', () => undefined);
+    go?.once('data', () => settle(true));
+  });
 }
 
 interface ForegroundResult {
@@ -211,20 +291,15 @@ export async function killForegroundCommands(): Promise<void> {
   await Promise.all([...foreground].map((pid) => gracefulKill(pid, 2000)));
 }
 
-function runForeground(command: string, cwd: string, timeoutMs: number, signal?: AbortSignal): Promise<ForegroundResult> {
+async function runForeground(command: string, cwd: string, timeoutMs: number, signal?: AbortSignal): Promise<ForegroundResult> {
+  const bashArgs = [foregroundPrelude() + command];
+  const scoped = IS_WINDOWS ? null : await startInScope(bashArgs, cwd, 'pipe', signal);
   return new Promise((resolveRun) => {
-    const inv = IS_WINDOWS ? null : shellInvocation(foregroundPrelude() + command);
+    // Started and listened to in one go: a failed spawn emits its 'error' before any awaiting code runs again.
     const child = IS_WINDOWS
       ? spawn('cmd.exe', ['/c', command], { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-      : spawn(inv!.file, inv!.args, {
-          cwd,
-          windowsHide: true,
-          // fd 3 carries the final $PWD back without a temp file.
-          stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
-          // Process-group leader — the single line that makes the timeout able
-          // to reach grandchildren.
-          detached: true,
-        });
+      : scoped ?? startPlain(bashArgs, cwd, 'pipe');
+    const memNotice = takeLimitNotice();
 
     const stdout = createStreamCollector({ maxBytes: DEFAULT_STDOUT_MAX_BYTES });
     const stderr = createStreamCollector({ maxBytes: DEFAULT_STDERR_MAX_BYTES });
@@ -235,6 +310,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number, signal?:
 
     child.stdout?.on('data', (b: Buffer) => stdout.push(b));
     child.stderr?.on('data', (b: Buffer) => stderr.push(b));
+    child.stderr?.resume();
     const side = child.stdio[3];
     if (side && typeof (side as NodeJS.ReadableStream).on === 'function') {
       (side as NodeJS.ReadableStream).on('data', (b: Buffer) => cwdChunks.push(b));
@@ -272,7 +348,7 @@ function runForeground(command: string, cwd: string, timeoutMs: number, signal?:
         reportedCwd: reported || null,
         timedOut,
         startFailed,
-        memNotice: inv?.notice ?? null,
+        memNotice,
       });
     };
 
@@ -479,15 +555,11 @@ async function startBackground(
   const logFd = openJobLog(jobId, root);
 
   try {
-    const inv = shellInvocation(backgroundScript(exitPath), 'bash', command);
-    const child = spawn(inv.file, inv.args, {
-      cwd,
-      windowsHide: true,
-      // The kernel writes the child's output straight into the log, so it keeps
-      // accumulating even if this MCP server is restarted mid-job.
-      stdio: ['ignore', logFd, logFd],
-      detached: true,
-    });
+    // The kernel writes the child's output straight into the log, so it keeps
+    // accumulating even if this MCP server is restarted mid-job.
+    const bashArgs = [backgroundScript(exitPath), 'bash', command];
+    const child = (await startInScope(bashArgs, cwd, logFd)) ?? startPlain(bashArgs, cwd, logFd);
+    child.stderr?.destroy(); // only systemd-run spoke there
     // Without a listener a failed spawn is an unhandled 'error' event and ends the whole server.
     const spawnError = new Promise<Error>((report) => child.on('error', report));
     child.unref();
@@ -514,7 +586,8 @@ async function startBackground(
 
     const lines = [];
     if (warning) lines.push(`[safety] ${warning}`);
-    if (inv.notice) lines.push(inv.notice);
+    const memNotice = takeLimitNotice();
+    if (memNotice) lines.push(memNotice);
     lines.push('Started in background.');
     lines.push(`bash_id: ${jobId}`);
     lines.push(`pid: ${pid}`);

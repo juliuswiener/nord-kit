@@ -119,6 +119,13 @@ async function main() {
     check("Python: an error that was there is not", /no new errors/.test(old), JSON.stringify(old));
     const venv = edit(f, "y = 1\n", "from nurhier import X\ny = X\n", slow);
     check("Python: a package of the project's .venv is found", /no new errors/.test(venv), JSON.stringify(venv));
+    put("packages/a/pyproject.toml", '[project]\nname = "a"\n');
+    const member = path.join(py, "packages/a/m.py");
+    const outside = edit(member, "y = 1\n", "from nurhier import X\ny = X\n", slow);
+    check("Python: outside of git only the .venv beside the project counts", /introduced 1 new error/.test(outside), JSON.stringify(outside));
+    spawnSync("git", ["init", "-q", py]);
+    const shared = edit(member, "y = 1\n", "from nurhier import X\ny = X\n", slow);
+    check("Python: a member of a workspace finds the .venv at the root of the repository", /no new errors/.test(shared), JSON.stringify(shared));
     check("Python: nothing out of the project ran", !fs.existsSync(path.join(py, "ran")), "it ran");
   }
 

@@ -113,13 +113,17 @@ function getTypeScriptServer(): LspServerConfig {
 /**
  * Where the project's own Python packages are. Without this pyright knows those of the machine's python3 only and
  * calls every import of the project missing. As folders to read, not as `python.pythonPath`: pyright runs that one.
- * ponytail: .venv or venv in the workspace root; for another place the project has its pyrightconfig.json.
+ * ponytail: the nearest .venv or venv from the project up to the root of its git repository (the members of a uv
+ * workspace share the one there); for another place the project has its pyrightconfig.json.
  */
 function sitePackages(workspaceRoot: string): string[] {
-  return ['.venv', 'venv'].flatMap((venv) => {
-    const lib = join(workspaceRoot, venv, 'lib');
-    return existsSync(lib) ? readdirSync(lib).map((python) => join(lib, python, 'site-packages')).filter((d) => existsSync(d)) : [];
-  });
+  const dirs = [workspaceRoot];
+  while (!existsSync(join(dirs[0], '.git')) && dirname(dirs[0]) !== dirs[0]) dirs.unshift(dirname(dirs[0]));
+  const candidates = existsSync(join(dirs[0], '.git')) ? dirs.reverse() : [workspaceRoot];
+  for (const lib of candidates.flatMap((dir) => [join(dir, '.venv', 'lib'), join(dir, 'venv', 'lib')])) {
+    if (existsSync(lib)) return readdirSync(lib).map((python) => join(lib, python, 'site-packages')).filter((d) => existsSync(d));
+  }
+  return [];
 }
 
 /**

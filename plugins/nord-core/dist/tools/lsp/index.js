@@ -96,10 +96,13 @@ function getTypeScriptServer() {
   };
 }
 function sitePackages(workspaceRoot) {
-  return [".venv", "venv"].flatMap((venv) => {
-    const lib = (0, import_path.join)(workspaceRoot, venv, "lib");
-    return (0, import_fs.existsSync)(lib) ? (0, import_fs.readdirSync)(lib).map((python) => (0, import_path.join)(lib, python, "site-packages")).filter((d) => (0, import_fs.existsSync)(d)) : [];
-  });
+  const dirs = [workspaceRoot];
+  while (!(0, import_fs.existsSync)((0, import_path.join)(dirs[0], ".git")) && (0, import_path.dirname)(dirs[0]) !== dirs[0]) dirs.unshift((0, import_path.dirname)(dirs[0]));
+  const candidates = (0, import_fs.existsSync)((0, import_path.join)(dirs[0], ".git")) ? dirs.reverse() : [workspaceRoot];
+  for (const lib of candidates.flatMap((dir) => [(0, import_path.join)(dir, ".venv", "lib"), (0, import_path.join)(dir, "venv", "lib")])) {
+    if ((0, import_fs.existsSync)(lib)) return (0, import_fs.readdirSync)(lib).map((python) => (0, import_path.join)(lib, python, "site-packages")).filter((d) => (0, import_fs.existsSync)(d));
+  }
+  return [];
 }
 var LSP_SERVERS = {
   typescript: TYPESCRIPT_CLASSIC_SERVER,

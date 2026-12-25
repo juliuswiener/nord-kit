@@ -22,14 +22,13 @@
     },
     {
       "name": "nord-ee",
-      "description": "nord EE/hardware suite: KiCad, SPICE, EMC, distributor search, BOM, JLCPCB/PCBWay, Vivado.",
-      "version": "1.2.7",
+      "description": "nord EE helpers: two short texts, an electronics reference and Vivado FPGA builds.",
+      "version": "2.0.0",
       "source": "./plugins/nord-ee",
       "category": "productivity",
       "tags": [
         "electronics",
-        "kicad",
-        "hardware"
+        "fpga"
       ]
     },
     {

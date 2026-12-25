@@ -44,7 +44,7 @@ For linear circuits: activate one source at a time, zero others, sum results.
 | Tolerance effect | ΔVout/Vout = √(ΔR1²+ΔR2²) / (R1+R2) | Worst-case RSS |
 
 **Standard E-series values:** E12 (10% tol), E24 (5%), E48 (2%), E96 (1%), E192 (0.5%)
-**SMD sizes:** 0201, 0402 (¼W), 0603 (⅒W), 0805 (⅛W), 1206 (¼W), 2512 (1W)
+**SMD sizes:** 0201, 0402 (1/16W), 0603 (⅒W), 0805 (⅛W), 1206 (¼W), 2512 (1W)
 
 ### Capacitors
 
@@ -323,7 +323,7 @@ Tj = Ta + Pdiss × (θJC + θCS + θSA)
 
 **Copper area as heatsink:** 1 in² of 1 oz copper ≈ 50–70°C/W (still air). Doubles with 2 oz copper.
 
-**Thermal via:** Each via ≈ 3–10°C/W. Use arrays under exposed pads (QFN, BGA). Guideline: 1 via per 100 mW for QFN.
+**Thermal via:** Each via ≈ 260°C/W (12 mil, 0.5 oz copper walls; TI SNVA419), 8 mil filled ≈ 130°C/W. Vias in parallel divide it: 16 vias ≈ 8–16°C/W. Use arrays under exposed pads (QFN, BGA). Guideline: 1 via per 100 mW for QFN.
 
 **Derate components:** At T > 25°C, many parameters degrade. Check derating curves: Rds(on) of MOSFETs typically doubles 25→125°C.
 
@@ -388,7 +388,7 @@ Rsense = Vsense / Ilimit       Current sense resistor (Vsense typically 50–100
 ### Reverse Polarity
 
 - Series diode (Schottky): Simple, 0.3–0.5V drop.
-- P-channel MOSFET: Near-zero drop, controlled by gate. Source to input+, drain to load+, gate through R to GND, TVS gate-source.
+- P-channel MOSFET: Near-zero drop, controlled by gate. Drain to input+, source to load+, gate through R to GND, Zener/TVS gate-source. The other way round the body diode conducts when the supply is reversed, and the load is not protected.
 
 ### Overvoltage
 
@@ -464,8 +464,8 @@ For every component in a new design:
 
 ### Crystal Load Capacitors
 ```
-CL_ext = 2 × CL_spec − Cstray     (Cstray ≈ 3–5 pF)
-Typical: 12 pF spec → 18–22 pF external caps
+CL_ext = 2 × (CL_spec − Cstray)     (each of the two caps; Cstray ≈ 3–5 pF in total; ST AN2867)
+Typical: 12 pF spec → 14–18 pF external caps
 ```
 
 ### USB Signal Integrity
@@ -474,21 +474,6 @@ Typical: 12 pF spec → 18–22 pF external caps
 - USB 3.x max length: 1m (channel loss < 8 dB at Nyquist)
 
 ---
-
-## Integration with KiCad Skills
-
-This skill feeds the rest of the EDA workflow:
-
-| Calculation | → Use in |
-|-|-|
-| Voltage divider for VREF | `kicad_validate`: verify feedback resistors |
-| LDO dropout check | `kicad_validate`: verify rail headroom |
-| Inductor current ripple | `bom-manager`: confirm Isat rating from DigiKey |
-| Crystal load caps | `kicad_validate`: verify Cload in schematic |
-| I²C pull-up values | `analyze_schematic.py` bus detection output |
-| Signal trace impedance | `analyze_pcb.py` trace width + stackup |
-| Thermal check | `kicad_validate`: flag missing thermal vias |
-| EMC filter values | `sim/SKILL.md` Layer 1 RF chain |
 
 ## Platform Guidance
 

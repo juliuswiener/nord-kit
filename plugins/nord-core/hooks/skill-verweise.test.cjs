@@ -19,9 +19,6 @@ const path = require("node:path");
 const CORE = path.resolve(__dirname, "..");
 const PLUGINS = path.dirname(CORE);
 const inRepo = path.basename(PLUGINS) === "plugins"; // the cache holds one plugin per folder, in versions
-const NOT_YET = { // reported, not red: Julius decides whether these plugins stay
-  "nord-ee": "d-1173 is open (remove the parts taken from kicad-happy?)",
-};
 const PARKED = "skills/research/references/web-deep.md"; // says in its first line that its two agents do not exist
 const RETIRED = { // a name some text once used -> what to call instead
   "doc-extract": "nord-web:pdf-extract", "pixel-read": "nord-web:visual-read",
@@ -88,7 +85,7 @@ function kase(id, name, ok, detail = []) {
 }
 
 // ---- controls: the scan reaches every plugin, and every check finds what it is for and lets the right form pass ----
-const reached = inRepo ? ["nord-core", "nord-web", "nord-dev", ...Object.keys(NOT_YET).filter((n) => isDir(path.join(PLUGINS, n)))] : [];
+const reached = inRepo ? ["nord-core", "nord-web", "nord-dev", "nord-ee"] : [];
 kase("S1", "the scan reads the texts of every plugin next to nord-core", reached.every((n) => plugins.some((p) => p.name === n && p.texts.length)), reached);
 const core = plugins.find((p) => p.name === "nord-core");
 const probe = { root: CORE, name: "nord-core", names: new Set([...core.names, "web-scrape"]) };
@@ -109,15 +106,12 @@ const wrong = probes.filter(([check, rel, line, n]) => check(probe, rel, line).l
 kase("S2", `the checks find what they are for and nothing else (${probes.length} probes)`, wrong.length === 0, wrong);
 
 // ---- the texts ----
-const open = [];
 function scan(id, name, checks, also = () => []) {
   const hits = plugins.flatMap((p) => [...p.texts, ...also(p)].flatMap((f) => {
     const rel = path.relative(p.root, f), text = fs.readFileSync(f, "utf8");
-    return checks.flatMap((c) => c(p, rel, text)).map((h) => ({ plugin: p.name, line: `${p.name}/${rel}:${h}` }));
+    return checks.flatMap((c) => c(p, rel, text)).map((h) => `${p.name}/${rel}:${h}`);
   }));
-  open.push(...hits.filter((h) => NOT_YET[h.plugin]).map((h) => `${id} ${h.line}`));
-  const here = hits.filter((h) => !NOT_YET[h.plugin]).map((h) => h.line);
-  kase(id, name, here.length === 0, here);
+  kase(id, name, hits.length === 0, hits);
 }
 scan("N1", "a plugin path stands in braces, in a text where Claude Code fills it in, and leads to a file", [variable, rooted]);
 scan("N2", "every skill and agent that a text sends to exists", [qualified, title, useCell, arrow]);
@@ -126,6 +120,5 @@ scan("N3", "no text, README or manifest uses a retired skill name", [retired], (
   ...[path.join(p.root, "README.md"), path.join(p.root, ".claude-plugin", "plugin.json")].filter((f) => fs.existsSync(f)), ...(p.name === "nord-core" && inRepo && fs.existsSync(market) ? [market] : [])]);
 scan("N4", "every file that a text names exists", [files]);
 
-if (open.length) console.log(`\nnot counted, ${Object.entries(NOT_YET).map(([n, why]) => `${n}: ${why}`).join("; ")}:\n${open.map((l) => `       ${l}`).join("\n")}`);
-console.log(`${total} cases, ${red} red, ${open.length} open`);
+console.log(`${total} cases, ${red} red`);
 process.exit(red ? 1 : 0);

@@ -116,7 +116,7 @@ MIO ranges are fixed per peripheral — the Zynq-7000 TRM Table B.26 defines val
 
 | Peripheral | Valid MIO ranges |
 |-|-|
-| QSPI | 0..5 (single), 0..9 (dual) |
+| QSPI | 1..6 (single: CS 1, IO0–3 2..5, SCLK 6), feedback clock 8; dual parallel adds CS 0, SCLK 9, IO4–7 10..13 (UG585 Table 6-9) |
 | SD0 | 16..21, 28..33, 40..45 (select via PCW_SD0_SD0_IO) |
 | SD1 | 10..15, 22..27, 34..39, 46..51 |
 | UART0 | 10..15, 18..19, 22..27, 30..31, 34..39, 46..51 |
@@ -259,4 +259,4 @@ write_bitstream -force system_top.bit
 
 - **Claude Code**: Present synthesis results inline. Use AskUserQuestion for constraint decisions.
 - **Codex/OpenCode**: Present results as text. Ask user for confirmation on timing constraints.
-- **CLI**: Vivado operations run via Xilinx Vivado CLI tools, not circuit-weaver.
+- **CLI**: Vivado operations run via Xilinx Vivado CLI tools.

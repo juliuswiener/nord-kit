@@ -9,7 +9,8 @@
 // https://code.claude.com/docs/en/plugins-reference#where-each-variable-resolves
 // In a worker of orch the variable IS set, to nord-core: a command that leans on it runs in the wrong plugin.
 //
-// Reads every Markdown file below skills/, commands/ and agents/ of every plugin; N3 also the READMEs and manifests.
+// Reads every Markdown file below skills/, commands/ and agents/ of every plugin; N3 and N5 also the Markdown files next to
+// them, the manifests and the hooks, whose messages reach the agent too; N6 compares the README of the repo with the plugins.
 // ponytail: a name in running prose is checked only when it carries a plugin prefix, stands in a "| Need | Use |" table,
 // behind an arrow of the read-router, or on the list of retired names. Upgrade path: a mark-up for skill names.
 "use strict";
@@ -22,7 +23,7 @@ const inRepo = path.basename(PLUGINS) === "plugins"; // the cache holds one plug
 const PARKED = "skills/research/references/web-deep.md"; // says in its first line that its two agents do not exist
 const RETIRED = { // a name some text once used -> what to call instead
   "doc-extract": "nord-web:pdf-extract", "pixel-read": "nord-web:visual-read",
-  "deep-interview": "nord-core:plan --stage spec",
+  "deep-interview": "nord-core:plan --stage spec", "gate-worker": "the agent nord-core:implementer",
 };
 
 const isDir = (d) => fs.existsSync(d) && fs.statSync(d).isDirectory();
@@ -67,6 +68,10 @@ const arrow = (p, rel, text) => rel !== "skills/read-router/SKILL.md" ? [] : eac
   [...l.matchAll(/→\s+([a-z]+-[a-z-]+)/g)].flatMap((m) => p.names.has(m[1]) ? [] : [`the router hands over to ${m[1]}, which does not exist`]));
 const retired = (p, rel, text) => each(text, (l) => Object.entries(RETIRED).flatMap(([old, now]) =>
   new RegExp(`(?<![\\w-])${old}(?![\\w-])`).test(l) ? [`${old} is now ${now}`] : []));
+// Which model serves the class `worker` is up to the bridge, and it is a paid one since 2026-12-23: no text may call it free.
+const price = (p, rel, text) => each(text, (l) => [...l.matchAll(/\$0(?!\w|\.\d)|\bflat-?rate\b/g)].map((m) => `${m[0]} promises a price that the bridge decides`));
+// The install lines of the README -> [names]; the comment behind each says what the plugin is.
+const installs = (text) => [...text.matchAll(/^claude plugin install ([\w-]+)@nord\s+# \S/gm)].map((m) => m[1]).sort();
 // A path is meant from the file, from its skill, from a skill named on the same line, from the plugin, or from plugins/.
 const PATH = /(?<![\w./}~<>-])((?:references|scripts|assets|templates|bin|skills|hooks|agents|commands|workflows)\/[\w./-]*\.(?:md|[cm]?js|py|sh|tsv|json))\b/g;
 const files = (p, rel, text) => each(text, (l) => {
@@ -98,7 +103,8 @@ const probes = [ // check, file, line, hits expected
   [title, S, "# orient — where am I", 0], [title, S, "# lost — where am I", 1], [title, R, "# lost — where am I", 0],
   [useCell, R, "| Need | Use |\n|---|---|\n| a | `review --scope repo` |\n| b | **this skill** |\n| c | Read + inline |", 0], [useCell, R, "| Need | Use |\n|---|---|\n| a | `gone` / `review` |\n\n| Need | When |\n|---|---|\n| a | `gone` |", 1],
   [arrow, ROUTER, "x → web-scrape --stealth", 0], [arrow, ROUTER, "x → gone-read (costly)", 1],
-  [retired, R, "use pixel-read here", 1], [retired, R, "a pixel-reader", 0],
+  [retired, R, "use pixel-read here", 1], [retired, R, "a pixel-reader", 0], [retired, "hooks/x.cjs", '`via a gate-worker; set`', 1],
+  [price, R, "a $0 worker", 1], [price, R, "**$0** flatrate", 2], [price, R, "it costs $0.", 1], [price, R, "$0.05 a call, group $0x", 0],
   [files, R, "see `references/diff.md`, [d](diff.md), [w](https://x.y/z.md), [t](url)", 0], [files, R, "see `references/gone.md` and [d](gone.md)", 2],
   [files, "agents/a.md", "`implement` (its `references/test-strategy.md`)", 0],
 ];
@@ -116,9 +122,18 @@ function scan(id, name, checks, also = () => []) {
 scan("N1", "a plugin path stands in braces, in a text where Claude Code fills it in, and leads to a file", [variable, rooted]);
 scan("N2", "every skill and agent that a text sends to exists", [qualified, title, useCell, arrow]);
 const market = path.join(PLUGINS, "..", ".claude-plugin", "marketplace.json");
-scan("N3", "no text, README or manifest uses a retired skill name", [retired], (p) => [
-  ...[path.join(p.root, "README.md"), path.join(p.root, ".claude-plugin", "plugin.json")].filter((f) => fs.existsSync(f)), ...(p.name === "nord-core" && inRepo && fs.existsSync(market) ? [market] : [])]);
+const beside = (p) => [ // what an agent or a person reads of a plugin besides its skills, commands and agents
+  ...fs.readdirSync(p.root).filter((f) => f.endsWith(".md")).map((f) => path.join(p.root, f)), path.join(p.root, ".claude-plugin", "plugin.json"),
+  ...(isDir(path.join(p.root, "hooks")) ? fs.readdirSync(path.join(p.root, "hooks")).filter((f) => /\.c?js$/.test(f) && !/\.test\./.test(f)).map((f) => path.join(p.root, "hooks", f)) : []),
+  ...(p.name === "nord-core" && inRepo ? [market, path.join(PLUGINS, "..", "README.md")] : [])];
+scan("N3", "no text, README, manifest or hook uses a retired name", [retired], beside);
 scan("N4", "every file that a text names exists", [files]);
+scan("N5", "no text, README, manifest or hook calls a worker free", [price], beside);
+if (inRepo) {
+  const local = JSON.parse(fs.readFileSync(market, "utf8")).plugins.filter((p) => typeof p.source === "string").map((p) => p.name).sort();
+  const readme = installs(fs.readFileSync(path.join(PLUGINS, "..", "README.md"), "utf8")), here = plugins.map((p) => p.name).sort();
+  kase("N6", "README, marketplace and plugins/ name the same plugins", [readme, here].every((l) => l.join() === local.join()), [`README: ${readme}`, `marketplace: ${local}`, `plugins/: ${here}`]);
+}
 
 console.log(`${total} cases, ${red} red`);
 process.exit(red ? 1 : 0);

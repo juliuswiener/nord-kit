@@ -41,26 +41,6 @@ var TYPESCRIPT_CLASSIC_SERVER = {
   extensions: TYPESCRIPT_EXTENSIONS,
   installHint: "npm install -g typescript-language-server typescript"
 };
-function getTypeScriptNativeBin(packageRoot) {
-  const packageNodeModules = (0, import_path.dirname)(packageRoot);
-  const workspaceRoot = (0, import_path.dirname)(packageNodeModules);
-  const executable = process.platform === "win32" ? "tsc.cmd" : "tsc";
-  return (0, import_path.join)(workspaceRoot, "node_modules", ".bin", executable);
-}
-function findTypeScriptPackageRoot(workspaceRoot) {
-  let dir = (0, import_path.resolve)(workspaceRoot);
-  while (true) {
-    const packageJsonPath = (0, import_path.join)(dir, "node_modules", "typescript", "package.json");
-    if ((0, import_fs.existsSync)(packageJsonPath)) {
-      return (0, import_path.dirname)(packageJsonPath);
-    }
-    const parsed = (0, import_path.parse)(dir);
-    if (parsed.root === dir) {
-      return null;
-    }
-    dir = (0, import_path.dirname)(dir);
-  }
-}
 function readTypeScriptMajorVersion(packageRoot) {
   try {
     const packageJson = JSON.parse((0, import_fs.readFileSync)((0, import_path.join)(packageRoot, "package.json"), "utf8"));
@@ -83,41 +63,37 @@ function shouldUseNativeTypeScriptServer(packageRoot) {
   }
   return !(0, import_fs.existsSync)((0, import_path.join)(packageRoot, "lib", "tsserver.js"));
 }
-function findGlobalNativeTsc() {
+function findGlobalTypeScript() {
   const executable = process.platform === "win32" ? "tsc.cmd" : "tsc";
   for (const dir of (process.env.PATH ?? "").split(import_path.delimiter)) {
-    if (!dir) continue;
+    if (!(0, import_path.isAbsolute)(dir) || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)) continue;
     const bin = (0, import_path.join)(dir, executable);
     if (!(0, import_fs.existsSync)(bin)) continue;
     try {
       const packageRoot = (0, import_path.dirname)((0, import_path.dirname)((0, import_fs.realpathSync)(bin)));
-      if (!(0, import_fs.existsSync)((0, import_path.join)(packageRoot, "package.json"))) return null;
-      return shouldUseNativeTypeScriptServer(packageRoot) ? bin : null;
+      return (0, import_fs.existsSync)((0, import_path.join)(packageRoot, "package.json")) ? { bin, packageRoot } : null;
     } catch {
       return null;
     }
   }
   return null;
 }
-function nativeTypeScriptServer(command) {
+function getTypeScriptServer() {
+  const global = findGlobalTypeScript();
+  if (global && !shouldUseNativeTypeScriptServer(global.packageRoot)) {
+    return {
+      ...TYPESCRIPT_CLASSIC_SERVER,
+      initializationOptions: { tsserver: { path: (0, import_path.join)(global.packageRoot, "lib", "tsserver.js") } }
+    };
+  }
   return {
     name: "TypeScript 7 Native Language Server (typescript-go)",
-    command,
+    // Without one this names what is missing; no command is called that.
+    command: global?.bin ?? "tsc outside the project",
     args: ["--lsp", "--stdio"],
     extensions: TYPESCRIPT_EXTENSIONS,
-    installHint: "Install TypeScript 7 locally so node_modules/.bin/tsc is available"
+    installHint: "npm install -g typescript"
   };
-}
-function getTypeScriptServerForWorkspace(workspaceRoot) {
-  const packageRoot = findTypeScriptPackageRoot(workspaceRoot);
-  if (packageRoot && shouldUseNativeTypeScriptServer(packageRoot)) {
-    const localTsc = getTypeScriptNativeBin(packageRoot);
-    if ((0, import_fs.existsSync)(localTsc)) {
-      return nativeTypeScriptServer(localTsc);
-    }
-  }
-  const globalTsc = findGlobalNativeTsc();
-  return globalTsc ? nativeTypeScriptServer(globalTsc) : TYPESCRIPT_CLASSIC_SERVER;
 }
 var LSP_SERVERS = {
   typescript: TYPESCRIPT_CLASSIC_SERVER,
@@ -273,10 +249,10 @@ function commandExists(command) {
   const result = (0, import_child_process.spawnSync)(checkCommand, [command], { stdio: "ignore" });
   return result.status === 0;
 }
-function getServerForFile(filePath, workspaceRoot) {
+function getServerForFile(filePath) {
   const ext = (0, import_path.extname)(filePath).toLowerCase();
-  if (TYPESCRIPT_EXTENSIONS.includes(ext) && workspaceRoot) {
-    return getTypeScriptServerForWorkspace(workspaceRoot);
+  if (TYPESCRIPT_EXTENSIONS.includes(ext)) {
+    return getTypeScriptServer();
   }
   for (const [_, config] of Object.entries(LSP_SERVERS)) {
     if (config.extensions.includes(ext)) {
@@ -675,7 +651,7 @@ var LspResponseError = class extends Error {
   }
 };
 function sleep(ms) {
-  return new Promise((resolve4) => setTimeout(resolve4, ms));
+  return new Promise((resolve3) => setTimeout(resolve3, ms));
 }
 function getLspRequestTimeout(serverConfig, method, baseTimeout = DEFAULT_LSP_REQUEST_TIMEOUT_MS) {
   if (method === "initialize" && serverConfig.initializeTimeoutMs) {
@@ -809,7 +785,7 @@ Install with: ${this.serverConfig.installHint}`
       );
     }
     this.sources = scanSources(this.workspaceRoot, this.serverConfig.extensions);
-    return new Promise((resolve4, reject) => {
+    return new Promise((resolve3, reject) => {
       const command = this.devContainerContext ? "docker" : this.serverConfig.command;
       const args = this.devContainerContext ? ["exec", "-i", "-w", this.devContainerContext.containerWorkspaceRoot, this.devContainerContext.containerId, this.serverConfig.command, ...this.serverConfig.args] : this.serverConfig.args;
       this.process = (0, import_child_process3.spawn)(command, args, {
@@ -843,7 +819,7 @@ Install with: ${this.serverConfig.installHint}`
       this.initialize().then(() => {
         this.initialized = true;
         this.connectedAt = Date.now();
-        resolve4();
+        resolve3();
       }).catch(reject);
     });
   }
@@ -1127,13 +1103,13 @@ ${content}`);
     const message = `Content-Length: ${Buffer.byteLength(content)}\r
 \r
 ${content}`;
-    return new Promise((resolve4, reject) => {
+    return new Promise((resolve3, reject) => {
       const timeoutHandle = setTimeout(() => {
         this.pendingRequests.delete(id);
         reject(new Error(`LSP request '${method}' timed out after ${effectiveTimeout}ms`));
       }, effectiveTimeout);
       this.pendingRequests.set(id, {
-        resolve: resolve4,
+        resolve: resolve3,
         reject,
         timeout: timeoutHandle
       });
@@ -1252,7 +1228,7 @@ ${content}`;
     } else {
       return seq;
     }
-    await new Promise((resolve4) => setTimeout(resolve4, 100));
+    await new Promise((resolve3) => setTimeout(resolve3, 100));
     return seq;
   }
   /**
@@ -1293,8 +1269,8 @@ ${content}`;
     const hostUri = fileUri(filePath);
     for (let busy; busy = this.busyDocuments.get(hostUri); ) await busy.done;
     let release;
-    this.busyDocuments.set(hostUri, { done: new Promise((resolve4) => {
-      release = resolve4;
+    this.busyDocuments.set(hostUri, { done: new Promise((resolve3) => {
+      release = resolve3;
     }), ownsText });
     try {
       return await fn();
@@ -1659,11 +1635,11 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         }
         break;
       }
-      await new Promise((resolve4) => {
-        const t = setTimeout(resolve4, left);
+      await new Promise((resolve3) => {
+        const t = setTimeout(resolve3, left);
         this.flycheckWaiters.push(() => {
           clearTimeout(t);
-          resolve4();
+          resolve3();
         });
       });
     }
@@ -1718,13 +1694,13 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * verdict about text the server has already been told to forget.
    */
   awaitPublish(uri, timeoutMs) {
-    return new Promise((resolve4) => {
+    return new Promise((resolve3) => {
       let resolved = false;
       const timer = setTimeout(() => {
         if (!resolved) {
           resolved = true;
           this.diagnosticWaiters.delete(uri);
-          resolve4();
+          resolve3();
         }
       }, timeoutMs);
       const existing = this.diagnosticWaiters.get(uri) || [];
@@ -1732,7 +1708,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         if (!resolved) {
           resolved = true;
           clearTimeout(timer);
-          resolve4();
+          resolve3();
         }
       });
       this.diagnosticWaiters.set(uri, existing);
@@ -1882,7 +1858,7 @@ var LspClientManager = class {
   /** The pool key and start parameters of the language server that serves filePath. */
   poolTarget(filePath) {
     const workspaceRoot = this.findWorkspaceRoot(filePath);
-    const serverConfig = getServerForFile(filePath, workspaceRoot);
+    const serverConfig = getServerForFile(filePath);
     if (!serverConfig) {
       return null;
     }
@@ -2304,14 +2280,14 @@ function ancestors() {
 }
 var NO_ANSWER = { before: [], after: [], answered: false, indexState: "unknown" };
 function ask(path, req, timeoutMs) {
-  return new Promise((resolve4) => {
+  return new Promise((resolve3) => {
     let buf = "";
     let done = false;
     const finish = (v) => {
       if (!done) {
         done = true;
         conn.destroy();
-        resolve4(v);
+        resolve3(v);
       }
     };
     const conn = (0, import_net.createConnection)(path, () => conn.write(JSON.stringify(req) + "\n"));

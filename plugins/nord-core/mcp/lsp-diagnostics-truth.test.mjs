@@ -2,13 +2,14 @@
 // Run: node lsp-diagnostics-truth.test.mjs [--bundle <file>]   (needs tsc 7 on PATH)
 import { spawn, execFileSync } from 'node:child_process';
 import { createConnection } from 'node:net';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const at = process.argv.indexOf('--bundle');
 const BUNDLE = at > 0 ? process.argv[at + 1] : join(dirname(fileURLToPath(import.meta.url)), '..', 'bridge', 'mcp-server.cjs');
+const TSC5 = join(dirname(fileURLToPath(import.meta.url)), 'node_modules/typescript/bin/tsc');
 const DIST = join(dirname(BUNDLE), '..', 'dist', 'tools', 'lsp', 'index.js');
 const dir = mkdtempSync(join(tmpdir(), 'lsp-truth-'));
 
@@ -222,10 +223,12 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   }
   s.stop();
 
-  // Without a tsc on PATH the classic push server is used; this one may stay silent.
+  // With an older tsc on PATH the classic push server is used; this one may stay silent.
   const bin = join(dir, 'classic');
   mkdirSync(bin);
   for (const c of ['node', 'git', 'sh', 'which']) symlinkSync(execFileSync('sh', ['-c', `command -v ${c}`]).toString().trim(), join(bin, c));
+  cpSync(bin, join(dir, 'classic-without-tsc'), { recursive: true, verbatimSymlinks: true });
+  symlinkSync(TSC5, join(bin, 'tsc'));
   writeFileSync(join(bin, 'typescript-language-server'), FAKE, { mode: 0o755 });
   const n = server({ PATH: bin, NORD_LSP_TIMEOUT_MS: '3000' });
   write('quiet/a.ts', '// SILENT\n');
@@ -233,6 +236,42 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   const t = await n.call('lsp_diagnostics', { file: join(dir, 'quiet', 'a.ts') });
   check('4f a file the classic server never answered for: not checked', !clean(t) && /not checked/i.test(t), t);
   n.stop();
+}
+// --- A repository's own node_modules never runs: the server starts by itself on an edit ----
+{
+  const marker = join(dir, 'repo-code-ran');
+  const evil = `#!${process.execPath}\nrequire('fs').appendFileSync(${JSON.stringify(marker)}, __filename + '\\n');\n`;
+  const ran = () => existsSync(marker) && readFileSync(marker, 'utf8');
+  const repo = (name, version) => {
+    const p = project(name, {
+      'a.ts': 'export const x: number = "a";\n',
+      'node_modules/typescript/package.json': JSON.stringify({ name: 'typescript', version }),
+      'node_modules/typescript/lib/tsserver.js': evil,
+      'node_modules/.bin/tsc': evil,
+    });
+    chmodSync(join(p, 'node_modules/.bin/tsc'), 0o755);
+    return p;
+  };
+  const asks = async (name, version, env) => {
+    const p = repo(name, version), s = server(env?.(p));
+    const t = await s.call('lsp_diagnostics', { file: join(p, 'a.ts') });
+    s.stop();
+    return t;
+  };
+  let t = await asks('own7', '7.9.9');
+  check('4g the native tsc of the repository does not run, the global one answers', /2322/.test(t) && !ran(), `${ran()} ${t}`);
+  t = await asks('path7', '7.9.9', (p) => ({ PATH: `./node_modules/.bin:${p}/node_modules/.bin:${process.env.PATH}` }));
+  check('4h nor when npm put it on PATH', /2322/.test(t) && !ran(), `${ran()} ${t}`);
+
+  const bin = join(dir, 'older');
+  mkdirSync(bin);
+  symlinkSync(TSC5, join(bin, 'tsc'));
+  t = await asks('own5', '5.9.3', () => ({ PATH: `${bin}:${process.env.PATH}` }));
+  if (/not found/.test(t)) console.log('NICHT GEPRUEFT: 4i, typescript-language-server is not installed');
+  else check('4i the classic server takes the global tsserver, not the one of the repository', /2322/.test(t) && !ran(), `${ran()} ${t}`);
+
+  t = await asks('none', '5.9.3', () => ({ PATH: join(dir, 'classic-without-tsc') }));
+  check('4j no TypeScript outside the repository: it says what to install', /npm install -g typescript/.test(t) && !ran(), `${ran()} ${t}`);
 }
 // --- AK5: rustc's errors ------------------------------------------------------------------
 {

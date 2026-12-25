@@ -7,7 +7,7 @@
 
 import { spawnSync } from 'child_process';
 import { existsSync, readFileSync, realpathSync } from 'fs';
-import { delimiter, dirname, extname, isAbsolute, join, parse, resolve } from 'path';
+import { delimiter, dirname, extname, isAbsolute, join } from 'path';
 
 export interface LspServerConfig {
   name: string;
@@ -30,31 +30,6 @@ const TYPESCRIPT_CLASSIC_SERVER: LspServerConfig = {
   extensions: TYPESCRIPT_EXTENSIONS,
   installHint: 'npm install -g typescript-language-server typescript'
 };
-
-function getTypeScriptNativeBin(packageRoot: string): string {
-  const packageNodeModules = dirname(packageRoot);
-  const workspaceRoot = dirname(packageNodeModules);
-  const executable = process.platform === 'win32' ? 'tsc.cmd' : 'tsc';
-  return join(workspaceRoot, 'node_modules', '.bin', executable);
-}
-
-function findTypeScriptPackageRoot(workspaceRoot: string): string | null {
-  let dir = resolve(workspaceRoot);
-
-  while (true) {
-    const packageJsonPath = join(dir, 'node_modules', 'typescript', 'package.json');
-    if (existsSync(packageJsonPath)) {
-      return dirname(packageJsonPath);
-    }
-
-    const parsed = parse(dir);
-    if (parsed.root === dir) {
-      return null;
-    }
-
-    dir = dirname(dir);
-  }
-}
 
 function readTypeScriptMajorVersion(packageRoot: string): number | null {
   try {
@@ -84,26 +59,21 @@ function shouldUseNativeTypeScriptServer(packageRoot: string): boolean {
 }
 
 /**
- * The `tsc` the shell would run, if it is TypeScript 7 native.
- *
- * A project without its own typescript used to get the classic server, which
- * needs a tsserver from typescript <= 6 -- and a global TypeScript 7 ships
- * none, so such projects got no diagnostics at all. The native server also
- * answers pull diagnostics: an unchanged, clean file is answered in ~80 ms
- * instead of the classic server's 8 s wait for a publish that never comes
- * (measured 2026-09-24; vault: zwei-hooks-ohne-eintrag-in-hooks-json).
+ * The TypeScript the machine offers: the first `tsc` on PATH, never one out of
+ * a project. A language server starts by itself on every edit, so a repository
+ * that brings its own node_modules/.bin/tsc would run its code unasked.
  */
-function findGlobalNativeTsc(): string | null {
+function findGlobalTypeScript(): { bin: string; packageRoot: string } | null {
   const executable = process.platform === 'win32' ? 'tsc.cmd' : 'tsc';
   for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    if (!dir) continue;
+    // `npm run` puts the project's own folder on PATH; a relative entry points into it as well.
+    if (!isAbsolute(dir) || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)) continue;
     const bin = join(dir, executable);
     if (!existsSync(bin)) continue;
     // Only the first tsc on PATH counts: it is the one the shell would run.
     try {
       const packageRoot = dirname(dirname(realpathSync(bin)));   // <pkg>/bin/tsc
-      if (!existsSync(join(packageRoot, 'package.json'))) return null;
-      return shouldUseNativeTypeScriptServer(packageRoot) ? bin : null;
+      return existsSync(join(packageRoot, 'package.json')) ? { bin, packageRoot } : null;
     } catch {
       return null;
     }
@@ -111,35 +81,31 @@ function findGlobalNativeTsc(): string | null {
   return null;
 }
 
-function nativeTypeScriptServer(command: string): LspServerConfig {
+/**
+ * Native beats classic -- even for a project pinned to TypeScript 5/6. Julius,
+ * 2026-09-24: the classic server waits 4-8 s per clean edit for a publish that
+ * never comes; TS 6 is the bridge to 7 and the differences are small. Classic
+ * stays for a machine whose own TypeScript is older than 7; it gets that
+ * TypeScript by path, because it would take the project's otherwise.
+ * ponytail: every project sees the verdict of the machine's TypeScript; add a
+ * per-project opt-in to its own version if one needs it.
+ */
+function getTypeScriptServer(): LspServerConfig {
+  const global = findGlobalTypeScript();
+  if (global && !shouldUseNativeTypeScriptServer(global.packageRoot)) {
+    return {
+      ...TYPESCRIPT_CLASSIC_SERVER,
+      initializationOptions: { tsserver: { path: join(global.packageRoot, 'lib', 'tsserver.js') } }
+    };
+  }
   return {
     name: 'TypeScript 7 Native Language Server (typescript-go)',
-    command,
+    // Without one this names what is missing; no command is called that.
+    command: global?.bin ?? 'tsc outside the project',
     args: ['--lsp', '--stdio'],
     extensions: TYPESCRIPT_EXTENSIONS,
-    installHint: 'Install TypeScript 7 locally so node_modules/.bin/tsc is available'
+    installHint: 'npm install -g typescript'
   };
-}
-
-/**
- * Native beats classic wherever a native server exists: the project's own
- * TS 7 first, then a global TS 7 -- even for a project pinned to classic
- * TypeScript 5/6. Julius, 2026-09-24: the classic server waits 4-8 s per clean
- * edit for a publish that never comes; TS 6 is the bridge to 7 and the
- * differences are small. Classic stays the fallback when no TS 7 is anywhere.
- * ponytail: a project whose code only type-checks under TS 5 would see TS 7's
- * verdict; add a per-project opt-out if one shows up.
- */
-export function getTypeScriptServerForWorkspace(workspaceRoot: string): LspServerConfig {
-  const packageRoot = findTypeScriptPackageRoot(workspaceRoot);
-  if (packageRoot && shouldUseNativeTypeScriptServer(packageRoot)) {
-    const localTsc = getTypeScriptNativeBin(packageRoot);
-    if (existsSync(localTsc)) {
-      return nativeTypeScriptServer(localTsc);
-    }
-  }
-  const globalTsc = findGlobalNativeTsc();
-  return globalTsc ? nativeTypeScriptServer(globalTsc) : TYPESCRIPT_CLASSIC_SERVER;
 }
 
 /**
@@ -306,14 +272,12 @@ export function commandExists(command: string): boolean {
 
 /**
  * Get the LSP server config for a file based on its extension.
- * When workspaceRoot is provided, TypeScript files prefer a project-local
- * native TypeScript 7 language server (`tsc --lsp --stdio`) when available.
  */
-export function getServerForFile(filePath: string, workspaceRoot?: string): LspServerConfig | null {
+export function getServerForFile(filePath: string): LspServerConfig | null {
   const ext = extname(filePath).toLowerCase();
 
-  if (TYPESCRIPT_EXTENSIONS.includes(ext) && workspaceRoot) {
-    return getTypeScriptServerForWorkspace(workspaceRoot);
+  if (TYPESCRIPT_EXTENSIONS.includes(ext)) {
+    return getTypeScriptServer();
   }
 
   for (const [_, config] of Object.entries(LSP_SERVERS)) {

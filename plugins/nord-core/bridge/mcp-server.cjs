@@ -2994,7 +2994,7 @@ var require_compile = __commonJS({
       const schOrFunc = root.refs[ref];
       if (schOrFunc)
         return schOrFunc;
-      let _sch = resolve5.call(this, root, ref);
+      let _sch = resolve4.call(this, root, ref);
       if (_sch === void 0) {
         const schema = (_a = root.localRefs) === null || _a === void 0 ? void 0 : _a[ref];
         const { schemaId } = this.opts;
@@ -3021,7 +3021,7 @@ var require_compile = __commonJS({
     function sameSchemaEnv(s1, s2) {
       return s1.schema === s2.schema && s1.root === s2.root && s1.baseId === s2.baseId;
     }
-    function resolve5(root, ref) {
+    function resolve4(root, ref) {
       let sch;
       while (typeof (sch = this.refs[ref]) == "string")
         ref = sch;
@@ -3881,11 +3881,11 @@ var require_fast_uri = __commonJS({
         normalizeString(uri, options);
       } else if (typeof uri === "object") {
         uri = /** @type {T} */
-        parse7(serialize(uri, options), options);
+        parse6(serialize(uri, options), options);
       }
       return uri;
     }
-    function resolve5(baseURI, relativeURI, options) {
+    function resolve4(baseURI, relativeURI, options) {
       const schemelessOptions = options ? Object.assign({ scheme: "null" }, options) : { scheme: "null" };
       const {
         parsed: baseParsed,
@@ -3924,8 +3924,8 @@ var require_fast_uri = __commonJS({
     function resolveComponent(base, relative4, options, skipNormalization) {
       const target = {};
       if (!skipNormalization) {
-        base = parse7(serialize(base, options), options);
-        relative4 = parse7(serialize(relative4, options), options);
+        base = parse6(serialize(base, options), options);
+        relative4 = parse6(serialize(relative4, options), options);
       }
       options = options || {};
       if (!options.tolerant && relative4.scheme) {
@@ -4243,7 +4243,7 @@ var require_fast_uri = __commonJS({
       }
       return { parsed, malformedAuthorityOrPort, malformedPercentEncoding, malformedSchemeSpecific, malformedHost, malformedScheme };
     }
-    function parse7(uri, opts) {
+    function parse6(uri, opts) {
       return parseWithStatus(uri, opts).parsed;
     }
     function normalizeString(uri, opts) {
@@ -4276,11 +4276,11 @@ var require_fast_uri = __commonJS({
     var fastUri = {
       SCHEMES,
       normalize: normalize3,
-      resolve: resolve5,
+      resolve: resolve4,
       resolveComponent,
       equal,
       serialize,
-      parse: parse7
+      parse: parse6
     };
     module2.exports = fastUri;
     module2.exports.default = fastUri;
@@ -17213,7 +17213,7 @@ var Protocol = class {
           return;
         }
         const pollInterval = task2.pollInterval ?? this._options?.defaultTaskPollInterval ?? 1e3;
-        await new Promise((resolve5) => setTimeout(resolve5, pollInterval));
+        await new Promise((resolve4) => setTimeout(resolve4, pollInterval));
         options?.signal?.throwIfAborted();
       }
     } catch (error2) {
@@ -17230,7 +17230,7 @@ var Protocol = class {
    */
   request(request, resultSchema, options) {
     const { relatedRequestId, resumptionToken, onresumptiontoken, task, relatedTask } = options ?? {};
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve4, reject) => {
       const earlyReject = (error2) => {
         reject(error2);
       };
@@ -17308,7 +17308,7 @@ var Protocol = class {
           if (!parseResult.success) {
             reject(parseResult.error);
           } else {
-            resolve5(parseResult.data);
+            resolve4(parseResult.data);
           }
         } catch (error2) {
           reject(error2);
@@ -17570,12 +17570,12 @@ var Protocol = class {
       }
     } catch {
     }
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve4, reject) => {
       if (signal.aborted) {
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
         return;
       }
-      const timeoutId = setTimeout(resolve5, interval);
+      const timeoutId = setTimeout(resolve4, interval);
       signal.addEventListener("abort", () => {
         clearTimeout(timeoutId);
         reject(new McpError(ErrorCode.InvalidRequest, "Request cancelled"));
@@ -18451,12 +18451,12 @@ var StdioServerTransport = class {
     this.onclose?.();
   }
   send(message) {
-    return new Promise((resolve5) => {
+    return new Promise((resolve4) => {
       const json = serializeMessage(message);
       if (this._stdout.write(json)) {
-        resolve5();
+        resolve4();
       } else {
-        this._stdout.once("drain", resolve5);
+        this._stdout.once("drain", resolve4);
       }
     });
   }
@@ -18903,26 +18903,6 @@ var TYPESCRIPT_CLASSIC_SERVER = {
   extensions: TYPESCRIPT_EXTENSIONS,
   installHint: "npm install -g typescript-language-server typescript"
 };
-function getTypeScriptNativeBin(packageRoot) {
-  const packageNodeModules = (0, import_path3.dirname)(packageRoot);
-  const workspaceRoot = (0, import_path3.dirname)(packageNodeModules);
-  const executable = process.platform === "win32" ? "tsc.cmd" : "tsc";
-  return (0, import_path3.join)(workspaceRoot, "node_modules", ".bin", executable);
-}
-function findTypeScriptPackageRoot(workspaceRoot) {
-  let dir = (0, import_path3.resolve)(workspaceRoot);
-  while (true) {
-    const packageJsonPath = (0, import_path3.join)(dir, "node_modules", "typescript", "package.json");
-    if ((0, import_fs2.existsSync)(packageJsonPath)) {
-      return (0, import_path3.dirname)(packageJsonPath);
-    }
-    const parsed = (0, import_path3.parse)(dir);
-    if (parsed.root === dir) {
-      return null;
-    }
-    dir = (0, import_path3.dirname)(dir);
-  }
-}
 function readTypeScriptMajorVersion(packageRoot) {
   try {
     const packageJson = JSON.parse((0, import_fs2.readFileSync)((0, import_path3.join)(packageRoot, "package.json"), "utf8"));
@@ -18945,41 +18925,37 @@ function shouldUseNativeTypeScriptServer(packageRoot) {
   }
   return !(0, import_fs2.existsSync)((0, import_path3.join)(packageRoot, "lib", "tsserver.js"));
 }
-function findGlobalNativeTsc() {
+function findGlobalTypeScript() {
   const executable = process.platform === "win32" ? "tsc.cmd" : "tsc";
   for (const dir of (process.env.PATH ?? "").split(import_path3.delimiter)) {
-    if (!dir) continue;
+    if (!(0, import_path3.isAbsolute)(dir) || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)) continue;
     const bin = (0, import_path3.join)(dir, executable);
     if (!(0, import_fs2.existsSync)(bin)) continue;
     try {
       const packageRoot = (0, import_path3.dirname)((0, import_path3.dirname)((0, import_fs2.realpathSync)(bin)));
-      if (!(0, import_fs2.existsSync)((0, import_path3.join)(packageRoot, "package.json"))) return null;
-      return shouldUseNativeTypeScriptServer(packageRoot) ? bin : null;
+      return (0, import_fs2.existsSync)((0, import_path3.join)(packageRoot, "package.json")) ? { bin, packageRoot } : null;
     } catch {
       return null;
     }
   }
   return null;
 }
-function nativeTypeScriptServer(command) {
+function getTypeScriptServer() {
+  const global = findGlobalTypeScript();
+  if (global && !shouldUseNativeTypeScriptServer(global.packageRoot)) {
+    return {
+      ...TYPESCRIPT_CLASSIC_SERVER,
+      initializationOptions: { tsserver: { path: (0, import_path3.join)(global.packageRoot, "lib", "tsserver.js") } }
+    };
+  }
   return {
     name: "TypeScript 7 Native Language Server (typescript-go)",
-    command,
+    // Without one this names what is missing; no command is called that.
+    command: global?.bin ?? "tsc outside the project",
     args: ["--lsp", "--stdio"],
     extensions: TYPESCRIPT_EXTENSIONS,
-    installHint: "Install TypeScript 7 locally so node_modules/.bin/tsc is available"
+    installHint: "npm install -g typescript"
   };
-}
-function getTypeScriptServerForWorkspace(workspaceRoot) {
-  const packageRoot = findTypeScriptPackageRoot(workspaceRoot);
-  if (packageRoot && shouldUseNativeTypeScriptServer(packageRoot)) {
-    const localTsc = getTypeScriptNativeBin(packageRoot);
-    if ((0, import_fs2.existsSync)(localTsc)) {
-      return nativeTypeScriptServer(localTsc);
-    }
-  }
-  const globalTsc = findGlobalNativeTsc();
-  return globalTsc ? nativeTypeScriptServer(globalTsc) : TYPESCRIPT_CLASSIC_SERVER;
 }
 var LSP_SERVERS = {
   typescript: TYPESCRIPT_CLASSIC_SERVER,
@@ -19135,10 +19111,10 @@ function commandExists(command) {
   const result = (0, import_child_process2.spawnSync)(checkCommand, [command], { stdio: "ignore" });
   return result.status === 0;
 }
-function getServerForFile(filePath, workspaceRoot) {
+function getServerForFile(filePath) {
   const ext = (0, import_path3.extname)(filePath).toLowerCase();
-  if (TYPESCRIPT_EXTENSIONS.includes(ext) && workspaceRoot) {
-    return getTypeScriptServerForWorkspace(workspaceRoot);
+  if (TYPESCRIPT_EXTENSIONS.includes(ext)) {
+    return getTypeScriptServer();
   }
   for (const [_, config2] of Object.entries(LSP_SERVERS)) {
     if (config2.extensions.includes(ext)) {
@@ -19172,7 +19148,7 @@ var LspResponseError = class extends Error {
   }
 };
 function sleep(ms) {
-  return new Promise((resolve5) => setTimeout(resolve5, ms));
+  return new Promise((resolve4) => setTimeout(resolve4, ms));
 }
 function getLspRequestTimeout(serverConfig, method, baseTimeout = DEFAULT_LSP_REQUEST_TIMEOUT_MS) {
   if (method === "initialize" && serverConfig.initializeTimeoutMs) {
@@ -19306,7 +19282,7 @@ Install with: ${this.serverConfig.installHint}`
       );
     }
     this.sources = scanSources(this.workspaceRoot, this.serverConfig.extensions);
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve4, reject) => {
       const command = this.devContainerContext ? "docker" : this.serverConfig.command;
       const args = this.devContainerContext ? ["exec", "-i", "-w", this.devContainerContext.containerWorkspaceRoot, this.devContainerContext.containerId, this.serverConfig.command, ...this.serverConfig.args] : this.serverConfig.args;
       this.process = (0, import_child_process3.spawn)(command, args, {
@@ -19340,7 +19316,7 @@ Install with: ${this.serverConfig.installHint}`
       this.initialize().then(() => {
         this.initialized = true;
         this.connectedAt = Date.now();
-        resolve5();
+        resolve4();
       }).catch(reject);
     });
   }
@@ -19624,13 +19600,13 @@ ${content}`);
     const message = `Content-Length: ${Buffer.byteLength(content)}\r
 \r
 ${content}`;
-    return new Promise((resolve5, reject) => {
+    return new Promise((resolve4, reject) => {
       const timeoutHandle = setTimeout(() => {
         this.pendingRequests.delete(id);
         reject(new Error(`LSP request '${method}' timed out after ${effectiveTimeout}ms`));
       }, effectiveTimeout);
       this.pendingRequests.set(id, {
-        resolve: resolve5,
+        resolve: resolve4,
         reject,
         timeout: timeoutHandle
       });
@@ -19749,7 +19725,7 @@ ${content}`;
     } else {
       return seq;
     }
-    await new Promise((resolve5) => setTimeout(resolve5, 100));
+    await new Promise((resolve4) => setTimeout(resolve4, 100));
     return seq;
   }
   /**
@@ -19790,8 +19766,8 @@ ${content}`;
     const hostUri = fileUri(filePath);
     for (let busy; busy = this.busyDocuments.get(hostUri); ) await busy.done;
     let release;
-    this.busyDocuments.set(hostUri, { done: new Promise((resolve5) => {
-      release = resolve5;
+    this.busyDocuments.set(hostUri, { done: new Promise((resolve4) => {
+      release = resolve4;
     }), ownsText });
     try {
       return await fn();
@@ -20156,11 +20132,11 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         }
         break;
       }
-      await new Promise((resolve5) => {
-        const t = setTimeout(resolve5, left);
+      await new Promise((resolve4) => {
+        const t = setTimeout(resolve4, left);
         this.flycheckWaiters.push(() => {
           clearTimeout(t);
-          resolve5();
+          resolve4();
         });
       });
     }
@@ -20215,13 +20191,13 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
    * verdict about text the server has already been told to forget.
    */
   awaitPublish(uri, timeoutMs) {
-    return new Promise((resolve5) => {
+    return new Promise((resolve4) => {
       let resolved = false;
       const timer = setTimeout(() => {
         if (!resolved) {
           resolved = true;
           this.diagnosticWaiters.delete(uri);
-          resolve5();
+          resolve4();
         }
       }, timeoutMs);
       const existing = this.diagnosticWaiters.get(uri) || [];
@@ -20229,7 +20205,7 @@ Note: this workspace is larger than the ${WATCH_MAX_FILES}-file watch limit, so 
         if (!resolved) {
           resolved = true;
           clearTimeout(timer);
-          resolve5();
+          resolve4();
         }
       });
       this.diagnosticWaiters.set(uri, existing);
@@ -20379,7 +20355,7 @@ var LspClientManager = class {
   /** The pool key and start parameters of the language server that serves filePath. */
   poolTarget(filePath) {
     const workspaceRoot = this.findWorkspaceRoot(filePath);
-    const serverConfig = getServerForFile(filePath, workspaceRoot);
+    const serverConfig = getServerForFile(filePath);
     if (!serverConfig) {
       return null;
     }

@@ -1700,7 +1700,7 @@ export class LspClientManager {
   /** The pool key and start parameters of the language server that serves filePath. */
   private poolTarget(filePath: string): PoolTarget | null {
     const workspaceRoot = this.findWorkspaceRoot(filePath);
-    const serverConfig = getServerForFile(filePath, workspaceRoot);
+    const serverConfig = getServerForFile(filePath);
     if (!serverConfig) {
       return null;
     }

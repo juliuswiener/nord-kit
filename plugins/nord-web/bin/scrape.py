@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """nw scrape — fetch a URL to clean markdown via Crawl4AI (local, no API).
 
-  scrape.py <url> [--stealth] [--out FILE] [--raw]
+  scrape.py <http(s) url> [--stealth] [--no-escalate] [--out FILE]
 
-Default path: Crawl4AI (chromium) → fit_markdown (pruned main content); --raw = full markdown.
+Default path: Crawl4AI (chromium) → the whole page as markdown, nothing pruned.
+Exit 1 with a [scrape-failed] line when there is no content: HTTP status from 400 on, no answer, no text.
 
 --stealth path: fetch the page on-device with invisible_playwright's patched Firefox
 (C++-level fingerprint stealth, for anti-bot/login/sensitive sites), then convert the HTML to
@@ -13,32 +14,36 @@ simulate_user) if invisible_playwright isn't installed or fails to launch.
 import asyncio
 import argparse
 import sys
+from urllib.parse import urlsplit
 
 
-def _pick_md(md, raw):
-    if raw:
-        return getattr(md, "raw_markdown", None) or str(md)
-    return getattr(md, "fit_markdown", None) or getattr(md, "raw_markdown", None) or str(md)
+def failed(url, why):
+    print(f"[scrape-failed] {url}: {why}", file=sys.stderr)
+
+
+def _md(res):
+    return getattr(res.markdown, "raw_markdown", None) or ""
 
 
 def stealth_fetch_html(url):
-    """Sync — patched-Firefox fetch, runs fully before any asyncio loop. Returns HTML or raises."""
+    """Sync — patched-Firefox fetch, runs fully before any asyncio loop. Returns (HTML, HTTP status) or raises."""
     from invisible_playwright import InvisiblePlaywright
     with InvisiblePlaywright(headless=True) as browser:
         page = browser.new_page()
-        page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        answer = page.goto(url, wait_until="domcontentloaded", timeout=60000)
         html = page.content()
-    return html
+    return html, answer.status if answer else None
 
 
-async def html_to_md(html, raw):
+async def html_to_md(html):
     from crawl4ai import AsyncWebCrawler, CrawlerRunConfig
     async with AsyncWebCrawler() as c:
         res = await c.arun(url="raw://" + html, config=CrawlerRunConfig())
-    return _pick_md(res.markdown, raw)
+    return _md(res)
 
 
-async def crawl_url(url, raw, stealth_evasion):
+async def crawl_url(url, stealth_evasion):
+    """Returns (markdown, HTTP status); the markdown is None when the fetch failed, and the reason is printed."""
     from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig
     try:
         bcfg = BrowserConfig(headless=True, verbose=False,
@@ -52,17 +57,25 @@ async def crawl_url(url, raw, stealth_evasion):
         rcfg = CrawlerRunConfig()
     async with AsyncWebCrawler(config=bcfg) as c:
         res = await c.arun(url=url, config=rcfg)
+    # Crawl4AI calls a page with an error status a success. status_code is the first answer of a redirect chain.
+    status = getattr(res, "redirected_status_code", None) or getattr(res, "status_code", None)
+    if status and status >= 400:
+        failed(url, f"HTTP {status}")
+        return None, status
     if not getattr(res, "success", False):
-        print(f"[scrape-failed] {url}: {getattr(res, 'error_message', 'unknown')}", file=sys.stderr)
-        return None
-    return _pick_md(res.markdown, raw)
+        failed(url, getattr(res, "error_message", None) or "unknown")
+        return None, status
+    return _md(res), status
 
 
 # Bot-wall / block markers — if a plain fetch returns these (or nothing), escalate to stealth.
+# ponytail: words on a short page. A wall is a few sentences long; an article about captchas is longer, and a short
+# one costs one needless fetch. Upgrade path: the HTML patterns of crawl4ai's antibot_detector.py.
+_WALL_MAX_CHARS = 2000
 _WALL_MARKERS = (
     "enable javascript", "verify you are human", "are you a robot", "captcha",
     "checking your browser", "just a moment", "access denied", "403 forbidden",
-    "cloudflare", "ddos protection", "request blocked", "unusual traffic",
+    "ddos protection", "request blocked", "unusual traffic",
 )
 
 
@@ -74,25 +87,29 @@ def is_wall(text):
     if not t:
         return True
     low = t.lower()
-    return any(m in low for m in _WALL_MARKERS)
+    return len(t) < _WALL_MAX_CHARS and any(m in low for m in _WALL_MARKERS)
 
 
 def fetch_stealth(args):
     try:
-        html = stealth_fetch_html(args.url)                   # sync, completes before asyncio
-        return asyncio.run(html_to_md(html, args.raw))
+        html, status = stealth_fetch_html(args.url)           # sync, completes before asyncio
+        if status and status >= 400:
+            failed(args.url, f"HTTP {status}")
+            return None
+        return asyncio.run(html_to_md(html))
     except Exception as e:
         print(f"[stealth] invisible_playwright unavailable ({e}); "
               f"falling back to Crawl4AI evasion", file=sys.stderr)
-        return asyncio.run(crawl_url(args.url, args.raw, stealth_evasion=True))
+        return asyncio.run(crawl_url(args.url, stealth_evasion=True))[0]
 
 
 def get_markdown(args):
     if args.stealth:
         return fetch_stealth(args)
     # Default: plain local fetch, auto-escalate to stealth once on a block/empty result.
-    text = asyncio.run(crawl_url(args.url, args.raw, stealth_evasion=False))
-    if not args.no_escalate and is_wall(text):
+    # 404 and 410 say that the page is not there; another browser does not change that.
+    text, status = asyncio.run(crawl_url(args.url, stealth_evasion=False))
+    if not args.no_escalate and status not in (404, 410) and is_wall(text):
         print("[escalate] plain fetch looks blocked/empty — retrying with --stealth", file=sys.stderr)
         return fetch_stealth(args)
     return text
@@ -105,11 +122,15 @@ def main():
     ap.add_argument("--no-escalate", action="store_true",
                     help="plain only; do not auto-retry stealth on a block/empty result")
     ap.add_argument("--out")
-    ap.add_argument("--raw", action="store_true")
     args = ap.parse_args()
+    if urlsplit(args.url).scheme not in ("http", "https"):  # Crawl4AI would also read file:// and raw://
+        ap.error(f"only http:// and https:// addresses, not {args.url}")
 
     text = get_markdown(args)
     if text is None:
+        sys.exit(1)
+    if not text.strip():
+        failed(args.url, "no text on the page")
         sys.exit(1)
     if args.out:
         with open(args.out, "w") as f:

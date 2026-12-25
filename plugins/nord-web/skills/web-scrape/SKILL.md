@@ -16,14 +16,18 @@ bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url>             # plain → auto-es
 bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url> --stealth   # force stealth (skip plain): known anti-bot/login
 bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url> --no-escalate  # plain only, never retry stealth
 bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url> --out page.md   # write to file instead of stdout
-bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url> --raw       # full markdown (default = pruned main content)
 ```
+
+You get the whole page as markdown, navigation and footer included; nothing is cut out. Only `http://` and
+`https://` addresses. Exit 1 with a `[scrape-failed]` line on stderr means there is no content: HTTP status from
+400 on, no answer, or no text on the page. Report that reason; do not guess what the page says.
 
 ## Escalation ladder (auto — cheapest rung that works)
 
 ```
 1. nw scrape <url>            ← plain Crawl4AI, free, ~90% of pages
-   └─ result empty or a bot-wall ("just a moment", "enable JavaScript", captcha, cloudflare…)?
+   ├─ HTTP 404 or 410?                   ← stops here with exit 1, the page is not there
+   └─ another HTTP error, empty, or a short bot-wall ("just a moment", "enable JavaScript", captcha…)?
 2.    → AUTO-retries once with --stealth   ← invisible_playwright patched Firefox, on-device
 3. STILL blocked + non-sensitive?          ← only then consider Firecrawl MCP (external, credits)
 4. sensitive material?                      ← stays at rung 2. Never send it to an external API.

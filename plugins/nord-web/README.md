@@ -21,7 +21,7 @@ Skills call `bin/nw`, a dispatcher over three venvs in `$NORD_WEB_TOOLS`
 (default `~/02_Software/nord-web-tools`):
 
 ```bash
-bin/nw scrape <url> [--stealth] [--out f] [--raw]   # Crawl4AI → markdown
+bin/nw scrape <url> [--stealth] [--no-escalate] [--out f]   # Crawl4AI → markdown; exit 1 = no content
 bin/nw doc    <pdf>  [outdir]                        # MinerU → markdown (GPU)
 bin/nw pixel  <url|pdf|html> [outdir]                # pixelshot → JPEG tiles
 bin/nw doctor                                        # venv health

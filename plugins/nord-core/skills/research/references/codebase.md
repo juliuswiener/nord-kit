@@ -79,9 +79,11 @@ SESSION_ID="research-$(date +%Y%m%d)-$(openssl rand -hex 3)"
 mkdir -p ".nord/research/$SESSION_ID/stages"
 mkdir -p ".nord/research/$SESSION_ID/findings/raw"
 mkdir -p ".nord/research/$SESSION_ID/findings/verified"
+echo "$SESSION_ID"
 ```
 
-Pass `sessionId` to Workflow via `args`.
+Pass the id it prints to Workflow as `args.sessionId`, and type it in place of `<sessionId>` in every command below:
+each call is a new shell, and the variable is empty there.
 
 ---
 
@@ -106,7 +108,7 @@ both states from the result, never from the template:
 
 ```bash
 # Write state.json
-cat > ".nord/research/$SESSION_ID/state.json" << 'EOF'
+cat > ".nord/research/<sessionId>/state.json" << 'EOF'
 {
   "id": "<sessionId>",
   "goal": "<goal>",
@@ -124,9 +126,9 @@ cat > ".nord/research/$SESSION_ID/state.json" << 'EOF'
 EOF
 
 # Write per-stage markdown
-for each stage result: write ".nord/research/$SESSION_ID/stages/stage-<id>.md"
-# Write verified findings: ".nord/research/$SESSION_ID/findings/verified/findings.md"
-# Write report: ".nord/research/$SESSION_ID/report.md"
+for each stage result: write ".nord/research/<sessionId>/stages/stage-<id>.md"
+# Write verified findings: ".nord/research/<sessionId>/findings/verified/findings.md"
+# Write report: ".nord/research/<sessionId>/report.md"
 ```
 
 ### 2. Present Findings

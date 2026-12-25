@@ -79,6 +79,20 @@ const ids = (r) => (r.findings || []).map((f) => f.id).join();
     !/"status": "complete"/.test(state) && /"status": "<complete\|blocked>"/.test(state) && /"verification": \{ "status": "<passed\|failed\|pending>"/.test(state)
       && /`blocked`[^.]*`failed` is not empty/.test(state.replace(/\s+/g, " ")) && /`pending`[^.]*`verification: null`/.test(state.replace(/\s+/g, " ")), [state.slice(0, 300)]);
 
+  // Every call is a new shell: the id has to be typed in, a variable of the block before is empty there.
+  const { spawnSync } = require("child_process");
+  const os = require("os");
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "research-"));
+  const sh = (cmd) => spawnSync("bash", ["-c", cmd], { cwd: tmp, encoding: "utf8", env: { ...process.env, SESSION_ID: "" } });
+  const bash = (from, to) => (/```bash\n([\s\S]*?)\n```/.exec(DOC.slice(DOC.indexOf(from), DOC.indexOf(to))) || [, ""])[1];
+  const made = sh(bash("### 3. Session Directory", "## Workflow Invocation")).stdout.trim();
+  const written = sh(bash("### 1. Write Session State", "### 2. Present Findings").split("\nEOF\n")[0].concat("\nEOF\n").split("<sessionId>").join(made));
+  kase("R9", "codebase.md: the first block prints the id; with it typed in, the write block alone puts state.json into the folder of that session",
+    /^research-\d{8}-[0-9a-f]{6}$/.test(made) && fs.existsSync(path.join(tmp, ".nord/research", made, "stages")) && fs.existsSync(path.join(tmp, ".nord/research", made, "state.json")) && !fs.existsSync(path.join(tmp, ".nord/research/state.json"))
+      && !/\$SESSION_ID/.test(DOC.slice(DOC.indexOf("## Post-Pipeline Steps"))),
+    [`printed: ${JSON.stringify(made)} ; in .nord/research: ${fs.existsSync(path.join(tmp, ".nord/research")) ? fs.readdirSync(path.join(tmp, ".nord/research")) : "(nothing)"} ; ${written.stderr}`]);
+  fs.rmSync(tmp, { recursive: true, force: true });
+
   // ---- Nr. 7: the only way to continue a run is the Workflow tool's resumeFromRunId ----
   // A resume decomposes again and numbers the new stages 1..n, so skipping by old ids dropped new hypotheses.
   const old = await go({}, { resumeStages: [1] });

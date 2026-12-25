@@ -71,9 +71,9 @@ a TUI needs a real terminal — go to rung 1.
 tmux split-window -dv -PF '#{socket_path} #{pane_id}' bash
 
 # 3  the user's server runs, we are outside; the session with the most clients attached, because a forgotten one
-#    is seen by nobody; prints the session name too
+#    is seen by nobody; prints the session name too. The colon: a session named 1 is not window 1
 U=/tmp/tmux-$(id -u)/default
-tmux -S "$U" new-window -adt "$(tmux -S "$U" ls -F '#{session_attached} #{session_name}' | sort -s -k1,1nr | head -1 | cut -d' ' -f2-)" -PF '#{socket_path} #{pane_id} #{session_name}' bash
+tmux -S "$U" new-window -adt "$(tmux -S "$U" ls -F '#{session_attached} #{session_name}' | sort -s -k1,1nr | head -1 | cut -d' ' -f2-):" -PF '#{socket_path} #{pane_id} #{session_name}' bash
 
 # 4  no session of the user, but a GUI — create one AND make it visible
 N=nord-run-$$

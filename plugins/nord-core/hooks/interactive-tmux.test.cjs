@@ -9,7 +9,7 @@ const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 
 if (spawnSync('tmux', ['-V']).status !== 0) {
-  console.log('ok: no tmux here, nothing to check');
+  console.log('skip interactive-tmux: no tmux here, nothing was checked');
   process.exit(0);
 }
 
@@ -74,6 +74,16 @@ try {
     for (let i = 0; i < 50 && user("tmux ls -F '#{session_attached}' | sort -n | tail -1").out !== '1'; i++) spawnSync('sleep', ['0.1']);
     assert.match(agent(rung(3)).out, /%\d+ mensch$/, 'rung 3 opens the window in a session nobody is attached to');
   } finally { human.kill(); }
+
+  // tmux names a session 0, 1, … by itself, and reads a bare number after -t as a window of the session used last.
+  user("tmux new-session -ds 1 'sleep 60'; for s in mensch alt 'aa nord-run-1'; do tmux kill-session -t \"$s\"; done");
+  const one = spawn('tmux', ['-S', socket(userDir), '-C', 'attach', '-t', '1'], { env, stdio: ['pipe', 'ignore', 'ignore'] });
+  try {
+    for (let i = 0; i < 50 && user("tmux ls -F '#{session_attached}'").out !== '1'; i++) spawnSync('sleep', ['0.1']);
+    user("sleep 1.1; tmux new-session -ds other 'sleep 60'; tmux new-window -dt other: 'sleep 60'");
+    assert.strictEqual(user("tmux ls -F '#{session_attached} #{session_name} #{session_windows}'").out, '1 1 1\n0 other 2');
+    assert.match(agent(rung(3)).out, /%\d+ 1$/, 'rung 3 takes the name of a session for the number of a window');
+  } finally { one.kill(); }
 
   // Rung 4 without a terminal program: the session exists, the socket is the one of the agent, and the user is told how to get there.
   const bare = rung(4).replace(/command -v \w+/g, 'false');

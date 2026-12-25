@@ -6,12 +6,10 @@
 
 import * as esbuild from 'esbuild';
 import { mkdir } from 'fs/promises';
+import { fileURLToPath } from 'url';
 
 // Output to bridge/ directory (not gitignored) for plugin distribution
 const outfile = '../bridge/mcp-server.cjs';
-
-// Ensure output directory exists
-await mkdir('../bridge', { recursive: true });
 
 // Preamble: puts the global npm modules on NODE_PATH. The bundle itself needs none of them any more,
 // but the shell tools pass NODE_PATH on, so a node command run in Bash finds what is installed globally.
@@ -28,8 +26,6 @@ try {
   }
 } catch (_e) { /* npm not available - native modules will gracefully degrade */ }
 `;
-
-const watchMode = process.argv.includes('--watch');
 
 const buildConfig = {
   entryPoints: ['src/mcp/standalone-server.ts'],
@@ -60,13 +56,19 @@ const hookBuildConfig = {
   banner: undefined,
 };
 
-if (watchMode) {
-  const ctx = await esbuild.context(buildConfig);
-  await ctx.watch();
-  console.error(`Watching ${outfile}...`);
-} else {
-  await esbuild.build(buildConfig);
-  console.error(`Built ${outfile}`);
-  await esbuild.build(hookBuildConfig);
-  console.error(`Built ${hookBuildConfig.outfile}`);
+/** Both outputs; release.test.mjs builds them in memory and compares. */
+export const configs = [buildConfig, hookBuildConfig];
+
+if (import.meta.main ?? process.argv[1] === fileURLToPath(import.meta.url)) {
+  await mkdir('../bridge', { recursive: true });
+  if (process.argv.includes('--watch')) {
+    const ctx = await esbuild.context(buildConfig);
+    await ctx.watch();
+    console.error(`Watching ${outfile}...`);
+  } else {
+    for (const config of configs) {
+      await esbuild.build(config);
+      console.error(`Built ${config.outfile}`);
+    }
+  }
 }

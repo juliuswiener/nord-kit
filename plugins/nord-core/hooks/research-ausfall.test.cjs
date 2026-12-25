@@ -73,6 +73,12 @@ const ids = (r) => (r.findings || []).map((f) => f.id).join();
   kase("R5", "codebase.md says what to do with `failed` (and that findings without cross-validation are not VERIFIED)",
     /`failed`/.test(DOC) && /NOT RUN/.test(DOC), []);
 
+  // state.json is what `status` and `list` show later: a run with a dead agent must not stand there as complete
+  const state = DOC.slice(DOC.indexOf("### 1. Write Session State"), DOC.indexOf("### 2. Present Findings"));
+  kase("R8", "codebase.md: the state.json template fixes no status; the text says which result gives which",
+    !/"status": "complete"/.test(state) && /"status": "<complete\|blocked>"/.test(state) && /"verification": \{ "status": "<passed\|failed\|pending>"/.test(state)
+      && /`blocked`[^.]*`failed` is not empty/.test(state.replace(/\s+/g, " ")) && /`pending`[^.]*`verification: null`/.test(state.replace(/\s+/g, " ")), [state.slice(0, 300)]);
+
   // ---- Nr. 7: the only way to continue a run is the Workflow tool's resumeFromRunId ----
   // A resume decomposes again and numbers the new stages 1..n, so skipping by old ids dropped new hypotheses.
   const old = await go({}, { resumeStages: [1] });

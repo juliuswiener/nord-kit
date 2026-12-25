@@ -87,7 +87,9 @@ The script returns structured data — **you (the invoking agent) present it**. 
 5. Mention the **dropped** count and offer the kill log on request (don't dump it by default — the point of the red team is that the user reads survivors, not corpses).
 6. Offer the next step: `plan --stage spec` for the chosen direction, or `plan --deep`.
 
-If `survivors` is empty and `unchecked` is too, the red team killed everything: report it honestly and suggest loosening `constraints`, raising `killThreshold`, or reframing `topic` — do not silently soften the verdict.
+If `survivors`, `unchecked` and `dropped` are all empty, no idea was ever judged: `dropped` is empty too because the ideation agents gave nothing. Pass on `note` and `failed`, and run again; do not call it a verdict.
+
+If `survivors` and `unchecked` are empty and `dropped` is not, the red team killed everything: report it honestly and suggest loosening `constraints`, raising `killThreshold`, or reframing `topic` — do not silently soften the verdict.
 
 ## Design rationale
 

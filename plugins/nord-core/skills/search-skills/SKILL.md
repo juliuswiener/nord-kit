@@ -34,14 +34,16 @@ at <https://skills.sh/>.
    - the repo — under 100 stars means read the SKILL.md before installing anything
 5. **Present** name, what it does, install count, source, the exact install command and
    the skills.sh link. The user chooses.
-6. **Install only on an explicit yes.** Run `npx skills add <owner/repo@skill> -g -y`, then lock what landed:
+6. **Install only on an explicit yes.** Look first: `ls -ld -- ~/.claude/skills/<skill>`. Exit 0 = a skill of that name
+   was there before, and `-y` replaces it without a word: say so, name the files of the user in it, and ask again.
+   Run `npx skills add <owner/repo@skill> -g -y`, then lock what landed:
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/skill-lock.cjs" write ~/.claude/skills/<skill> --source "skills.sh:<owner/repo@skill>"`
    and read it back with
    `node "${CLAUDE_PLUGIN_ROOT}/scripts/skill-lock.cjs" verify ~/.claude/skills/<skill>` (both must exit 0).
    The CLI usually leaves `~/.claude/skills/<skill>` as a symlink to a shared copy; the helper follows that
    link and writes the lock beside `skills/`. Say it is available in this session within seconds, no restart needed (if it does not show up: `/reload-skills`).
    If `write` exits 1, it did not lock. The last line of its output names the cause; skip the read-back.
-   - `unsichtbare Zeichen der Klasse SPERRE`: hidden Unicode characters (invisible text a model reads but an editor does not show; the output names file, category and U+XXXX). Resolve the link first (`readlink -f ~/.claude/skills/<skill>`), then delete link and shared copy with `rm -r -- ~/.claude/skills/<skill> <shared copy>`, both paths typed out and without a trailing slash (`guard-rm.py` blocks a path it cannot resolve). Show the findings to the user and report "not installed".
+   - `unsichtbare Zeichen der Klasse SPERRE`: hidden Unicode characters (invisible text a model reads but an editor does not show; the output names file, category and U+XXXX). If the skill was there before, ask before you delete anything: files of the user may go with it. Resolve the link first (`readlink -f ~/.claude/skills/<skill>`), then delete link and shared copy with `rm -r -- ~/.claude/skills/<skill> <shared copy>`, both paths typed out and without a trailing slash (`guard-rm.py` blocks a path it cannot resolve). Show the findings to the user and report "not installed".
    - `Link zeigt aus dem Skill-Ordner`: a link leads out of the skill folder, so the lock would not cover what it points to. Delete nothing, show the line to the user and ask.
 
 ## When nothing fits

@@ -204,6 +204,18 @@ for (const idea of ideaBatches.filter(Boolean).flat()) {
   ideas.push(idea)
 }
 log(`${ideas.length} distinct ideas from ${chosen.length} personas`)
+if (!ideas.length) {
+  return {
+    topic,
+    frame,
+    survivors: [],
+    dropped: [],
+    unchecked: [],
+    failed,
+    coverage: coverage(),
+    note: `There is no idea to judge: ${failed.length} of ${chosen.length} ideation agents gave no answer, the others returned none. The red team did not run.`,
+  }
+}
 
 // ============= PHASE 3+4: ATTACK then DEFEND (pipeline, per idea) =============
 phase('Attack')

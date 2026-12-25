@@ -96,7 +96,13 @@ See `codebase/workflow-invocation.md`.
 
 ### 1. Write Session State
 
-After Workflow returns, persist state before presenting results:
+After Workflow returns, persist state before presenting results. `status` and `list` show this file later, so take
+both states from the result, never from the template:
+
+- `status`: `blocked` when `failed` is not empty (an agent gave no answer), else `complete`. A stage named in `failed`
+  is `failed` in `stages`.
+- `verification.status`: `passed` for the verdict `VERIFIED`, `failed` for `CONFLICTS`, `pending` for
+  `verification: null` (nothing was cross-validated).
 
 ```bash
 # Write state.json
@@ -104,12 +110,12 @@ cat > ".nord/research/$SESSION_ID/state.json" << 'EOF'
 {
   "id": "<sessionId>",
   "goal": "<goal>",
-  "status": "complete",
+  "status": "<complete|blocked>",
   "mode": "standard|auto",
   "iteration": 1,
   "maxIterations": 10,
   "stages": [ ... ],
-  "verification": { "status": "passed|failed", "conflicts": [], "gaps": [] },
+  "verification": { "status": "<passed|failed|pending>", "conflicts": [], "gaps": [] },
   "totalFindings": N,
   "droppedFindings": N,
   "createdAt": "<ISO>",

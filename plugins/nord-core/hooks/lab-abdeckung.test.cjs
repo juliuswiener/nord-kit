@@ -167,7 +167,7 @@ const blocks = (r) => keys(r.cut.map((s) => s.block));
       const l = opts.label;
       labels.push(l);
       const hit = Object.keys(dead).find((p) => l.startsWith(p));
-      if (hit) { if (dead[hit] === "throws") throw new Error("agent died"); return null; }
+      if (hit) { if (dead[hit] === "throws") throw new Error("agent died"); return dead[hit] === "blank" ? { board: [], questions: [] } : null; }
       const r = (/-r(\d)/.exec(l) || [])[1];
       if (l === "frame") return { brief: "b", directions: [], seed_questions: ["q?"] };
       if (l.startsWith("discuss-")) return { new_ideas: [{ title: `idea-${l}`, summary: "s" }], builds: [{ on: `base-${l}`, extension: "more" }], research_requests: ["rr"] };
@@ -203,6 +203,10 @@ const blocks = (r) => keys(r.cut.map((s) => s.block));
     Object.values(fr).every((r) => names(r, "frame") && r.labels.length === 1), fshow(fr));
   const clean = await withDead({});
   kase("F6", "control: a clean run has an empty `failed` and only curated cards", Array.isArray(clean.failed) && clean.failed.length === 0 && clean.board.length === 1, fshow({ clean }));
+  // a curator that answers with an empty board: the ideas of the round and the board before it must not go with it
+  const blank = await withDead({ "weave-r2": "blank" }), blankLast = await withDead({ "weave-r3": "blank" });
+  kase("F8", "a curator that returns an empty board counts as one that gave no answer: the board and the round's ideas stay, failed names it",
+    names(blank, "weave-r2") && blank.plan_brief === "BRIEF" && names(blankLast, "weave-r3") && boardHas(blankLast, "board-r2", "idea-discuss-r3:first-principles", "idea-discuss-r3:cross-pollinator"), fshow({ blank, blankLast }));
   kase("F7", "ideas.md: the 'After the workflow returns' steps name `failed`", /`failed`/.test(after), []);
 
   // ---- A*: the research of every round stays, in the result and in the synthesis ----

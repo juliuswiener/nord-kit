@@ -246,17 +246,17 @@ for (let round = 1; round <= DISCUSS_ROUNDS; round++) {
   // the curator's answer replaces the board, so a card it was not shown whole is put back
   // ponytail: a card cut in the middle and returned under the same title keeps the curator's text, not the old one
   const unseen = board.filter((_, i) => JSON.stringify(board.slice(0, i + 1)).length - 1 > BOARD_CAP)
-  if (curated?.board) {
+  const fresh = [
+    ...valid.flatMap((c) => c.new_ideas || []),
+    ...valid.flatMap((c) => c.builds || []).map((b) => ({ title: `Build on ${b.on}`, summary: b.extension })),
+  ]
+  if (curated?.board?.length) {
     const kept = new Set(curated.board.map(ideaKey))
     board = [...curated.board, ...unseen.filter((c) => !kept.has(ideaKey(c)))]
-  } else if (!curated) {
-    // no curator: this round's ideas and builds go on the board as they are, or they would be lost
-    const lineage = `uncurated: round ${round}, curator gave no answer`
-    board = [
-      ...board,
-      ...valid.flatMap((c) => c.new_ideas || []).map((i) => ({ ...i, lineage })),
-      ...valid.flatMap((c) => c.builds || []).map((b) => ({ title: `Build on ${b.on}`, summary: b.extension, lineage })),
-    ]
+  } else {
+    // no curator, or an empty board from one that had ideas: they go on the board as they are, or they would be lost
+    if (curated && (board.length || fresh.length)) failed.push(`weave-r${round} (empty board)`)
+    board = [...board, ...fresh.map((i) => ({ ...i, lineage: `uncurated: round ${round}, curator gave no board` }))]
   }
   questions = curated?.questions || questions
   if (curated?.round_note) roundNotes.push(`R${round}: ${curated.round_note}`)

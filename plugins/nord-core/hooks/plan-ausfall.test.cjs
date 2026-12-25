@@ -65,6 +65,10 @@ const is = (xs, ...want) => Array.isArray(xs) && [...xs].sort().join() === [...w
   kase("P4", "a drafter dead: the other drafts compete, `failed` names it",
     Object.values(dr).every((r) => !r.threw && r.winningLens === "mvp-first" && is(r.failed, "draft:risk-first")), show(dr));
 
+  const nodraft = await go(Object.fromEntries(LENSES.map((l) => [`draft:${l}`, "null"])));
+  kase("P6", "all drafters dead: the error says that no draft exists, not that the drafts were off-task or the task too narrow",
+    !nodraft.threw && nodraft.labels.length === 3 && /no draft/i.test(nodraft.error) && !/off-task|narrow/i.test(nodraft.error) && nodraft.failed.length === 3, show({ nodraft }));
+
   const prose = DOC.split("```javascript")[0];
   kase("P5", "plan.md says what to do with `failed`, `unjudged` and `draft`", ["`failed`", "`unjudged`", "`draft`"].every((w) => prose.includes(w)), []);
 

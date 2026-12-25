@@ -162,6 +162,15 @@ function observe(run) {
   kase("F7", "no idea survives and a critic was dead: the early result carries `failed` too", /attack:risk/.test(failed(none)), [`failed=${failed(none)}`]);
   kase("F8", "shortlist.md: the 'After the workflow returns' steps name `failed`", /`failed`/.test(AFTER), []);
 
+  // ---- G*: no idea at all is not "every idea was killed": nothing was judged ----
+  const mute = { null: await go({ answer: (l) => l.startsWith("ideate:") ? { value: null } : undefined }), "empty lists": await go({ answer: (l) => l.startsWith("ideate:") ? { value: { ideas: [] } } : undefined }) };
+  kase("G1", "no ideator gave an idea: the note says that nothing was judged and how many gave no answer, not that ideas were killed; no critic starts",
+    Object.values(mute).every((r) => !r.threw && /no idea/i.test(r.out.note) && !/killed|killThreshold/i.test(r.out.note) && !r.labels.some((l) => l.startsWith("attack:")) && r.out.survivors.length === 0 && r.out.coverage)
+      && /2 of 2/.test(mute.null.out.note) && mute.null.out.failed.length === 2 && mute["empty lists"].out.failed.length === 0,
+    Object.entries(mute).map(([k, r]) => `${k}: threw=${r.threw} note=${JSON.stringify(r.out.note)} failed=${failed(r)}`));
+  const end = AFTER.slice(AFTER.indexOf("If `survivors`"));
+  kase("G2", "shortlist.md: 'the red team killed everything' is tied to a kill log that has entries, and an empty one has its own sentence", /`dropped` is not, the red team killed everything/.test(end) && /`dropped` is empty too/.test(end), [end.slice(0, 400)]);
+
   console.log(`${total} cases, ${red} red`);
   process.exit(red ? 1 : 0);
 })().catch((e) => { console.log(`FAIL harness: ${e && e.stack || e}`); process.exit(2); });

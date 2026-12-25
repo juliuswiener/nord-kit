@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 if (spawnSync('tmux', ['-V']).status !== 0) {
   console.log('ok: no tmux here, nothing to check');
@@ -67,10 +67,26 @@ try {
   assert.strictEqual(agent(when).code, 0);
   assert.match(agent(rung(3)).out, new RegExp(`^${socket(userDir)} %\\d+ mensch$`));
 
-  // Rung 4 without a terminal program: the session exists, the socket is the one of the agent.
+  // Somebody sits in `mensch`; `alt` and a forgotten nord-run-1 come first in the alphabet, and nobody sees them.
+  user("tmux new-session -ds alt 'sleep 60'; tmux new-session -ds 'aa nord-run-1' 'sleep 60'");
+  const human = spawn('tmux', ['-S', socket(userDir), '-C', 'attach', '-t', 'mensch'], { env, stdio: ['pipe', 'ignore', 'ignore'] });
+  try {
+    for (let i = 0; i < 50 && user("tmux ls -F '#{session_attached}' | sort -n | tail -1").out !== '1'; i++) spawnSync('sleep', ['0.1']);
+    assert.match(agent(rung(3)).out, /%\d+ mensch$/, 'rung 3 opens the window in a session nobody is attached to');
+  } finally { human.kill(); }
+
+  // Rung 4 without a terminal program: the session exists, the socket is the one of the agent, and the user is told how to get there.
   const bare = rung(4).replace(/command -v \w+/g, 'false');
-  assert.match(agent(bare).out, new RegExp(`^${socket(agentDir)} %\\d+$`));
+  assert.match(agent(bare).out, new RegExp(`^${socket(agentDir)} %\\d+\\ntmux -S ${socket(agentDir)} attach -t nord-run-\\d+$`));
   assert.strictEqual((rung(4).match(/tmux -S "\$S" attach -t "\$N"/g) || []).length, 3);
+
+  // Long output: two runs of one agent, or two agents, never write one file.
+  const long = skill.slice(skill.indexOf('- **Long output.**'), skill.indexOf('- Captured output'));
+  const make = (long.match(/`(mktemp [^`]+)`/) || [])[1];
+  assert.ok(make && /send-keys "<cmd> > <out> 2>&1;/.test(long), 'the text gives no command that makes a file per run');
+  fs.mkdirSync(path.join(dir, 'home/.cache'), { recursive: true });
+  const [out1, out2] = [1, 2].map(() => sh(agentDir, `HOME=${path.join(dir, 'home')}; ${make}`).out);
+  assert.ok(out1 !== out2 && [out1, out2].every(f => f.startsWith(path.join(dir, 'home/.cache/nord')) && fs.existsSync(f)), `${out1} ${out2}`);
   console.log('ok: interactive-tmux');
 } finally {
   for (const folder of [agentDir, userDir]) spawnSync('tmux', ['-S', socket(folder), 'kill-server'], { env });

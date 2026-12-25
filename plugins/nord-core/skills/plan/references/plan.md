@@ -90,6 +90,8 @@ const drafts = await parallel(LENSES.map(l => () =>
     .then(p => ({ lens:l.key, plan:p }))))
 const valid = drafts.filter(Boolean).filter(d => d.plan)
 
+if (!valid.length) return { error: 'no draft: none of the planners gave an answer, so nothing was judged; run again', unjudged: [], failed, ranked: [] }
+
 const judged = await parallel(valid.map(d => () =>
   ask(`TASK (the ONLY thing that counts as on-task): ${task}\n\nStep 1 — BINARY GATE: does this plan address THE TASK above, or did it drift onto a different repo concern (a dirty-tree change, a recently-touched file, a salient artifact)? Set onTask=false if it addresses anything other than the task. An off-task plan is worthless no matter how good.\nStep 2 — only if on-task, score quality 0-10.\nStep 3 — score complexityFit 0-10: is this the right AMOUNT of machinery for THIS problem, or does it build for a scale, a generality or a failure mode nobody asked for? Ask what a version reaching 90% of the value at 10% of the complexity would look like, and score against THAT, not against an ideal system.\nPlan (${d.lens}): restatement="${d.plan.taskRestatement}" | ${JSON.stringify(d.plan)}`,
         { label:`judge:${d.lens}`, phase:'Judge', schema:SCORE_SCHEMA })

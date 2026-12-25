@@ -344,8 +344,10 @@ echo '{}'
     refs.every(reach) && wants.every(([l, n]) => refs.some((r) => r.label === l && r.name === n)),
     [...refs.filter((r) => !reach(r)).map((r) => `out of reach: ${r.label} ${r.name}`), ...wants.filter(([l, n]) => !refs.some((r) => r.label === l && r.name === n)).map(([l, n]) => `not named: ${l} ${n}`)]);
 
-  // N14..N16: security-lane.md
-  const hunt = (d) => { const b = block(item(section(LANE, "1. **Git-history", "\n2. **")), "bash"); return b === "" ? { code: null, out: "", err: "no ```bash block in item 1" } : sh(b, d, { LANG: "C.UTF-8", LC_ALL: "C.UTF-8" }); };
+  // N14..N16: security-lane.md. The agent does not sit in the tree under review: every command names it.
+  const elsewhere = path.join(TMP, "else where"); fs.mkdirSync(elsewhere);
+  sh("git init -q", elsewhere);
+  const hunt = (d) => { const b = block(item(section(LANE, "1. **Git-history", "\n2. **")), "bash"); return b === "" ? { code: null, out: "", err: "no ```bash block in item 1" } : sh(b.split("<path>").join(d), elsewhere, { LANG: "C.UTF-8", LC_ALL: "C.UTF-8" }); };
   const KEY = `AKIA${"Q".repeat(16)}`; // built here, so that no scanner takes this file for a leak
   const PEM = `-----BEGIN OPENSSH PRIVATE ${"KEY"}-----`;
   const vault = repo("secrets", `git checkout -qb side && echo 'id = "${KEY}"' > a.cfg && git add a.cfg && git commit -qm in && git rm -q a.cfg && git commit -qm out
@@ -362,8 +364,12 @@ echo '{}'
   const now = block(item(section(LANE, "2. **Current-code", "\n3. **")), "bash");
   put(path.join(TMP, "tree2/src/a.cfg"), `id = "${KEY}"\n${PEM}\n`);
   put(path.join(TMP, "tree2/node_modules/x/b.cfg"), `id = "${KEY}"\n`);
-  const cur = sh(now, path.join(TMP, "tree2"));
+  const cur = sh(now.split("<path>").join(path.join(TMP, "tree2")), elsewhere);
   kase("N15", "security-lane.md: the search in the current code finds both kinds of key and leaves node_modules out", now !== "" && lines(cur.out).length === 2 && cur.out.includes(KEY) && cur.out.includes(PEM), [JSON.stringify(cur)]);
+  const lanePrompts = prompts.filter((x) => x.label.startsWith("find:"));
+  kase("N23", "audit.workflow.js: every lane is told to name the tree under review in each command, because it does not sit in it; security-lane.md does so for ast-grep and the audit tools",
+    lanePrompts.length > 12 && lanePrompts.every((x) => x.p.includes("git -C '/no/such/repo'") && x.p.includes("cd '/no/such/repo' && ")) && /ast-grep run [^`]*'<path>'`/.test(LANE) && /`cd '<path>' && npm audit`/.test(LANE),
+    lanePrompts.filter((x) => !x.p.includes("git -C '/no/such/repo'")).map((x) => x.label));
   const inject = section(LANE, "3. **Structural", "4. **");
   if (spawnSync("ast-grep", ["--version"]).status !== 0) { skipped++; console.log("skip N16 ast-grep is not installed"); } else {
     const probe = ['cp.exec("ls " + dir);', "exec(`ls ${dir}`);", 'db.query("SELECT " + id);', "db.query(`SELECT ${id}`, cb);", "query(sql + id);", "el.innerHTML = name;"];
@@ -396,6 +402,23 @@ echo '{}'
     .flatMap((x) => fs.readFileSync(x, "utf8").split("\n").filter((l) => /--fix\b/.test(l.replace(/eslint --fix/g, ""))).map((l) => `${path.relative(ROOT, x)}: ${l.slice(0, 160)}`));
   kase("N21", "review is read-only: no text of the skill, the router or the README offers a --fix", fixes.length === 0, fixes);
   kase("N22", "spec-template.md has a place for the `pending approval` that spec.md Phase 5 asks for", /^- .*pending approval/m.test(read("plan/references/spec/spec-template.md")) && /Mark spec `pending approval`/.test(read("plan/references/spec.md")));
+
+  // I1..I2: the skills that install a skill. A folder that was there before may hold files of the user.
+  const probe = path.join(TMP, "skills-home");
+  put(path.join(probe, ".claude/skills/mine/notes.md"), "mine\n");
+  fs.symlinkSync("../../gone", path.join(probe, ".claude/skills/dangling"));
+  for (const [id, name, ph, before] of [["I1", "install-skill", "<skill-dir>", "- Write `SKILL.md`"], ["I2", "search-skills", "<skill>", "Run `npx skills add"]]) {
+    const t = read(`${name}/SKILL.md`);
+    const look = (/`(ls -ld -- [^`]+)`/.exec(t) || [, ""])[1];
+    const there = (x) => sh(look.split(ph).join(ph === "<skill>" ? x : `~/.claude/skills/${x}`), TMP, { HOME: probe }).code;
+    const del = flat(section(t, "- `unsichtbare Zeichen der Klasse SPERRE`", "\n     - ") || section(t, "- `unsichtbare Zeichen der Klasse SPERRE`", "\n   - "));
+    kase(id, `${name}: looks whether the skill is there before it writes; hidden characters found in one that was there: asks before it deletes`,
+      look !== "" && t.indexOf(look) < t.indexOf(before) && there("mine") === 0 && there("dangling") === 0 && there("new") !== 0
+        && /was there before/i.test(del) && /\bask\b/i.test(del.slice(0, del.indexOf("rm -r"))),
+      [`command: ${look || "(none)"}`, del.slice(0, 400)]);
+  }
+  const fromPlan = flat(section(read("implement/SKILL.md"), "## B0b.", "\n## B1."));
+  kase("B1", "implement/SKILL.md --from plan: another session's loop stops the start here too, before prd.json is written", /\*\*Another session's loop first\*\*/.test(fromPlan) && fromPlan.indexOf("Another session's loop first") < fromPlan.indexOf("turn each of its steps"), [fromPlan]);
 
   console.log(`${total} cases, ${red} red, ${skipped} skipped`);
   fs.rmSync(TMP, { recursive: true, force: true });

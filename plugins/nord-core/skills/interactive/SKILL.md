@@ -20,7 +20,7 @@ require a secret to travel through your context, stop and hand the whole command
 | **0** | the command is `sudo <something>` **and** a GUI is present | `sudo -A` with a password dialog that names the reason and the command. **No terminal, no tmux**, and stdout/stderr come back to you normally |
 | 1 | `$TMUX` is set — you are inside the user's tmux | split a pane in their current window |
 | 2 | `$HERDR_PANE_ID` is set | a herdr pane |
-| 3 | `tmux -S /tmp/tmux-$(id -u)/default ls` lists a session — the user's own server; a plain `tmux ls` may show only sessions of agents, which nobody sees | new window in the first session, and say which |
+| 3 | `tmux -S /tmp/tmux-$(id -u)/default ls` lists a session — the user's own server; a plain `tmux ls` may show only sessions of agents, which nobody sees | new window in the session somebody is attached to, else in the first one, and say which |
 | 4 | none of the above, but `$DISPLAY` or `$WAYLAND_DISPLAY` is set | create a detached tmux session **and spawn a terminal attached to it**, so it appears on screen |
 | 5 | no GUI at all (headless, ssh without X) | detached tmux session; tell the user the attach command it prints |
 
@@ -70,9 +70,10 @@ a TUI needs a real terminal — go to rung 1.
 # 1  inside tmux
 tmux split-window -dv -PF '#{socket_path} #{pane_id}' bash
 
-# 3  the user's server runs, we are outside; prints the session name too
+# 3  the user's server runs, we are outside; the session with the most clients attached, because a forgotten one
+#    is seen by nobody; prints the session name too
 U=/tmp/tmux-$(id -u)/default
-tmux -S "$U" new-window -adt "$(tmux -S "$U" ls -F '#{session_name}' | head -1)" -PF '#{socket_path} #{pane_id} #{session_name}' bash
+tmux -S "$U" new-window -adt "$(tmux -S "$U" ls -F '#{session_attached} #{session_name}' | sort -s -k1,1nr | head -1 | cut -d' ' -f2-)" -PF '#{socket_path} #{pane_id} #{session_name}' bash
 
 # 4  no session of the user, but a GUI — create one AND make it visible
 N=nord-run-$$
@@ -81,6 +82,7 @@ S=$(tmux display-message -pt "$N" '#{socket_path}')
 if   command -v kitty     >/dev/null; then kitty --detach -e tmux -S "$S" attach -t "$N"
 elif command -v alacritty >/dev/null; then setsid -f alacritty -e tmux -S "$S" attach -t "$N"
 elif command -v xterm     >/dev/null; then setsid -f xterm -e tmux -S "$S" attach -t "$N"
+else tmux display-message -pt "$N" 'tmux -S #{socket_path} attach -t #{session_name}'  # no window: the user types this
 fi
 
 # 5  headless — same session, no window; prints the command the user has to type
@@ -130,9 +132,10 @@ tmux -S <socket> capture-pane -pt '<pane>' -S -100 | grep -oE 'NORD_RC_<n>=[0-9]
 ## Notes
 
 - **Long output.** `capture-pane` sees only the last ~100 scrollback lines — fine for
-  prompts and short results, lossy beyond that. Redirect inside the pane and read the file
-  after the marker: `send-keys "<cmd> > ~/.cache/nord-run-out.txt 2>&1; echo NORD_RC_<n>=\$?"`,
-  then read that file. Only the prompt needs the TTY; the output does not. Rung 0 has no
+  prompts and short results, lossy beyond that. Make a file for this run with
+  `mktemp ~/.cache/nord-run-XXXXXX` and type the path it prints in place of `<out>`: a name that two agents share
+  shows one the output of the other. Redirect inside the pane: `send-keys "<cmd> > <out> 2>&1; echo NORD_RC_<n>=\$?"`,
+  and read that file after the marker. Only the prompt needs the TTY; the output does not. Rung 0 has no
   such limit.
 - Captured output contains no secrets — password input is not echoed.
 - Several privileged steps? One pane running the whole sequence beats N panes: sudo caches

@@ -21,12 +21,12 @@ tools are absent, say so and stop — do not fabricate results.
 3. **Retrieve** — on user pick: `get_skill({ id })` → metadata + all file contents.
 4. **Install** — choose scope deliberately:
    - project → `.claude/skills/{slug}/` · global → `~/.claude/skills/{slug}/`
-   - If `{slug}/` already exists, confirm overwrite — never clobber silently.
+   - Look first: `ls -ld -- <skill-dir>`. Exit 0 = it was there before, and it may hold the user's own files: list them, say that you would write over it, and wait for a yes. Remember it for the case below.
    - **Show before writing:** print the path and the full content of every file that is not Markdown (`*.md`) and of everything under `scripts/`, then wait for the user's explicit "ja" (or "yes"). No answer, no write.
    - Write `SKILL.md` + every accompanying file to the chosen dir.
    - Lock it: `node "${CLAUDE_PLUGIN_ROOT}/scripts/skill-lock.cjs" write <skill-dir> --source "prompts.chat:<id>"` (`<skill-dir>` = the dir just written; must exit 0). The lock records a hash per file, so a later change is reported at session start.
    - If `write` exits 1, it did not lock. The last line of its output names the cause; do not continue to step 5.
-     - `unsichtbare Zeichen der Klasse SPERRE`: hidden Unicode characters (invisible text a model reads but an editor does not show; the output names file, category and U+XXXX). Delete the folder you just wrote with `rm -r -- <skill-dir>`, the path typed out (`guard-rm.py` blocks a path it cannot resolve), show the findings to the user and report "not installed".
+     - `unsichtbare Zeichen der Klasse SPERRE`: hidden Unicode characters (invisible text a model reads but an editor does not show; the output names file, category and U+XXXX). If the folder was there before, ask before you delete it: the user's own files go with it. If you created it, delete it. The command is `rm -r -- <skill-dir>`, the path typed out (`guard-rm.py` blocks a path it cannot resolve). Show the findings to the user and report "not installed".
      - `Link zeigt aus dem Skill-Ordner`: a link leads out of the skill folder, so the lock would not cover what it points to. Delete nothing, show the line to the user and ask.
 5. **Verify** — read back `SKILL.md`, confirm frontmatter intact, state what it does + when it triggers.
    Then `node "${CLAUDE_PLUGIN_ROOT}/scripts/skill-lock.cjs" verify <skill-dir>` must exit 0.

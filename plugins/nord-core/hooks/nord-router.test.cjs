@@ -84,6 +84,13 @@ for (const tag of ["PLAN", "RESEARCH"]) {
   check(`fallback: the ${tag} line names the token cost`, fallback.split("\n").some((l) => l.startsWith(`${tag}:`) && COST.test(l)));
 }
 
+// review --deep: a verifier sees every finding of a diff, but only the high and critical ones of a repo (review/SKILL.md).
+for (const [role, text] of [["worker", worker], ["instructor", instructor], ["fallback", fallback]]) {
+  const line = text.split("\n").find((l) => l.startsWith("| **Review**") || l.startsWith("REVIEW:")) || "";
+  const deep = line.slice(line.indexOf("--deep"));
+  check(`${role}: --deep does not promise a verifier for every finding of a repo`, line !== "" && /every finding for `?diff/.test(deep) && /high and critical[^)]*`?repo/.test(deep));
+}
+
 // A fork replays its parent's transcript, which already holds the router: say nothing twice.
 check("fork start: no output", render({}, { source: "fork" }) === "");
 for (const source of ["startup", "resume", "clear", "compact"]) {

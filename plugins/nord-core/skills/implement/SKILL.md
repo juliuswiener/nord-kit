@@ -239,7 +239,8 @@ The hook is name-agnostic by construction: it finds state files by suffix
 ## B0b. Decompose from a plan — `--from plan`
 
 A plan document is too vague to gate directly, so the split is delegated rather than
-invented: invoke `plan`, or read the plan you were handed, then turn each of its steps
+invented. **Another session's loop first**: the check at the start of B0 holds here too, before you write
+either file. Then invoke `plan`, or read the plan you were handed, then turn each of its steps
 into a story with a deterministic gate — verifying each gate is runnable exactly as in B0.
 From there it is `--from goal`: same prd.json, same drive loop, same completion rule. The
 only difference is who produced the split.

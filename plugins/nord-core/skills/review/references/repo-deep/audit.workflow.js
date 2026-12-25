@@ -318,6 +318,7 @@ ${JSON.stringify(vitals.intent ?? {}, null, 2)}
 
 ## Operating rules
 - Use Read for files, Grep for symbols/patterns, Bash for read-only commands (git log, language-specific audit tools).
+- You do not sit in that codebase. Name it in every command: \`git -C '${path}' …\`, \`grep … '${path}'\`, \`cd '${path}' && <audit tool>\`, and as the path of every Grep. A search of another tree finds nothing and looks like a clean result.
 - Quote evidence in findings (file path + line range + a short snippet or command output).
 - Cap output to ${maxFindingsPerLane} findings. If you find more, keep the highest-severity / highest-impact and list what you dropped in 'skipped'.
 - Severity rubric:

@@ -21864,7 +21864,7 @@ function sizeFromEnv(name, fallback) {
   limitNotices.push(`[memory limit: ${name}=${value} is no size systemd knows (write 8G, not 8GB); ${fallback} holds]`);
   return fallback;
 }
-var SCOPE_START_MS = 1e3;
+var SCOPE_START_MS = 3e3;
 var SCOPE_RETRY_MS = 6e4;
 var scopeRetryAt = 0;
 var scopeWorks = true;

@@ -193,8 +193,11 @@ function sizeFromEnv(name: string, fallback: string): string {
   return fallback;
 }
 
-/** How long a scope may take to start, and how long no command tries again after one did not. */
-const SCOPE_START_MS = 1000;
+/**
+ * How long a scope may take to start, and how long no command tries again after one did not. A healthy manager
+ * needed up to 0.6 s on the loaded machine (2026-12-25), and giving up too early costs the limit for a minute.
+ */
+const SCOPE_START_MS = 3000;
 const SCOPE_RETRY_MS = 60_000;
 let scopeRetryAt = 0;
 let scopeWorks = true;

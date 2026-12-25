@@ -133,13 +133,13 @@ shift
 exec "$@"
 `, { mode: 0o755 });
 // Once the file `later` exists, the server's clock is 61 s ahead: that is how a test waits for the next try.
-// While `stall` exists, the server is busy for 1.2 s right after it started systemd-run.
+// While `stall` exists, the server is busy for 3.2 s right after it started systemd-run.
 const clock = join(stub, 'clock.cjs');
 writeFileSync(clock, `const { existsSync } = require('node:fs');
 const now = Date.now; Date.now = () => now() + (existsSync('${later}') ? 61_000 : 0);
 const cp = require('node:child_process'); const { spawn } = cp;
 cp.spawn = (file, ...rest) => {
-  if (file === 'systemd-run' && existsSync('${stall}')) setImmediate(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1200));
+  if (file === 'systemd-run' && existsSync('${stall}')) setImmediate(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 3200));
   return spawn(file, ...rest);
 };`);
 const stubEnv = { ...env, PATH: stub + delimiter + env.PATH, NODE_OPTIONS: `--require ${clock}` };
@@ -241,7 +241,7 @@ try {
     await sleep(100);
     const list = await timed(rpc('tools/list', {}));
     const one = await first;
-    check('F1 the first command runs, once, after a short wait', ranOnce(one.text) && one.ms < 3000, JSON.stringify(one));
+    check('F1 the first command runs, once, after a short wait', ranOnce(one.text) && one.ms < 4800, JSON.stringify(one));
     check('F2 and says that there is no limit', notices(one.text).length === 1 && /off/.test(notices(one.text)[0]), one.text);
     check('F3 the server answers other calls meanwhile', list.ms < 700, `${list.ms} ms`);
     const two = await timed(bash(once));
@@ -256,7 +256,7 @@ try {
     // The manager can stop answering between two commands: a start that worked says nothing about the next one.
     writeFileSync(mode, 'hang'); // not setMode(): the clock must not go back
     const lost = await timed(bash(once));
-    check('F8 a start that hangs after good ones is given up too', ranOnce(lost.text) && lost.ms < 3000 && /off/.test(notices(lost.text).join()), JSON.stringify(lost));
+    check('F8 a start that hangs after good ones is given up too', ranOnce(lost.text) && lost.ms < 4800 && /off/.test(notices(lost.text).join()), JSON.stringify(lost));
   });
 
   // The rest of the start: what is refused, what a job's log holds, what a cancel and a bad directory do.
@@ -277,7 +277,7 @@ try {
   setMode('hang');
   await withServer(root, stubEnv, async ({ bash, cancelled }) => {
     await cancelled('echo ran > cancelled', 300);
-    await sleep(2000);
+    await sleep(4000);
     check('F11 a call cancelled while its scope starts does not run', !existsSync(join(root, 'cancelled')), 'it ran');
     const next = await bash(once);
     check('F12 the server answers the next call', ranOnce(next), next);

@@ -12,11 +12,11 @@ content never leaves the device. This is the default reader for normal web pages
 Tool entrypoint (dispatcher over the local venv):
 
 ```bash
-bash "$CLAUDE_PLUGIN_ROOT/bin/nw" scrape <url>             # plain → auto-escalates to stealth if blocked
-bash "$CLAUDE_PLUGIN_ROOT/bin/nw" scrape <url> --stealth   # force stealth (skip plain): known anti-bot/login
-bash "$CLAUDE_PLUGIN_ROOT/bin/nw" scrape <url> --no-escalate  # plain only, never retry stealth
-bash "$CLAUDE_PLUGIN_ROOT/bin/nw" scrape <url> --out page.md   # write to file instead of stdout
-bash "$CLAUDE_PLUGIN_ROOT/bin/nw" scrape <url> --raw       # full markdown (default = pruned main content)
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url>             # plain → auto-escalates to stealth if blocked
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url> --stealth   # force stealth (skip plain): known anti-bot/login
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url> --no-escalate  # plain only, never retry stealth
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url> --out page.md   # write to file instead of stdout
+bash "${CLAUDE_PLUGIN_ROOT}/bin/nw" scrape <url> --raw       # full markdown (default = pruned main content)
 ```
 
 ## Escalation ladder (auto — cheapest rung that works)
@@ -43,12 +43,12 @@ use `--no-escalate` to forbid the stealth retry. Never start at Firecrawl prophy
   any external scrape API are forbidden for these — the whole point of the local stack.
 - **Parallelize multiple URLs.** One `nw scrape` per URL, fired together — not a sequential loop.
 - **Still empty after auto-escalation?** Don't return a bot wall as if it were content — say it was
-  blocked, then (non-sensitive only) consider Firecrawl, or read-router → pixel-read.
-- **Markdown is cheap; keep it.** Don't screenshot a page that scraped fine. Pixel-read is for
-  layout-bound content only (see pixel-read).
+  blocked, then (non-sensitive only) consider Firecrawl, or read-router → visual-read.
+- **Markdown is cheap; keep it.** Don't screenshot a page that scraped fine. Visual-read is for
+  layout-bound content only (see visual-read).
 
 ## When NOT to use
 
-- PDF / Office / scanned document → **doc-extract** (MinerU).
-- Chart / infographic / form where layout is the meaning → **pixel-read**.
+- PDF / Office / scanned document → **pdf-extract** (MinerU).
+- Chart / infographic / form where layout is the meaning → **visual-read**.
 - You don't have the URL yet → **`research --web`** / exa search first.

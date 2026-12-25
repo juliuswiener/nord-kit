@@ -1,6 +1,6 @@
 ---
 name: read-router
-description: "Pick the right web-data READ paradigm per URL or file before fetching — never default to one tool for everything. Triggers on: 'scrape this', 'read this page/PDF', 'extract from <url>', 'get the data from', 'pull this document', 'what does this site say', or any time content must be pulled from a web URL or a document file. Routes to web-scrape (HTML→markdown, local), doc-extract (PDF/Office→markdown, local GPU), pixel-read (visual/layout→images), or search (`research --web` / exa) when the URL is unknown. Local-first and data-sovereign by default."
+description: "Pick the right web-data READ paradigm per URL or file before fetching — never default to one tool for everything. Triggers on: 'scrape this', 'read this page/PDF', 'extract from <url>', 'get the data from', 'pull this document', 'what does this site say', or any time content must be pulled from a web URL or a document file. Routes to web-scrape (HTML→markdown, local), pdf-extract (PDF/Office→markdown, local GPU), visual-read (visual/layout→images), or search (`research --web` / exa) when the URL is unknown. Local-first and data-sovereign by default."
 argument-hint: "<url | file | intent>"
 ---
 
@@ -24,13 +24,13 @@ INPUT
   │     → search first: `research --web` or exa (mcp). Then re-enter with the URLs.
   │
   ├─ Document file (PDF / Office / scanned)?
-  │     ├─ mostly text + tables        → doc-extract   (MinerU → markdown, CHEAP)
-  │     └─ layout carries meaning       → pixel-read    (charts/forms/scans, images, costly)
+  │     ├─ mostly text + tables        → pdf-extract   (MinerU → markdown, CHEAP)
+  │     └─ layout carries meaning       → visual-read   (charts/forms/scans, images, costly)
   │
   ├─ Web page (URL)?
   │     ├─ normal page                  → web-scrape           (Crawl4AI local, free)
   │     ├─ anti-bot / login / heavy JS  → web-scrape --stealth (on-device stealth)
-  │     └─ layout/chart IS the content  → pixel-read           (render to image)
+  │     └─ layout/chart IS the content  → visual-read          (render to image)
   │
   └─ Social platform (X / Reddit / YT / GitHub thread)?
         → native tools / WebFetch. (No bulk social-scraper wired; ToS-gray, out of scope.)
@@ -38,18 +38,18 @@ INPUT
 
 ## Cost order — prefer the cheapest reader that captures the information
 
-1. **Text markdown** (web-scrape, doc-extract) — cheapest. Default for prose, articles, docs, tables.
+1. **Text markdown** (web-scrape, pdf-extract) — cheapest. Default for prose, articles, docs, tables.
 2. **Stealth text** (web-scrape --stealth) — same token cost, slower; only when the normal fetch is blocked/empty.
-3. **Pixel** (pixel-read) — many× the tokens. ONLY when the layout itself is the information:
+3. **Pixel** (visual-read) — many× the tokens. ONLY when the layout itself is the information:
    charts, infographics, scanned forms, complex tables that linearize wrong, visual diffs.
 
-Rule: never reach for pixel-read because text *might* be incomplete. Try text first; escalate to
+Rule: never reach for visual-read because text *might* be incomplete. Try text first; escalate to
 pixel only when the text result is demonstrably missing layout-bound meaning.
 
 ## Sovereignty rule (load-bearing)
 
 For sensitive material (legal, tax, client, internal): query and content **must not leave the
-device**. Use only the local readers — web-scrape (incl. --stealth) and doc-extract run fully
+device**. Use only the local readers — web-scrape (incl. --stealth) and pdf-extract run fully
 on-device. Do NOT route sensitive inputs to any external scrape/search API. If discovery needs
 an API for sensitive work, prefer an EU-resident one and flag it to the user first.
 
@@ -69,8 +69,8 @@ reader "just in case". Naming the reader up front is the whole point of this rou
 A one-line routing decision per input, then the actual handoff call(s), e.g.:
 
 ```
-report.pdf       → doc-extract   (text+tables)
-dashboard.png    → pixel-read    (chart layout)
+report.pdf       → pdf-extract   (text+tables)
+dashboard.png    → visual-read   (chart layout)
 https://news/... → web-scrape    (normal article)
 https://portal/  → web-scrape --stealth (login wall)
 ```

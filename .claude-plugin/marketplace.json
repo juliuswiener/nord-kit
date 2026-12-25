@@ -47,7 +47,7 @@
     },
     {
       "name": "nord-web",
-      "description": "nord web-data layer: read-router (paradigm per URL/file), web-scrape (Crawl4AI local+stealth), doc-extract (MinerU ROCm), pixel-read (pixelrag visual). Local-first, data-sovereign.",
+      "description": "nord web-data layer: read-router (paradigm per URL/file), web-scrape (Crawl4AI local+stealth), pdf-extract (MinerU ROCm), visual-read (pixelrag visual). Local-first, data-sovereign.",
       "version": "0.2.0",
       "source": "./plugins/nord-web",
       "category": "productivity",

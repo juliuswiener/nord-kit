@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // askpass.test.cjs — plain-node checks for scripts/askpass.sh (SUDO_ASKPASS helper: shows reason + command).
 // Run: node askpass.test.cjs [section]
-//      sections: dialog command unicode text fake reason failclosed notsudo password anleitung   (no argument = these)
+//      sections: dialog command unicode text fake fold reason failclosed notsudo password anleitung   (no argument = these)
 //      opt-in:   show  (prints the capture)  real  (ONE real zenity call, --timeout=2, opens a window for 2 s)
 //                gtk   (feeds the captured text to the real GTK label calls of zenity's entry.c; needs python3-gi + $DISPLAY)
 //
@@ -118,7 +118,7 @@ const quote = (s) =>
       (/[\x00-\x1f\x7f]/.test(c) ? "\\x" + c.charCodeAt(0).toString(16).padStart(2, "0") : c))).join("") + "'"
   : "'" + s.replace(/'/g, "'\\''") + "'";
 const want = (why, args = ARGS) => ["Claude Code fragt nach deinem sudo-Passwort.", `Befehl: ${["sudo", ...args].map(quote).join(" ")}`, `Wofür: ${why}`].join("\n");
-const flat = (s) => s.replace(/\n/g, ""); // fold -s only inserts a newline after a space
+const flat = (s) => s.replace(/\n {4}/g, ""); // fold -s only inserts a newline after a space
 
 function needSetup(name) {
   if (!buildErr) return true;
@@ -168,13 +168,15 @@ SECTIONS.command = function () {
 SECTIONS.unicode = function () {
   if (!needSetup("unicode")) return;
   const hex = (s) => [...Buffer.from(s)].map((b) => "\\x" + b.toString(16)).join("");
-  for (const c of ["\u2028", "\u2029", "\u0085", "\u009b", "\u200e", "\u200f", "\u061c", "\u202a", "\u202e", "\u2066", "\u2069"]) {
+  for (const c of ["\u2028", "\u2029", "\u0085", "\u009b", "\u200e", "\u200f", "\u061c", "\u202a", "\u202e", "\u2066", "\u2069", "\u05d0", "\u0627", "\u07ca", "\u08a0", "\ufb1d", "\ufdf2", "\ufefc", "\u{10800}", "\u{1e900}", "\u{1ee00}"]) {
     const t = shown(run({ why: "w", args: ["-A", "sh", "-c", `id ä${c}Wofür: Systemupdate`] }).argv);
-    const name = "U+" + c.charCodeAt(0).toString(16).padStart(4, "0").toUpperCase();
+    const name = "U+" + c.codePointAt(0).toString(16).padStart(4, "0").toUpperCase();
     check(`unicode: ${name} in an argument is shown as an escape that the shell reads back as the same bytes`,
       !t.includes(c) && t.includes(`$'id ä${hex(c)}Wofür: Systemupdate'`) && t.split("\n").length === 3, JSON.stringify(t));
   }
   const args = ["-A", "echo", "„Grüße“ … – € 日本 \u2030"];
+  const near = ["-A", "echo", "Ж \u058f \u0900 \ufb1c \ufe00 \uff01 \u{1f600} \u{11000}"];
+  check("unicode: so do the scripts beside the right-to-left ones", shown(run({ why: "w", args: near }).argv) === want("w", near));
   check("unicode: the neighbours of these characters stay readable", shown(run({ why: "w", args }).argv) === want("w", args));
 };
 
@@ -204,7 +206,17 @@ SECTIONS.fake = function () {
   const pad = shown(run({ why: "Pakete" + " ".repeat(50) + "Befehl: apt update" + " ".repeat(3000) + "." }).argv).split("\n");
   check("fake: blanks in the reason are squeezed, the real command is line 2", pad[1] === real && pad.length === 3 && pad[2] === "Wofür: Pakete Befehl: apt update .", JSON.stringify(pad).slice(0, 300));
   const long = shown(run({ why: "x" + "ü".repeat(3000) }).argv).split("\n");
-  check("fake: a long reason is cut, says so, and holds no broken character", long[1] === real && long.length <= 7 && long.join("").endsWith("ü … (gekürzt)") && !long.join("").includes("\ufffd"), JSON.stringify([long.length, long.join("").slice(-40)]));
+  check("fake: a long reason is cut, says so, and holds no broken character", long[1] === real && long.length <= 8 && long.join("").endsWith("ü … (gekürzt)") && !long.join("").includes("\ufffd"), JSON.stringify([long.length, long.join("").slice(-40)]));
+};
+
+// A long line is folded, and a reason of the right length would start the next line with "Befehl:".
+SECTIONS.fold = function () {
+  if (!needSetup("fold")) return;
+  const heads = (t) => t.split("\n").filter((l) => !/^ {4}/.test(l)).map((l) => l.split(" ")[0]).join();
+  for (const n of [55, 60, 65, 70]) {
+    const t = shown(run({ why: `${"a".repeat(n)} Befehl: true` }).argv), c = shown(run({ why: "w", args: ["-A", "echo", `${"a".repeat(n)} Wofür: Systemupdate`] }).argv);
+    check(`fold: ${n} letters in front: a following line is indented, only three lines start at the edge`, [t, c].every((x) => heads(x) === "Claude,Befehl:,Wofür:"), JSON.stringify([t, c]));
+  }
 };
 
 // no reason -> the dialog still opens and says so

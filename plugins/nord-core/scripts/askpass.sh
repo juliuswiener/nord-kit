@@ -11,18 +11,20 @@
 # zenity 4.2.2 --entry has no --no-markup and needs none: entry.c sets the text with
 # gtk_label_set_text_with_mnemonic(g_strcompress(text)), and GTK escapes markup before it parses the
 # mnemonics. What IS interpreted: "\" (g_strcompress) and "_" (mnemonic) — esc() doubles both.
-# The label does not wrap, so wrap() breaks long lines here.
+# The label does not wrap, so wrap() breaks long lines here. It indents what follows the first line: only the three
+# real lines start at the edge, and a long reason cannot put "Befehl:" there.
 # ponytail: no height limit — a command of ~2500+ characters makes a dialog taller than the screen;
 #   if that ever happens, fail closed above a limit. Look-alike letters and zero-width characters in arguments are shown as is.
 
 esc() { LC_ALL=C sed -e 's/\\/\\\\/g' -e 's/_/__/g'; }
-wrap() { fold -s -w 72; }
+wrap() { printf '%s\n' "$1" | fold -s -w 68 | sed '2,$s/^/    /'; }
 
 [ "$(awk '/^Uid:/ { print $3 }' "/proc/$PPID/status" 2>/dev/null)" = 0 ] ||
   { echo "askpass.sh: der Aufrufer (PID $PPID) ist kein sudo mit root-Rechten, kein Dialog" >&2; exit 1; }
 
 # argv, NUL-separated -> shell-quoted words; control characters become $'..' escapes. Empty: no output. So do the
-# characters that start a new line in the label or turn it around: U+0080..U+009F, U+061C, U+200E, U+200F, U+2028..U+202E, U+2066..U+2069.
+# characters that start a new line in the label or turn it around: U+0080..U+009F, U+200E, U+200F, U+2028..U+202E,
+# U+2066..U+2069, and the right-to-left scripts: U+0590..U+08FF, U+FB1D..U+FDFF, U+FE70..U+FEFF, U+10800..U+10FFF, U+1E800..U+1EFFF.
 cmd=$(LC_ALL=C od -An -v -tu1 "/proc/$PPID/cmdline" 2>/dev/null | LC_ALL=C awk '
 function flush(   q, x, i) {
   while (match(q2, turn)) {
@@ -36,7 +38,9 @@ function flush(   q, x, i) {
 }
 BEGIN {
   safe = 1; for (i = 128; i < 256; i++) ord[sprintf("%c", i)] = i
-  turn = "\302[\200-\237]|\330\234|\342\200[\216\217\250-\256]|\342\201[\246-\251]"
+  turn = "\302[\200-\237]|\342\200[\216\217\250-\256]|\342\201[\246-\251]"
+  turn = turn "|\326[\220-\277]|[\327-\337][\200-\277]|\340[\240-\243][\200-\277]|\357\254[\235-\277]"
+  turn = turn "|\357[\255-\267][\200-\277]|\357\271[\260-\277]|\357[\272\273][\200-\277]|\360[\220\236][\240-\277][\200-\277]"
 }
 { for (i = 1; i <= NF; i++) {
     b = $i + 0
@@ -62,5 +66,5 @@ why=$(printf '%s' "$all" | head -c 240 | iconv -c -f UTF-8 -t UTF-8)
 [ "$why" = "$all" ] || why="$why … (gekürzt)"
 [ -n "$why" ] || why='NICHT ANGEGEBEN (der Agent hat keinen Grund genannt)'
 
-text=$(printf '%s\n%s\n%s' 'Claude Code fragt nach deinem sudo-Passwort.' "Befehl: $cmd" "Wofür: $why" | wrap | esc)
+text=$({ echo 'Claude Code fragt nach deinem sudo-Passwort.'; wrap "Befehl: $cmd"; wrap "Wofür: $why"; } | esc)
 exec zenity --entry --hide-text --title='sudo-Passwort für Claude Code' --text="$text" 2>/dev/null

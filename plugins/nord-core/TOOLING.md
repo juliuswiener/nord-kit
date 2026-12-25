@@ -97,6 +97,54 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
 - **The version travels with the payload.** `marketplace.json` advertised 1.18.0 while
   `plugin.json` said 1.20.0. Bump both in one commit.
 
+## Environment variables
+
+Set them in the environment Claude Code starts from, or in `env` of its settings. A session reads them once:
+restart it after a change. `hooks/umgebungsvariablen.test.cjs` compares this table with the code.
+
+**Two switches send text to an outside model.** Both are off unless the value is exactly `jev`, and both send to
+`$ANTHROPIC_BASE_URL/api/v1/systemone`, the bridge, which passes it on to the model `typesafe/jev-1.13`.
+`NORD_SKILL_HINT` sends every prompt you type, whole and **as it is: a key in the prompt goes along**.
+`NORD_SKILL_HINT_VERLAUF` sends what you and the agent wrote and what the agent thought, about every 5,000
+tokens of work; tool calls and their results stay here, and known forms of keys are masked.
+
+| name | default | unit | effect |
+|---|---|---|---|
+| `NORD_SKILL_HINT` | off | `jev` | suggests a skill for a prompt; sends the prompt, see above |
+| `NORD_SKILL_HINT_VERLAUF` | off | `jev` | suggests a skill in the middle of the work; sends the conversation text, see above |
+| `NORD_SHELL_MEMORY_MAX` | `6G` | systemd size (`8G`, `512M`, `50%`, `infinity`) | memory limit of one shell command; a value systemd does not know is refused with a notice, and the default holds |
+| `NORD_SHELL_SWAP_MAX` | `2G` | systemd size | swap limit of one shell command; without it the memory limit swaps instead of killing |
+| `NORD_SHELL_STRICT` | off | `1` | the shell refuses what it otherwise only warns about, for example every `rm -rf <folder>` |
+| `NORD_MAX_BACKGROUND_TASKS` | `5` | count | background commands at once, per project |
+| `NORD_DISABLE_TOOLS` | none | list with commas: `lsp`, `bash` (same as `custom`) | leaves these tools out; an unknown name is ignored |
+| `NORD_STATE_DIR` | none | folder | puts **only the logs of background commands** there; everything else stays in `.nord/state` of the project |
+| `NORD_DISABLE_MULTIREPO` | off | `1` | a file `.nord-workspace` above several repositories no longer makes them share one state folder |
+| `NORD_EDIT_DIAG_SKIP` | none | list with commas of server commands (`rust-analyzer,taplo`) | the check after an edit does not ask these servers and says "not checked" |
+| `NORD_EDIT_DIAG_BUDGET_MS` | `4000` | ms | wait for a language server, per file and per state (before, after) |
+| `NORD_EDIT_DIAG_FLYCHECK_MS` | `4000` | ms | Rust: wait for `cargo check` |
+| `NORD_EDIT_DIAG_WAIT_READY_MS` | `0` | ms | wait for a server that is still indexing, before it is asked |
+| `NORD_EDIT_DIAG_REPORT_MS` | `90000` | ms | time for all files of one answer; the rest is "not checked" |
+| `NORD_EDIT_DIAG_DEBUG` | off | `1` | the check always answers and says how long it took and whom it asked |
+| `NORD_LSP_DAEMON` | on | `0` | the check after an edit starts its own language server instead of asking the warm one of the session |
+| `NORD_LSP_MAX_SERVERS` | `2` | count | language servers of one kind that a session keeps |
+| `NORD_LSP_TIMEOUT_MS` | `15000` | ms | limit of one request to a language server |
+| `NORD_LSP_IDLE_TIMEOUT_MS` | `300000` | ms | a language server nobody asked for so long is stopped |
+| `NORD_LSP_IDLE_CHECK_INTERVAL_MS` | `60000` | ms | how often that is looked at |
+| `NORD_LSP_INDEX_RETRY_BUDGET_MS` | `5000` | ms | how long an empty answer of an indexing server is asked again |
+| `NORD_LSP_COLD_WINDOW_MS` | `5000` | ms | an empty answer so soon after the start counts as "maybe still indexing" |
+| `NORD_LSP_DIAGNOSTICS_SETTLE_MS` | `150` | ms | quiet time after which the reported errors count as complete |
+| `NORD_LSP_WATCH_MAX_FILES` | `10000` | count | files of a project watched for changes from outside; beyond it the answer says so |
+| `NORD_LSP_CONTAINER_ID` | none | docker id or name | runs the language server in this container |
+| `NORD_SKILL_LOCK_BUDGET_MS` | `3000` | ms | time to compare installed skills with their recorded checksums at session start |
+| `NORD_SUDO_WHY` | none | one sentence | the reason the password window of `sudo -A` shows |
+| `WORK_PACKAGE_QUESTIONS` | none | file | for tests: a fixed question list instead of a model call when a work package is built |
+| `ORCH_CAN_SPAWN` | set by orch | any value | this session may start workers: the router shows it those rules too |
+| `ORCH_ADVICE` | set by orch | `off` | no routing text; guards stay |
+| `NORD_WEB_TOOLS` | `~/02_Software/nord-web-tools` | folder | where nord-web keeps its Python environments |
+| `NORD_WEB_PYVER` | `3.12` | version | Python for them; read by `setup.sh` only |
+| `NORD_WEB_ROCM_INDEX` | `https://download.pytorch.org/whl/rocm7.2` | URL | where `setup.sh` gets PyTorch |
+| `NORD_WEB_TORCH` | `torch==2.12.1 torchvision` | pip packages | which PyTorch `setup.sh` installs |
+
 ## Checklist
 
 1. `(cd mcp && npm run smoke)` — record the BEFORE surface.

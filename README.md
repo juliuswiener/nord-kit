@@ -35,6 +35,9 @@ Statusline (optional): `nord-core` copies it to `~/.claude/hud/` at session star
 "statusLine": { "type": "command", "command": "node $HOME/.claude/hud/nord-hud.mjs" }
 ```
 
+Settings through environment variables, with their defaults, and the two that send text to an outside model:
+[TOOLING.md](plugins/nord-core/TOOLING.md#environment-variables).
+
 ## Update
 
 ```sh

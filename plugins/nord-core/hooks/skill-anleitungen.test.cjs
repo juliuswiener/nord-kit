@@ -163,20 +163,23 @@ const A11Y_SRC = block(A11Y, "javascript");
   if (!real) { skipped += 4; console.log("skip P1..P4 tmux is not installed"); } else {
     const run = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}`; // not TMPDIR: a socket path has about 100 characters
     const sock = fs.mkdtempSync(path.join(fs.existsSync(run) ? run : os.tmpdir(), "skt-"));
-    put(path.join(TMP, "bin/tmux"), `#!/bin/sh\nexec '${real}' -L k -f /dev/null "$@"\n`);
+    put(path.join(TMP, "bin/tmux"), `#!/bin/sh\nexec '${real}' -f /dev/null "$@"\n`);
     fs.chmodSync(path.join(TMP, "bin/tmux"), 0o755);
     const env = { PATH: `${path.join(TMP, "bin")}:${process.env.PATH}`, TMUX_TMPDIR: sock, TMUX: "", TMUX_PANE: "", PANE: "",
       HOME: path.join(TMP, "user-home"), HISTFILE: "" }; // the shells in the panes write a history: never the real one
-    const mux = (cmd) => sh(cmd, TMP, env);
+    const server = path.join(sock, `tmux-${process.getuid()}`, "default");
+    fs.mkdirSync(path.dirname(server), { mode: 0o700 });
+    // The skill names the server of the user by its path; never the real one.
+    const mux = (cmd) => sh(cmd.split("/tmp/tmux-$(id -u)/default").join(server), TMP, env);
     const wait = (cmd, re) => { for (let i = 0; i < 50; i++) { const r = mux(cmd); if (re.test(r.out)) return r.out.trim(); sh("sleep 0.1"); } return mux(cmd).out.trim(); };
     try {
       mux("tmux new-session -ds user -x 120 -y 30 bash"); // the user's own window: nothing of the skill may land here
       const rungs = block(section(PTY, "## Rungs 1–5", "## Send, poll, finish"), "sh");
       const send = section(PTY, "## Send, poll, finish", "\n## Notes");
       const cmds = (re) => [...send.matchAll(re)].map((m) => m[0]);
-      const SEND = cmds(/tmux send-keys [^\n]*? Enter/g);
-      const POLL = cmds(/tmux capture-pane [^\n`]*/g);
-      const KILL = cmds(/tmux kill-pane [^\n`]*/g);
+      const SEND = cmds(/tmux -S <socket> send-keys [^\n]*? Enter/g);
+      const POLL = cmds(/tmux -S <socket> capture-pane [^\n`]*/g);
+      const KILL = cmds(/tmux -S <socket> kill-pane [^\n`]*/g);
 
       const verbatim = [...SEND, ...KILL].map((c) => mux(c.replace("<cmd>", "echo HIT")));
       const after = wait("tmux capture-pane -pt user -S -100", /HIT/);
@@ -187,13 +190,14 @@ const A11Y_SRC = block(A11Y, "javascript");
 
       const rung = (n) => mux(section(`${rungs}\n\n`, `# ${n} `, "\n\n").split("\n").slice(1).join("\n"));
       const others = [1, 3].map(rung);
-      for (const r of others) { const m = /^%\d+/.exec(r.out); if (m) mux(`tmux kill-pane -t '${m[0]}'`); }
+      for (const r of others) { const m = /%\d+/.exec(r.out); if (m) mux(`tmux kill-pane -t '${m[0]}'`); }
       const made = rung(5);
-      const id = made.out.trim();
-      kase("P2", "interactive rungs 1, 3 and 5: the command prints the pane id (rung 3 also the session), ready to be typed into the next call",
-        /^%\d+$/.test(id) && /^%\d+$/.test(others[0].out.trim()) && /^%\d+ user$/.test(others[1].out.trim()), [JSON.stringify([...others, made])]);
+      const [where, id] = made.out.trim().split(/\s+/);
+      const printed = (r, more) => new RegExp(`^${server} %\\d+${more}`).test(r.out.trim());
+      kase("P2", "interactive rungs 1, 3 and 5: the command prints the socket and the pane id (rung 3 also the session, rung 5 the attach command), ready to be typed into the next call",
+        printed(others[0], "$") && printed(others[1], " user$") && printed(made, `\ntmux -S ${server} attach -t nord-run-\\d+$`), [JSON.stringify([...others, made])]);
 
-      const fill = (c, n, cmd) => (c || "").split("<pane>").join(id).split("<n>").join(String(n)).split("<cmd>").join(cmd);
+      const fill = (c, n, cmd) => (c || "").split("<socket>").join(where).split("<pane>").join(id).split("<n>").join(String(n)).split("<cmd>").join(cmd);
       mux(fill(SEND[0], 1, "true"));
       const one = wait(fill(POLL[0], 1), /=\d/);
       const early = mux(fill(POLL[0], 2)).out.trim(); // the second command has not been sent yet

@@ -20,9 +20,9 @@ require a secret to travel through your context, stop and hand the whole command
 | **0** | the command is `sudo <something>` **and** a GUI is present | `sudo -A` with a password dialog that names the reason and the command. **No terminal, no tmux**, and stdout/stderr come back to you normally |
 | 1 | `$TMUX` is set — you are inside the user's tmux | split a pane in their current window |
 | 2 | `$HERDR_PANE_ID` is set | a herdr pane |
-| 3 | a tmux server is running, you are outside it | new window in the first session, and say which |
+| 3 | `tmux -S /tmp/tmux-$(id -u)/default ls` lists a session — the user's own server; a plain `tmux ls` may show only sessions of agents, which nobody sees | new window in the first session, and say which |
 | 4 | none of the above, but `$DISPLAY` or `$WAYLAND_DISPLAY` is set | create a detached tmux session **and spawn a terminal attached to it**, so it appears on screen |
-| 5 | no GUI at all (headless, ssh without X) | detached tmux session; tell the user to run `tmux attach -t nord-run` |
+| 5 | no GUI at all (headless, ssh without X) | detached tmux session; tell the user the attach command it prints |
 
 Rungs 1–5 all end with a tmux pane, so the send/poll procedure below is identical for
 each — only how the pane becomes visible differs.
@@ -67,26 +67,35 @@ a TUI needs a real terminal — go to rung 1.
 
 ```sh
 # 1  inside tmux
-tmux split-window -dv -PF '#{pane_id}' bash
+tmux split-window -dv -PF '#{socket_path} #{pane_id}' bash
 
-# 3  server running, we are outside; prints the session name too
-tmux new-window -adt "$(tmux ls -F '#{session_name}' | head -1)" -PF '#{pane_id} #{session_name}' bash
+# 3  the user's server runs, we are outside; prints the session name too
+U=/tmp/tmux-$(id -u)/default
+tmux -S "$U" new-window -adt "$(tmux -S "$U" ls -F '#{session_name}' | head -1)" -PF '#{socket_path} #{pane_id} #{session_name}' bash
 
-# 4  no session, but a GUI — create one AND make it visible
-tmux new-session -ds nord-run -PF '#{pane_id}' bash
-if   command -v kitty     >/dev/null; then kitty --detach -e tmux attach -t nord-run
-elif command -v alacritty >/dev/null; then setsid -f alacritty -e tmux attach -t nord-run
-elif command -v xterm     >/dev/null; then setsid -f xterm -e tmux attach -t nord-run
+# 4  no session of the user, but a GUI — create one AND make it visible
+N=nord-run-$$
+tmux new-session -ds "$N" -PF '#{socket_path} #{pane_id}' bash
+S=$(tmux display-message -pt "$N" '#{socket_path}')
+if   command -v kitty     >/dev/null; then kitty --detach -e tmux -S "$S" attach -t "$N"
+elif command -v alacritty >/dev/null; then setsid -f alacritty -e tmux -S "$S" attach -t "$N"
+elif command -v xterm     >/dev/null; then setsid -f xterm -e tmux -S "$S" attach -t "$N"
 fi
 
-# 5  headless — same session, no window; tell the user to attach
-tmux new-session -ds nord-run -PF '#{pane_id}' bash
+# 5  headless — same session, no window; prints the command the user has to type
+N=nord-run-$$
+tmux new-session -ds "$N" -PF '#{socket_path} #{pane_id}' bash
+tmux display-message -pt "$N" 'tmux -S #{socket_path} attach -t #{session_name}'
 ```
 
-Each prints the pane id (`%7`). **Type that id in place of `<pane>` below, never keep it in a
-variable:** every call is a new shell, the variable is empty there, and tmux reads `-t ""` as
-the active pane — it would type into the user's window, or close it. No id printed → no pane
-exists: report the error and stop.
+Each prints the socket of the server and the pane id (`/tmp/tmux-1000/default %7`). **Type both
+in place of `<socket>` and `<pane>` below, never keep them in a variable:** every call is a new
+shell, the variable is empty there, and tmux reads `-t ""` as the active pane — it would type into
+the user's window, or close it. No id printed → no pane exists: report the error and stop.
+
+The socket matters because an agent can have a tmux folder of its own (`TMUX_TMPDIR`): there a
+plain `tmux attach` of the user does not find the session. The session name carries `$$` because
+two agents can ask at the same time.
 
 Spawn panes with an explicit `bash`: the user's default shell is fish, where `$?` does
 not carry and the marker below breaks.
@@ -101,20 +110,20 @@ unchanged, and if the user closes the window the session survives.
 # escape $ so the marker carries digits at runtime; the echoed command line then shows a
 # literal $? and cannot false-match the grep below. <n> counts the commands in this pane (1, 2, …):
 # a marker used twice would answer with the exit code of the command before
-tmux send-keys -t '<pane>' "<cmd>; echo NORD_RC_<n>=\$?" Enter
+tmux -S <socket> send-keys -t '<pane>' "<cmd>; echo NORD_RC_<n>=\$?" Enter
 ```
 
 Poll every ~3 s, up to 300 s — a human is in the loop, be patient:
 
 ```sh
-tmux capture-pane -pt '<pane>' -S -100 | grep -oE 'NORD_RC_<n>=[0-9]+'
+tmux -S <socket> capture-pane -pt '<pane>' -S -100 | grep -oE 'NORD_RC_<n>=[0-9]+'
 ```
 
 - Capture shows a pending prompt (`[sudo] password`, `(yes/no)`, …) → say what is being
   asked and **where to type it** (which session, window, or that a terminal just opened),
   then keep polling.
 - Timeout → report the last ~20 captured lines, leave the pane open, stop.
-- `RC=0` → `tmux kill-pane -t '<pane>'` and report. `RC≠0` → leave the pane open for
+- `RC=0` → `tmux -S <socket> kill-pane -t '<pane>'` and report. `RC≠0` → leave the pane open for
   inspection, report the code and the last ~20 lines.
 
 ## Notes

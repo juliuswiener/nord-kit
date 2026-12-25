@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+// Runs the tmux commands of skills/interactive/SKILL.md the way an agent of orch does: no $TMUX,
+// a tmux folder of its own. The user has another folder. Neither is the real one.
+'use strict';
+const assert = require('node:assert');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+if (spawnSync('tmux', ['-V']).status !== 0) {
+  console.log('ok: no tmux here, nothing to check');
+  process.exit(0);
+}
+
+const skill = fs.readFileSync(path.join(__dirname, '../skills/interactive/SKILL.md'), 'utf8');
+const block = skill.split('## Rungs 1–5')[1].split('```sh\n')[1].split('```')[0];
+const USER_SOCKET = '/tmp/tmux-$(id -u)/default';
+const rung = n => {
+  const text = block.split(new RegExp(`^# ${n}  .*$`, 'm'))[1].split(/^# \d /m)[0];
+  assert.ok(text.includes('tmux'), `rung ${n} not found`);
+  return text;
+};
+
+// Short: the path of a unix socket holds about 100 characters.
+const dir = fs.mkdtempSync(path.join(process.env.XDG_RUNTIME_DIR || os.tmpdir(), 'it-'));
+const [agentDir, userDir] = ['a', 'u'].map(name => path.join(dir, name));
+const socket = folder => path.join(folder, `tmux-${process.getuid()}`, 'default');
+for (const folder of [agentDir, userDir]) fs.mkdirSync(path.dirname(socket(folder)), { recursive: true, mode: 0o700 });
+
+// Without the settings of the user: their plugins start servers of their own.
+const real = spawnSync('sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).stdout.trim();
+fs.writeFileSync(path.join(dir, 'tmux'), `#!/bin/sh\nexec '${real}' -f /dev/null "$@"\n`, { mode: 0o755 });
+
+const { TMUX, TMUX_PANE, TMUX_TMPDIR, ...outer } = process.env;
+const env = { ...outer, PATH: `${dir}:${outer.PATH}` };
+const sh = (folder, command) => {
+  const run = spawnSync('sh', ['-c', command], { encoding: 'utf8', env: { ...env, TMUX_TMPDIR: folder } });
+  return { code: run.status, out: run.stdout.trim(), err: run.stderr.trim() };
+};
+const agent = command => sh(agentDir, command.replaceAll(USER_SOCKET, socket(userDir)));
+const user = command => sh(userDir, command);
+
+try {
+  // Rung 5, two agents at once: two sessions, and the printed command finds each one.
+  const panes = [agent(rung(5)), agent(rung(5))].map(({ code, out, err }) => {
+    assert.strictEqual(code, 0, err);
+    const [ids, attach] = out.split('\n');
+    const check = user(attach.replace(' attach ', ' has-session '));
+    assert.strictEqual(check.code, 0, `the user does not find the session: ${attach}: ${check.err}`);
+    return ids;
+  });
+  assert.notStrictEqual(panes[0], panes[1], 'two agents share one pane');
+
+  // Send and poll with the socket and the pane that rung 5 printed, also from another folder.
+  const [server, pane] = panes[0].split(' ');
+  user(`tmux -S ${server} send-keys -t '${pane}' 'echo NORD_RC_1=$?' Enter; sleep 1`);
+  assert.match(user(`tmux -S ${server} capture-pane -pt '${pane}' -S -100`).out, /^NORD_RC_1=0$/m);
+
+  // Rung 3 while only agents have sessions: no pane, so rung 4 is next.
+  const when = skill.match(/^\| 3 \| `([^`]+)`/m)[1];
+  assert.notStrictEqual(agent(when).code, 0, 'rung 3 applies although the user has no session');
+  assert.doesNotMatch(agent(rung(3)).out, /%\d/, 'rung 3 opens a window nobody sees');
+
+  // Rung 3 with a session of the user: the window opens there.
+  user("tmux new-session -ds mensch 'sleep 60'");
+  assert.strictEqual(agent(when).code, 0);
+  assert.match(agent(rung(3)).out, new RegExp(`^${socket(userDir)} %\\d+ mensch$`));
+
+  // Rung 4 without a terminal program: the session exists, the socket is the one of the agent.
+  const bare = rung(4).replace(/command -v \w+/g, 'false');
+  assert.match(agent(bare).out, new RegExp(`^${socket(agentDir)} %\\d+$`));
+  assert.strictEqual((rung(4).match(/tmux -S "\$S" attach -t "\$N"/g) || []).length, 3);
+  console.log('ok: interactive-tmux');
+} finally {
+  for (const folder of [agentDir, userDir]) spawnSync('tmux', ['-S', socket(folder), 'kill-server'], { env });
+  fs.rmSync(dir, { recursive: true, force: true });
+}

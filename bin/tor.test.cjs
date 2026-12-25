@@ -34,12 +34,15 @@ check(`each of the ${files.length} test files is in the list of the gate, and no
   { missing: files.filter((f) => !lines.some((l) => l[1] === f)), extra: lines.map((l) => l[1]).filter((f) => !files.includes(f)), err: listed.stderr });
 check("a file that does not run, or runs in part, says why", lines.every(([how, , why]) => how === "laeuft" || (why || "").length > 20), lines.filter((l) => l[0] !== "laeuft"));
 
+const wrong = spawnSync(process.execPath, ["plugins/nord-core/scripts/cochange.test.cjs", "gibtsnicht"], { cwd: ROOT, encoding: "utf8" });
+check("cochange.test.cjs, which runs in parts: an unknown part is an error, not `all ok`", wrong.status === 1, wrong.stdout);
+
 // ---- a repo of our own: what the gate says about its tests ----
 const put = (rel, text) => { fs.mkdirSync(path.dirname(path.join(TMP, rel)), { recursive: true }); fs.writeFileSync(path.join(TMP, rel), text); };
 const tor = (env = {}) => { const r = spawnSync(process.execPath, ["bin/tor.cjs"], { cwd: TMP, encoding: "utf8", env: { ...process.env, ...env } }); return { code: r.status, out: r.stdout + r.stderr }; };
 put("bin/tor.cjs", fs.existsSync(path.join(__dirname, "tor.cjs")) ? fs.readFileSync(path.join(__dirname, "tor.cjs"), "utf8") : "");
 put("a/one.test.cjs", 'console.log("ok   chatter"); console.log("skip X1 no yaml"); console.log("NICHT GEPRUEFT: rust: cargo fehlt");');
-put("b/two.test.mjs", "process.exit(0)");
+put("b/two.test.mjs", 'console.log("ok   FAIL and RED in the name of a green case")');
 spawnSync("git", ["init", "-q", TMP]);
 const green = tor();
 check("green: exit 0, one line per test with its name and time, a file that is not in git yet runs too",
@@ -54,6 +57,20 @@ const pid = Number(fs.readFileSync(path.join(TMP, "pid"), "utf8"));
 const alive = () => { try { return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, "utf8")); } catch { return false; } };
 for (let i = 0; i < 20 && alive(); i++) spawnSync("sleep", ["0.1"]);
 check("a test over the time limit is red, and its children are gone", hang.code === 1 && /^ROT .*two\.test\.mjs.*Zeitgrenze/m.test(hang.out) && !alive(), { ...hang, alive: alive() });
+put("b/two.test.mjs", 'console.log("  FAIL x"); (async () => { await new Promise(() => {}); process.exit(1); })()');
+const quiet = tor();
+check("a red line is red, also when the test ends with exit 0", quiet.code === 1 && /^ROT .*two\.test\.mjs/m.test(quiet.out) && /FAIL x/.test(quiet.out), quiet);
+put("b/two.test.mjs", 'console.log("RED y: z")');
+check("so is the other word for it", tor().code === 1, tor());
+put("b/two.test.mjs", "await new Promise(() => {});");
+put("b/two.test.cjs", "(async () => { await new Promise(() => {}); console.log('ok'); })()");
+const mute = tor();
+check("a test that says nothing is red: it checked nothing", mute.code === 1 && /^ROT .*two\.test\.cjs.*keine Ausgabe/m.test(mute.out), mute);
+fs.rmSync(path.join(TMP, "b/two.test.mjs"));
+put("b/two.test.cjs", 'const c = require("child_process").spawn("sleep", ["25"], { detached: true, stdio: "inherit" }); c.unref(); require("fs").writeFileSync("pid2", String(c.pid)); console.log("ok   x"); process.exit(0)');
+const t0 = Date.now(), away = tor();
+check("a grandchild of its own group that keeps the output open does not hold the gate", away.code === 0 && Date.now() - t0 < 15000 && /^ok .*two\.test\.cjs/m.test(away.out), { ...away, ms: Date.now() - t0 });
+try { process.kill(Number(fs.readFileSync(path.join(TMP, "pid2"), "utf8"))); } catch { /* gone */ }
 fs.rmSync(path.join(TMP, "a"), { recursive: true }); fs.rmSync(path.join(TMP, "b"), { recursive: true });
 check("no test at all is red, not green", tor().code === 1, tor());
 

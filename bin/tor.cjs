@@ -3,6 +3,7 @@
 // Run: node bin/tor.cjs [--list]
 // A new test file is in it by itself. What does not run stands in AUSNAHMEN with its reason; bin/tor.test.cjs compares.
 // One line per test (name, time); a red one shows its output's red lines, and what a test skipped is always shown.
+// Red is an exit code, but also a red line or no output at all: node ends a test whose promise never settles with 0.
 "use strict";
 
 const { spawn, execFileSync } = require("node:child_process");
@@ -41,14 +42,16 @@ function run(file, args) {
     for (const x of [p.stdout, p.stderr]) x.setEncoding("utf8").on("data", (d) => { out += d; });
     const beat = setInterval(() => console.log(`...  ${s()}  ${name}`), 30000); // orch ends a gate that is silent for `silence`
     const limit = setTimeout(() => { late = true; stop(); }, GRENZE_S * 1000);
-    p.on("exit", () => stop()); // a child left behind would hold the pipes open
+    // a child left behind would hold the pipes open: those of its group are killed, one in a group of its own loses them
+    p.on("exit", () => { stop(); setTimeout(() => { p.stdout.destroy(); p.stderr.destroy(); }, 2000); });
     p.on("close", (code) => {
       clearInterval(beat); clearTimeout(limit); group = 0;
       const lines = out.split("\n");
-      const red = code !== 0;
-      console.log(`${red ? "ROT " : "ok  "} ${s()}  ${name}${late ? `  (Zeitgrenze ${GRENZE_S} s)` : red ? `  (Exit ${code})` : ""}`);
+      const why = lines.filter((l) => /^\s*(FAIL|RED|ROT)\b/.test(l));
+      const mute = !out.trim();
+      const red = code !== 0 || why.length > 0 || mute;
+      console.log(`${red ? "ROT " : "ok  "} ${s()}  ${name}${late ? `  (Zeitgrenze ${GRENZE_S} s)` : red ? `  (Exit ${code}${mute ? ", keine Ausgabe" : ""})` : ""}`);
       const shown = lines.filter((l) => /^(skip |NICHT GEPRUEFT:)/.test(l));
-      const why = lines.filter((l) => /^(FAIL|RED|ROT)\b/.test(l));
       if (red) shown.push(...(why.length ? why : lines.filter(Boolean).slice(-8)));
       for (const l of shown) console.log(`       ${l.slice(0, 400)}`);
       done(red);

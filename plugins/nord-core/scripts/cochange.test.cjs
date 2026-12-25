@@ -255,6 +255,7 @@ const SECTIONS = {
 };
 
 const only = process.argv[2];
+if (only && !SECTIONS[only]) check(`unknown section "${only}"`, false);
 for (const [name, fn] of Object.entries(SECTIONS)) {
   if (only && only !== name) continue;
   try { fn(); } catch (e) { check(`${name}: threw`, false, e.stack.split("\n").slice(0, 3).join(" | ")); }

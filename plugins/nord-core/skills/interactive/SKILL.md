@@ -55,7 +55,8 @@ That rule has stopped two real accidents here, so the skill bends around it rath
 other way. Measured 2026-09-05, while testing this very procedure.
 
 `askpass.sh` writes the typed password on stdout, `sudo -A` reads it there, and neither ever
-touches your context. If it cannot read the command line it opens no dialog and exits 1. If
+touches your context. If it cannot read the command line, or the process that
+started it does not run as root, it opens no dialog and exits 1. If
 `zenity` is absent, `ssh-askpass`, `ksshaskpass` or `lxqt-openssh-askpass` take its place — they
 show neither reason nor command, so state both to the user first. `systemd-ask-password` also
 works but prompts on the console, not in a window — check it is visible before relying on it.

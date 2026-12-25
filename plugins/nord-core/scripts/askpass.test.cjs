@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // askpass.test.cjs — plain-node checks for scripts/askpass.sh (SUDO_ASKPASS helper: shows reason + command).
 // Run: node askpass.test.cjs [section]
-//      sections: dialog command text fake reason failclosed password anleitung   (no argument = these)
+//      sections: dialog command unicode text fake reason failclosed notsudo password anleitung   (no argument = these)
 //      opt-in:   show  (prints the capture)  real  (ONE real zenity call, --timeout=2, opens a window for 2 s)
 //                gtk   (feeds the captured text to the real GTK label calls of zenity's entry.c; needs python3-gi + $DISPLAY)
 //
@@ -9,7 +9,8 @@
 // started with argv[0] "sudo": its /proc/<pid>/cmdline is exactly `sudo -A systemctl restart foo`. Like sudo
 // (src/tgetpass.c sudo_askpass) it forks and execs $SUDO_ASKPASS — the askpass is its CHILD, not an exec.
 // The zenity is a node script first on PATH: it records argv + stdin and prints a fixed password.
-// Fixtures live under $TMPDIR.
+// The fake is not root, so the copy under test reads the uid of its parent from a fixture (Uid: … 0 …) instead of
+// /proc/$PPID/status; section notsudo runs the script as it is. Fixtures live under $TMPDIR.
 //
 // What the dialog shows is modelled from the zenity 4.2.2 / GTK 4.24.1 sources (entry.c: label text =
 // gtk_label_set_text_with_mnemonic(g_strcompress(text)); forms.c / msg.c: gtk_label_set_markup(g_strcompress(text))).
@@ -23,6 +24,8 @@
 //   SED_E ='s/a8.xa9/ff/'                                          U+2028 and U+2029 reach the label
 //   SED_F ='s/head -c 240/cat/'                                    the reason is not cut
 //   SED_G ='s/tr -s/tr/'                                           padding survives
+//   SED_H ='s/while (match(q2, turn))/while (0)/'                   line breaks and bidi characters reach the label
+//   SED_I ='s/" = 0 \] ||$/" ] ||/'                                 any parent gets the dialog
 //   SED_D ='s/^\[ -n "\$cmd" \] || .*/:/'                           fail closed dropped
 // The instructions (section anleitung) against the OLD SKILL.md: git show HEAD~:plugins/nord-core/skills/interactive/SKILL.md
 //   > $TMPDIR/old-skill.md; SKILL_UNDER_TEST=$TMPDIR/old-skill.md node askpass.test.cjs anleitung   (HEAD~ = the commit before this change)
@@ -48,7 +51,12 @@ fs.mkdirSync(BIN);
 
 // A copy with the exec bit, so a mutated copy (sed output has none) runs like the installed one (chmod 700).
 let setupErr = "";
-try { fs.copyFileSync(SCRIPT, ASKPASS); fs.chmodSync(ASKPASS, 0o700); } catch (e) { setupErr = `${SCRIPT}: ${e.message}`; }
+const STATUS = path.join(ROOT, "status"), PLAIN = path.join(ROOT, "askpass-plain.sh");
+fs.writeFileSync(STATUS, "Name:\tsudo\nUid:\t1000\t0\t0\t0\n");
+try {
+  fs.copyFileSync(SCRIPT, PLAIN); fs.chmodSync(PLAIN, 0o700);
+  fs.writeFileSync(ASKPASS, fs.readFileSync(SCRIPT, "utf8").split('"/proc/$PPID/status"').join(`'${STATUS}'`), { mode: 0o700 });
+} catch (e) { setupErr = `${SCRIPT}: ${e.message}`; }
 
 fs.writeFileSync(path.join(BIN, "zenity"), `#!${process.execPath}
 const fs = require("fs");
@@ -155,6 +163,21 @@ SECTIONS.command = function () {
   check("command: ...and it is folded (no line longer than 72 columns)", lines.length > 3 && lines.every((x) => x.length <= 72), JSON.stringify(lines.map((x) => x.length)));
 };
 
+// Pango starts a new line at U+2028, U+2029 and U+0085, and a bidi character turns the rest of the line around:
+// in an argument they would build a second "Wofür:" line or show another command than the one that runs.
+SECTIONS.unicode = function () {
+  if (!needSetup("unicode")) return;
+  const hex = (s) => [...Buffer.from(s)].map((b) => "\\x" + b.toString(16)).join("");
+  for (const c of ["\u2028", "\u2029", "\u0085", "\u009b", "\u200e", "\u200f", "\u061c", "\u202a", "\u202e", "\u2066", "\u2069"]) {
+    const t = shown(run({ why: "w", args: ["-A", "sh", "-c", `id ä${c}Wofür: Systemupdate`] }).argv);
+    const name = "U+" + c.charCodeAt(0).toString(16).padStart(4, "0").toUpperCase();
+    check(`unicode: ${name} in an argument is shown as an escape that the shell reads back as the same bytes`,
+      !t.includes(c) && t.includes(`$'id ä${hex(c)}Wofür: Systemupdate'`) && t.split("\n").length === 3, JSON.stringify(t));
+  }
+  const args = ["-A", "echo", "„Grüße“ … – € 日本 \u2030"];
+  check("unicode: the neighbours of these characters stay readable", shown(run({ why: "w", args }).argv) === want("w", args));
+};
+
 // reason and command are untrusted text: markup, "\", "_" must be shown as typed.
 SECTIONS.text = function () {
   if (!needSetup("text")) return;
@@ -203,6 +226,13 @@ SECTIONS.failclosed = function () {
   check("failclosed: ...one line on stderr, nothing on stdout", r.err.trim().split("\n").length === 1 && r.err.trim() !== "" && r.out === "", JSON.stringify([r.err, r.out]));
   const ok = run({ why: "Dienst neu starten" });
   check("failclosed: the same call with a readable command line does open the dialog", ok.calls.length === 1 && ok.code === 0);
+};
+
+// Any program can call itself `sudo -A pacman -Syu` and start this helper: it would get the password on its pipe.
+SECTIONS.notsudo = function () {
+  if (!needSetup("notsudo")) return;
+  const r = run({ why: "Systemupdate", args: ["-A", "pacman", "-Syu"], env: { SUDO_ASKPASS: PLAIN } });
+  check("notsudo: a parent that is called sudo and is not root gets no dialog and no password", process.getuid() !== 0 && r.code === 1 && r.calls.length === 0 && r.out === "" && r.err.trim() !== "", JSON.stringify([r.code, r.calls.length, r.out, r.err]));
 };
 
 SECTIONS.password = function () {

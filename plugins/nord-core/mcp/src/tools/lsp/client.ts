@@ -16,7 +16,7 @@ import {
 } from './devcontainer.js';
 import type { DevContainerContext } from './devcontainer.js';
 import type { LspServerConfig } from './servers.js';
-import { getServerForFile, commandExists } from './servers.js';
+import { getServerForFile, commandExists, machinePath } from './servers.js';
 
 /** Default timeout (ms) for LSP requests. Override with NORD_LSP_TIMEOUT_MS env var. */
 export const DEFAULT_LSP_REQUEST_TIMEOUT_MS: number = (() => {
@@ -379,7 +379,7 @@ export class LspClient {
       this.process = spawn(command, args, {
         cwd: this.workspaceRoot,
         // The server's own default first, the MCP server's environment last: the operator wins.
-        env: { ...this.serverConfig.env, ...process.env },
+        env: { ...this.serverConfig.env, ...process.env, PATH: machinePath() },
         stdio: ['pipe', 'pipe', 'pipe'],
         shell: !this.devContainerContext && process.platform === 'win32'
       });

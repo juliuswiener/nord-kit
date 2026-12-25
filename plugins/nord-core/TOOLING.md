@@ -145,6 +145,14 @@ Both mask known forms of keys first (`redact` in `hooks/skill-hint-verlauf.cjs`)
 | `NORD_WEB_ROCM_INDEX` | `https://download.pytorch.org/whl/rocm7.2` | URL | where `setup.sh` gets PyTorch |
 | `NORD_WEB_TORCH` | `torch==2.12.1 torchvision` | pip packages | which PyTorch `setup.sh` installs |
 
+## What the check after an edit runs
+
+The check starts a language server by itself, without a question. The server comes from this machine, never from
+`node_modules/.bin` of the project. Some servers run code of the project all the same, because they build it:
+`rust-analyzer` with its `cargo check` runs `build.rs` and procedural macros, `jdtls` and `elixir-ls` run the
+build files (from their documentation, not measured here). Before you edit in a repository you do not trust,
+switch them off: `NORD_EDIT_DIAG_SKIP=rust-analyzer,jdtls,elixir-ls`.
+
 ## Checklist
 
 1. `(cd mcp && npm run smoke)` — record the BEFORE surface.

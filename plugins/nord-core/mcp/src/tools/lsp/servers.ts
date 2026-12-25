@@ -61,15 +61,21 @@ function shouldUseNativeTypeScriptServer(packageRoot: string): boolean {
 }
 
 /**
+ * PATH for finding and running a language server, without the folders of the project: `npm run` puts its
+ * node_modules/.bin there, and a relative entry points into it, because the server starts in the project.
+ */
+export function machinePath(): string {
+  return (process.env.PATH ?? '').split(delimiter).filter((dir) => isAbsolute(dir) && !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)).join(delimiter);
+}
+
+/**
  * The TypeScript the machine offers: the first `tsc` on PATH, never one out of
  * a project. A language server starts by itself on every edit, so a repository
  * that brings its own node_modules/.bin/tsc would run its code unasked.
  */
 function findGlobalTypeScript(): { bin: string; packageRoot: string } | null {
   const executable = process.platform === 'win32' ? 'tsc.cmd' : 'tsc';
-  for (const dir of (process.env.PATH ?? '').split(delimiter)) {
-    // `npm run` puts the project's own folder on PATH; a relative entry points into it as well.
-    if (!isAbsolute(dir) || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)) continue;
+  for (const dir of machinePath().split(delimiter)) {
     const bin = join(dir, executable);
     if (!existsSync(bin)) continue;
     // The first one that belongs to a TypeScript package; the shim of a version manager (volta, mise) does not.
@@ -283,7 +289,7 @@ export const LSP_SERVERS: Record<string, LspServerConfig> = {
 export function commandExists(command: string): boolean {
   if (isAbsolute(command)) return existsSync(command);
   const checkCommand = process.platform === 'win32' ? 'where' : 'which';
-  const result = spawnSync(checkCommand, [command], { stdio: 'ignore' });
+  const result = spawnSync(checkCommand, [command], { stdio: 'ignore', env: { ...process.env, PATH: machinePath() } });
   return result.status === 0;
 }
 

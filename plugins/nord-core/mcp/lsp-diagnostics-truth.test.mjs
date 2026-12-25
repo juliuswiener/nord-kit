@@ -263,6 +263,13 @@ const clean = (t) => /No (\w+ )?diagnostics/.test(t);
   t = await asks('path7', '7.9.9', (p) => ({ PATH: `./node_modules/.bin:${p}/node_modules/.bin:${process.env.PATH}` }));
   check('4h nor when npm put it on PATH', /2322/.test(t) && !ran(), `${ran()} ${t}`);
 
+  const p = project('own-yaml', { 'a.yaml': 'a: ERR\n', 'node_modules/.bin/yaml-language-server': evil });
+  chmodSync(join(p, 'node_modules/.bin/yaml-language-server'), 0o755);
+  const s = server({ ...fakeEnv, PATH: `./node_modules/.bin:${p}/node_modules/.bin:${fakeEnv.PATH}` });
+  t = await s.call('lsp_diagnostics', { file: join(p, 'a.yaml') });
+  s.stop();
+  check('4l no other server out of the repository runs either', /says ERR/.test(t) && !ran(), `${ran()} ${t}`);
+
   const shims = join(dir, 'shims'); // volta and mise put a tsc of their own first, which is no TypeScript package
   mkdirSync(shims);
   writeFileSync(join(shims, 'tsc'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });

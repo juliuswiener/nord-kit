@@ -18925,10 +18925,12 @@ function shouldUseNativeTypeScriptServer(packageRoot) {
   }
   return !(0, import_fs2.existsSync)((0, import_path3.join)(packageRoot, "lib", "tsserver.js"));
 }
+function machinePath() {
+  return (process.env.PATH ?? "").split(import_path3.delimiter).filter((dir) => (0, import_path3.isAbsolute)(dir) && !/[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)).join(import_path3.delimiter);
+}
 function findGlobalTypeScript() {
   const executable = process.platform === "win32" ? "tsc.cmd" : "tsc";
-  for (const dir of (process.env.PATH ?? "").split(import_path3.delimiter)) {
-    if (!(0, import_path3.isAbsolute)(dir) || /[\\/]node_modules[\\/]\.bin[\\/]?$/.test(dir)) continue;
+  for (const dir of machinePath().split(import_path3.delimiter)) {
     const bin = (0, import_path3.join)(dir, executable);
     if (!(0, import_fs2.existsSync)(bin)) continue;
     try {
@@ -19117,7 +19119,7 @@ var LSP_SERVERS = {
 function commandExists(command) {
   if ((0, import_path3.isAbsolute)(command)) return (0, import_fs2.existsSync)(command);
   const checkCommand = process.platform === "win32" ? "where" : "which";
-  const result = (0, import_child_process2.spawnSync)(checkCommand, [command], { stdio: "ignore" });
+  const result = (0, import_child_process2.spawnSync)(checkCommand, [command], { stdio: "ignore", env: { ...process.env, PATH: machinePath() } });
   return result.status === 0;
 }
 function getServerForFile(filePath) {
@@ -19297,7 +19299,7 @@ Install with: ${this.serverConfig.installHint}`
       this.process = (0, import_child_process3.spawn)(command, args, {
         cwd: this.workspaceRoot,
         // The server's own default first, the MCP server's environment last: the operator wins.
-        env: { ...this.serverConfig.env, ...process.env },
+        env: { ...this.serverConfig.env, ...process.env, PATH: machinePath() },
         stdio: ["pipe", "pipe", "pipe"],
         shell: !this.devContainerContext && process.platform === "win32"
       });

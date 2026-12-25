@@ -111,6 +111,12 @@ async function main() {
     body.questions && JSON.stringify(body.questions.skill.criteria) === JSON.stringify(frage.criteria)
     && body.questions.skill.instructions === frage.instructions, JSON.stringify(body.questions).slice(0, 200));
 
+  const KEY = "sk-" + "x".repeat(24); // no real key; built here, so that no scanner takes this file for a leak
+  seenReqs.length = 0;
+  await run({ session: "key", prompt: `warum lehnt die API ${KEY} ab?` });
+  const sent = JSON.parse((seenReqs[0] || {}).body || "{}").state;
+  check("a key in the prompt is replaced before it leaves", sent === "warum lehnt die API [SCHLUESSEL] ab?", sent);
+
   // --- the threshold, both sides pinned -----------------------------------------
   reply = () => ({ status: 200, body: answer("plan", 0.49) });
   r = await run({ session: "below" });

@@ -23,6 +23,7 @@ const os = require("os");
 const http = require("http");
 const https = require("https");
 const userOnly = require("./user-only-skill.cjs");
+const { redact } = require("./skill-hint-verlauf.cjs");
 
 // Consent, on top of everything else. ANTHROPIC_BASE_URL is set in every session here,
 // so keying off it alone would mean every prompt leaves the tailnet because an
@@ -114,7 +115,7 @@ async function main() {
   let frage;
   try { frage = JSON.parse(fs.readFileSync(FRAGE, "utf8")); } catch { silent(); }
 
-  const res = await ask(base, frage, prompt);
+  const res = await ask(base, frage, redact(prompt));
   const answer = res && res.answers && res.answers.skill;
   const probs = answer && answer.probabilities;
   if (!probs || typeof probs !== "object") silent();

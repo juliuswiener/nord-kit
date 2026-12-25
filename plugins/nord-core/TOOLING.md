@@ -104,9 +104,9 @@ restart it after a change. `hooks/umgebungsvariablen.test.cjs` compares this tab
 
 **Two switches send text to an outside model.** Both are off unless the value is exactly `jev`, and both send to
 `$ANTHROPIC_BASE_URL/api/v1/systemone`, the bridge, which passes it on to the model `typesafe/jev-1.13`.
-`NORD_SKILL_HINT` sends every prompt you type, whole and **as it is: a key in the prompt goes along**.
-`NORD_SKILL_HINT_VERLAUF` sends what you and the agent wrote and what the agent thought, about every 5,000
-tokens of work; tool calls and their results stay here, and known forms of keys are masked.
+`NORD_SKILL_HINT` sends every prompt you type, whole. `NORD_SKILL_HINT_VERLAUF` sends what you and the agent
+wrote and what the agent thought, about every 5,000 tokens of work; tool calls and their results stay here.
+Both mask known forms of keys first (`redact` in `hooks/skill-hint-verlauf.cjs`); **a secret of another form goes along**.
 
 | name | default | unit | effect |
 |---|---|---|---|

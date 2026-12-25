@@ -45,7 +45,7 @@ def page(how, url):
 fs.writeFileSync(path.join(TMP, "sitecustomize.py"), `
 import socket
 real, NAMES = socket.getaddrinfo, {"site.example": ["93.184.215.14"], "other.example": ["2606:2800:21f:cb07:6820:80da:af6b:8b2c"],
-  "router.example": ["192.168.1.1"], "mixed.example": ["93.184.215.14", "10.0.0.7"], "mapped.example": ["::ffff:127.0.0.1"]}
+  "router.example": ["192.168.1.1"], "mixed.example": ["93.184.215.14", "10.0.0.7"], "mapped.example": ["::ffff:127.0.0.1"], "nat64.example": ["64:ff9b::a00:1"], "public64.example": ["64:ff9b::5db8:d70e"]}
 def lookup(host, *a, **k):
     if host in NAMES: return [x for ip in NAMES[host] for x in real(ip, *a, **k)]
     try: return real(host, *a, **{**k, "flags": socket.AI_NUMERICHOST})     # 127.1 and 2130706433 are numbers too
@@ -137,11 +137,15 @@ kase("the same under --stealth", scrape(at("/walls"), ["--stealth"]), 1, "stealt
 const LOCAL = /own network/;
 for (const url of ["http://127.0.0.1/article", "http://localhost:8080/article", "http://127.1/article", "http://2130706433/article", "http://[::1]/article", "http://0.0.0.0/article",
   "http://10.1.2.3/article", "http://192.168.1.1/article", "http://172.16.0.1/article", "http://169.254.169.254/article", "http://[fe80::1]/article", "http://[fd00::1]/article",
-  "http://router.example/article", "http://mixed.example/article", "http://mapped.example/article"])
+  "http://[64:ff9b::7f00:1]/article", "http://[64:ff9b::c0a8:101]/article", "http://nat64.example/article", "http://router.example/article", "http://mixed.example/article", "http://mapped.example/article"])
   kase(`refused, no fetch: ${url}`, scrape(url), 2, "", "", LOCAL);
-// a browser reads "\\" as "/": to it this is 127.0.0.1, to urlsplit it is site.example
-for (const url of ["http://127.0.0.1\\@site.example/article", "http:127.0.0.1/article", "http:///127.0.0.1/article"])
+// a browser reads "\\" as "/": to it the first is 127.0.0.1, to urlsplit it is site.example
+kase("refused, no fetch: http://127.0.0.1\\@site.example/article", scrape("http://127.0.0.1\\@site.example/article"), 2, "", "", LOCAL);
+for (const url of ["http:127.0.0.1/article", "http:///127.0.0.1/article"])
   kase(`refused, no fetch: ${url}`, scrape(url), 2, "", "", /address/);
+kase("a backslash in the query of a public address is no trick", scrape("https://site.example/article?re=\\d+"), 0, "plain", /^# Title/);
+kase("nor is one in the path", scrape("https://site.example/article#a\\b"), 0, "plain", /^# Title/);
+kase("the NAT64 form of a public address is public", scrape("https://public64.example/article"), 0, "plain", /^# Title/);
 kase("a name that does not resolve is a failure that says so", scrape("https://nowhere.example/article"), 1, "", "", /nowhere\.example/);
 kase("--allow-local allows it", scrape("http://127.0.0.1/article", ["--allow-local"]), 0, "plain", /^# Title/);
 kase("a redirect to an address inside: nothing of that page comes out", scrape(at("/inward")), 2, "plain", "", LOCAL);

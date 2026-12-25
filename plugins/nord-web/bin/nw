@@ -34,8 +34,14 @@ case "$cmd" in
     ;;
   pixel)
     [ -x "$PIXEL_VENV/bin/pixelshot" ] || die "pixel-venv missing ($PIXEL_VENV) — run nord-web/bin/setup.sh"
-    # nw pixel <url|pdf|html> [outdir]  -> tiled JPEGs; prints tile paths for Read.
-    src="${1:?usage: nw pixel <url|pdf|html> [outdir]}"; out="${2:-./pixel-tiles}"
+    # nw pixel <url|pdf|html> [outdir] [--allow-local]  -> tiled JPEGs; prints tile paths for Read.
+    local_ok=0; args=()
+    for a in "$@"; do if [ "$a" = --allow-local ]; then local_ok=1; else args+=("$a"); fi; done
+    set -- "${args[@]}"
+    src="${1:?usage: nw pixel <url|pdf|html> [outdir] [--allow-local]}"; out="${2:-./pixel-tiles}"
+    # What is no file is an address, and gets the check of scrape: exit 2 for one on this machine or in its network.
+    # ponytail: the first address only; pixelshot does not say where a redirect ended.
+    [ -f "$src" ] || [ $local_ok = 1 ] || "$PIXEL_VENV/bin/python" "$scrape_py" --check-only -- "$src"
     # A folder per call: pixelshot names its folder after the page, so an earlier, longer render would leave tiles in it.
     mkdir -p "$out"; run="$(mktemp -d "$out/XXXXXXXX")"
     # Claude shrinks a long image (long side 1568 px on the standard tier, 2576 px on the high one), and small text

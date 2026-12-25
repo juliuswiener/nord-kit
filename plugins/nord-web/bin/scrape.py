@@ -24,13 +24,17 @@ def failed(url, why):
     print(f"[scrape-failed] {url}: {why}", file=sys.stderr)
 
 
+NAT64 = ipaddress.ip_network("64:ff9b::/96")
+
+
 def refuse_local(url):
     """Exit 2 when the name leads to this machine or its network, 1 when it leads nowhere. sys.exit passes `except Exception`.
 
     ponytail: looks at the first and the last address. What scripts of the page fetch, and a name that answers
     otherwise a second later (DNS rebinding), get through. Upgrade path: a proxy that checks every connection."""
-    host = urlsplit(url).hostname
-    if not host or "\\" in url:  # a browser reads http:127.0.0.1, http:///127.0.0.1 and http://127.0.0.1\\@x as 127.0.0.1
+    # a browser reads "\" in front of the query as "/": to it http://127.0.0.1\@x is 127.0.0.1
+    host = urlsplit(url.replace("\\", "/")).hostname
+    if not host:  # http:127.0.0.1 and http:///127.0.0.1 are 127.0.0.1 to it too
         print(f"[scrape-refused] {url}: not a complete address", file=sys.stderr)
         sys.exit(2)
     try:
@@ -39,6 +43,8 @@ def refuse_local(url):
         failed(url, e)
         sys.exit(1)
     for ip in found:
+        if ip in NAT64:  # an IPv4 address in the last 32 bits
+            ip = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
         if not ip.is_global:  # private, loopback, link-local, and the rest that is no address of the internet
             print(f"[scrape-refused] {url}: {ip} is on this machine or in its own network; --allow-local allows it", file=sys.stderr)
             sys.exit(2)
@@ -150,12 +156,15 @@ def main():
                     help="plain only; do not auto-retry stealth on a block/empty result")
     ap.add_argument("--allow-local", action="store_true",
                     help="also read addresses on this machine and in its network")
+    ap.add_argument("--check-only", action="store_true", help="look at the address and fetch nothing (nw pixel)")
     ap.add_argument("--out")
     args = ap.parse_args()
     if urlsplit(args.url).scheme not in ("http", "https"):  # Crawl4AI would also read file:// and raw://
         ap.error(f"only http:// and https:// addresses, not {args.url}")
     if not args.allow_local:
         refuse_local(args.url)
+    if args.check_only:
+        return
 
     text = get_markdown(args)
     if text is None:

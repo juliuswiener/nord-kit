@@ -23,7 +23,7 @@ Skills call `bin/nw`, a dispatcher over three venvs in `$NORD_WEB_TOOLS`
 ```bash
 bin/nw scrape <url> [--stealth] [--no-escalate] [--allow-local] [--out f]   # Crawl4AI → markdown; exit 1 = no content, 2 = local address
 bin/nw doc    <pdf>  [outdir]                        # MinerU → markdown (GPU), a new folder per call; exit 1 = none
-bin/nw pixel  <url|pdf|html> [outdir]                # pixelshot → JPEG tiles, a new folder per call; exit 1 = none
+bin/nw pixel  <url|pdf|html> [outdir] [--allow-local]   # pixelshot → JPEG tiles, a new folder per call; exit 1 = none, 2 = local address
 bin/nw doctor                                        # which tool is missing; exit 1 = at least one
 ```
 

@@ -18,19 +18,31 @@ const stub = (rel, body) => {
   fs.writeFileSync(path.join(tools, rel), `#!/usr/bin/env bash\necho "${path.basename(rel)} $*" >> "${log}"\n${body}\n`, { mode: 0o755 });
 };
 stub("scrape-venv/bin/python", "echo '# page'");
+// python loads this at start: no name is looked up in the network
+fs.mkdirSync(path.join(TMP, "py"));
+fs.writeFileSync(path.join(TMP, "py", "sitecustomize.py"), `
+import socket
+real, NAMES = socket.getaddrinfo, {"site.example": "93.184.215.14", "x": "93.184.215.14", "router.example": "192.168.1.1"}
+socket.getaddrinfo = lambda host, *a, **k: real(NAMES.get(host, host), *a, **{**k, "flags": socket.AI_NUMERICHOST})
+`);
 // Like mineru 3.x: <out>/<name of the input>/auto/<name>.md. WRITES=0: it ends well and wrote nothing.
 stub("mineru-venv/bin/mineru", `while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift;; esac; shift; done
 [ "$WRITES" = 0 ] || { mkdir -p "$out/report/auto"; echo '# r' > "$out/report/auto/report.md"; }; exit "$ENDS"`);
 // Like pixelshot 0.4.0: <out>/<name of the input>.png.tiles/tile_NNNN.jpg beside a manifest, the folders on stdout.
-stub("pixel-venv/bin/pixelshot", `while [ $# -gt 0 ]; do case "$1" in -o|--output) out=$2; shift;; esac; shift; done
+const shot = `while [ $# -gt 0 ]; do case "$1" in -o|--output) out=$2; shift;; esac; shift; done
 dir="$out/site.example.png.tiles"; mkdir -p "$dir"; echo '{}' > "$dir/tiles.json"
 [ "$DRAW" = 0 ] || for i in $(seq 0 $((DRAW - 1))); do echo jpg > "$dir/tile_000$i.jpg"; done
-echo "$dir"; exit "$ENDS"`);
+echo "$dir"; exit "$ENDS"`;
+stub("pixel-venv/bin/pixelshot", shot);
+stub("../only-pixel/pixel-venv/bin/pixelshot", shot);
+const python = spawnSync("sh", ["-c", "command -v python3"], { encoding: "utf8" }).stdout.trim();
+for (const t of ["tools", "only-pixel"]) fs.symlinkSync(python, path.join(TMP, t, "pixel-venv/bin/python"));
+fs.writeFileSync(path.join(work, "report.pdf"), "%PDF");
 
 const NW = path.join(__dirname, "nw");
 const run = (cmd, args, more = {}) => {
   fs.writeFileSync(log, "");
-  const r = spawnSync(cmd, args, { cwd: work, encoding: "utf8", env: { ...process.env, NORD_WEB_TOOLS: tools, DRAW: "2", ENDS: "0", WRITES: "1", ...more } });
+  const r = spawnSync(cmd, args, { cwd: work, encoding: "utf8", env: { ...process.env, NORD_WEB_TOOLS: tools, PYTHONPATH: path.join(TMP, "py"), PYTHONDONTWRITEBYTECODE: "1", DRAW: "2", ENDS: "0", WRITES: "1", ...more } });
   return { code: r.status, err: r.stderr.trim(), printed: r.stdout.split("\n").filter(Boolean), called: fs.readFileSync(log, "utf8").trim() };
 };
 const pixel = (args, more) => run("bash", [NW, "pixel", ...args], more);
@@ -60,6 +72,17 @@ const none = pixel(["https://site.example"], { DRAW: "0" });
 check("no tile is a failure with a message, not silence", none.code === 1 && none.printed.length === 0 && /no tiles/.test(none.err), none);
 const broken = pixel(["https://site.example"], { ENDS: "1" });
 check("a failed render prints no tiles", broken.code === 1 && broken.printed.length === 0, broken);
+
+for (const url of ["http://192.168.1.1/", "HTTP://127.0.0.1:8080/x", "http://router.example/", "http:127.0.0.1/", "192.168.1.1", "file:///etc/hostname"]) {
+  const inside = pixel([url]);
+  check(`pixel refuses an address inside and draws nothing: ${url}`, inside.code === 2 && inside.called === "" && inside.printed.length === 0 && /scrape-refused|only http/.test(inside.err), inside);
+}
+const allowed = pixel(["--allow-local", "http://192.168.1.1/", "my tiles"]), after_ = pixel(["http://192.168.1.1/", "my tiles", "--allow-local"]);
+check("pixel --allow-local draws it, wherever the option stands", [allowed, after_].every((r) => r.code === 0 && there(r) && r.printed.every((f) => f.startsWith("my tiles/")) && !/allow-local/.test(r.called)), { allowed, after_ });
+const lost = pixel(["https://nowhere.example/"]);
+check("pixel: a name that does not resolve is a failure, nothing is drawn", lost.code === 1 && lost.called === "", lost);
+const bare = run("bash", [NW, "pixel", "http://192.168.1.1/"], { NORD_WEB_TOOLS: path.join(TMP, "only-pixel") });
+check("pixel checks without the scrape-venv too", bare.code === 2 && /scrape-refused/.test(bare.err), bare);
 
 // ---- doc ----
 const doc = (args, more) => run("bash", [NW, "doc", ...args], more);

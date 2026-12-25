@@ -39,10 +39,13 @@ case "$cmd" in
     find "$out" -type f \( -name '*.jpg' -o -name '*.jpeg' \) | sort
     ;;
   doctor)
+    # looks for the program each subcommand starts; exit 1 when one is missing
     echo "NORD_WEB_TOOLS=$TOOLS"
-    for v in scrape-venv mineru-venv pixel-venv; do
-      if [ -x "$TOOLS/$v/bin/python" ]; then echo "  [ok] $v"; else echo "  [--] $v MISSING"; fi
+    rc=0
+    for v in scrape-venv/bin/python mineru-venv/bin/mineru pixel-venv/bin/pixelshot; do
+      if [ -x "$TOOLS/$v" ]; then echo "  [ok] ${v%%/*}"; else echo "  [--] ${v%%/*} MISSING"; rc=1; fi
     done
+    exit $rc
     ;;
   *)
     die "usage: nw {scrape|doc|pixel|doctor} ..."

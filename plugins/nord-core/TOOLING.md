@@ -2,7 +2,7 @@
 
 How to touch the tool surface without silently breaking it. NOT injected per session — this is
 a rare activity and does not belong in every context window; ROUTING.md carries the pointer.
-Edit here in the nord-kit payload → copy to the cache, or the running copy is stale.
+Edit here in nord-kit and release it (checklist below); Claude Code runs the cached copy, not this one.
 
 nord-kit is the only tree that is edited. Anything elsewhere on this machine that looks like
 a nord-core source tree is not one — do not edit it, and do not create a second.
@@ -105,27 +105,43 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
 4. `(cd mcp && npm run typecheck)`. It ends with exit 0; every `error TS` line is a finding.
    The type-only file `src/tools/types.ts` is erased from the bundle, so the metafile closure of
    2026-09-06 missed it; it was restored from `juliuswiener/nord-core` at `2e531ad` (2026-11-09).
-5. `(cd mcp && npm run build)`. Then run the tests; they probe the built files, and this must print
-   nothing: `for t in {mcp,hooks,scripts}/*.test.?js; do node $t >/dev/null 2>&1 || echo "RED: $t"; done`.
-   The gate (`.orch-gate.json`) runs only `hooks/*.test.cjs`.
-6. `(cd mcp && npm run smoke)` — diff against step 1. An unexplained count change is the finding.
-7. Bump `plugin.json` **and** `marketplace.json` in the same commit. They are separate files
-   and a release with only one of them bumped installs the old version under the new number.
-8. Commit and push. The marketplace resolves `nord-core` to `./plugins/nord-core` inside
+5. `(cd mcp && npm run build)`, then `node bin/tor.cjs` from the repo root. That is the gate
+   (`.orch-gate.json`): it runs every `*.test.cjs` and `*.test.mjs` in the repo, against the built files.
+   It runs only parts of `scripts/cochange.test.cjs`; after a change to `cochange.cjs` run that file by hand.
+6. `(cd mcp && npm run smoke)` on the built bundle — diff against step 1. An unexplained count change
+   is the finding.
+7. Bump `plugin.json` **and** `marketplace.json` in the same commit. An unchanged number ships nothing:
+   `claude plugin update` answers "already at the latest version" and keeps the old copy.
+8. Commit and push to `main`. The marketplace resolves `nord-core` to `./plugins/nord-core` inside
    this repository, so this push is what ships.
-9. Copy to a new versioned cache dir; point `installed_plugins.json` at it. Keep the previous dir
-   until every running session has restarted.
-10. `(cd mcp && npm run smoke -- --bundle <cache>/bridge/mcp-server.cjs)` — the cache copy is what runs.
-11. `node scripts/plugin-copies-diff.mjs` — only the intended files may differ from step 2.
-12. Restart a session and confirm the tool is listed and callable.
+9. `claude plugin marketplace update nord`, then `claude plugin update nord-core@nord`. This creates the
+   new versioned cache dir and points `installed_plugins.json` at it; copy nothing by hand.
+10. Restart one session and confirm the tool is listed and callable.
+11. `node scripts/plugin-copies-diff.mjs` — exit 0 means source, marketplace clone and cache agree.
+
+## Rollback
+
+A release is taken back by a newer release. Do not reuse the number of the bad one (step 7).
+
+1. `git revert <bad commit>`. This also restores the old version number.
+2. Set a number above the bad one in `plugin.json` and `marketplace.json`: after a bad 1.75.0, 1.75.1.
+3. Steps 5 to 11 above.
+
+Until the fix is out, `claude plugin disable nord-core@nord` switches the plugin off on one machine, with
+its hooks and guards; `claude plugin enable nord-core@nord` switches it back on.
+
+Tried on 2026-12-25 in a throwaway `CLAUDE_CONFIG_DIR`, with a local bare repo as the marketplace: bad
+release, revert, higher number, update, and an unchanged number that did not arrive. A revert that keeps
+the old, lower number installed too, but it reuses the cache dir of that number. **Not tried:** the
+GitHub remote, auto-update at session start, and what a running session does before its restart.
 
 ## Do NOT
 
 - Do NOT ship a tool-surface change without a before/after probe diff.
-- Do NOT edit only the source repo. Three copies exist; the CACHE is what runs.
+- Do NOT edit the cache or the marketplace clone. Three copies exist; the CACHE is what runs, and only
+  a release changes it for good.
 - Do NOT rename a tool and re-categorise it in the same commit — you lose the ability to tell
   which one moved the surface.
-- Do NOT `git push` from nord-core.
 - Do NOT trust a green suite as evidence that a tool works. It says the code compiles and the unit
   behaves; it says nothing about whether the shipped server can answer.
 - Do NOT probe an `external:` dependency from inside the repo. `node -e "require('<pkg>')"`

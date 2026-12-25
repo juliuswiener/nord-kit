@@ -34,9 +34,9 @@ SYNTHESIZE (1 agent)
 |---|---|
 | Explore + generate a research-informed idea space, together | **this skill** |
 | Pressure-test / cull a set of candidate ideas (kill the weak) | `plan --stage shortlist` |
-| Turn a chosen direction into a consensus plan | `plan --deep` / `planner` |
-| Pin vague requirements into a spec via Q&A | `deep-interview` |
-| Pure web research report on a known question | `deep-research` |
+| Turn a chosen direction into a consensus plan | `plan --deep` |
+| Pin vague requirements into a spec via Q&A | `plan --stage spec` |
+| Pure web research report on a known question | `research --web` |
 
 The natural chain: **ideation-lab → pick a direction → `plan --deep`**. Adversarial-brainstorm is the opposite tool — reach for it only once you have candidates and want them attacked.
 

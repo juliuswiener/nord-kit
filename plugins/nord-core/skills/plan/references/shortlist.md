@@ -33,12 +33,12 @@ SYNTHESIZE (1 agent, blocking)
 | Need | Use |
 |---|---|
 | Generate + pressure-test ideas for a wide-open design question | **this skill** |
-| Pin down vague requirements into a spec via Q&A | `deep-interview` |
-| Turn a chosen direction into an implementation plan | `planner` / `plan --deep` |
+| Pin down vague requirements into a spec via Q&A | `plan --stage spec` |
+| Turn a chosen direction into an implementation plan | `plan --deep` |
 | Compare a few already-known options on trade-offs | `reviewer` |
 | Audit an existing codebase | `review --scope repo --deep` |
 
-Brainstorm explores *what to build*; deep-interview clarifies *what you already decided*; planner sequences *how*. Chain them: **plan --stage shortlist → pick a direction → deep-interview → planner**.
+Brainstorm explores *what to build*; `plan --stage spec` clarifies *what you already decided*; `plan --deep` sequences *how*. Chain them: **plan --stage shortlist → pick a direction → plan --stage spec → plan --deep**.
 
 ## Running it
 
@@ -85,7 +85,7 @@ The script returns structured data — **you (the invoking agent) present it**. 
 3. List **open_questions** — the things that most change the choice.
 4. If `unchecked` is not empty, name those ideas as not judged (critic verdicts were missing): they did not survive and were not killed.
 5. Mention the **dropped** count and offer the kill log on request (don't dump it by default — the point of the red team is that the user reads survivors, not corpses).
-6. Offer the next step: `deep-interview` the chosen direction, or `planner` it.
+6. Offer the next step: `plan --stage spec` for the chosen direction, or `plan --deep`.
 
 If `survivors` is empty and `unchecked` is too, the red team killed everything: report it honestly and suggest loosening `constraints`, raising `killThreshold`, or reframing `topic` — do not silently soften the verdict.
 

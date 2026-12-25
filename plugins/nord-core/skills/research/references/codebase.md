@@ -20,9 +20,9 @@ If the tool is not there, do not retry: say in your report that this mode could 
 
 | Need | Use |
 |---|---|
-| "How does X work across the whole codebase?" | **nord-research** |
-| "Find all usages/patterns of Y" | **nord-research** |
-| "Trace data flow / auth flow / error path" | **nord-research** |
+| "How does X work across the whole codebase?" | **this skill** |
+| "Find all usages/patterns of Y" | **this skill** |
+| "Trace data flow / auth flow / error path" | **this skill** |
 | "What does this module do?" (single file) | Read + Claude inline |
 | Full pre-release health audit (12+ lanes) | `review --scope repo --deep` |
 | Quick single-pass critique | `review --scope repo` |

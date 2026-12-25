@@ -54,7 +54,7 @@ const read = (dir, rel) => fs.readFileSync(path.join(dir, rel), "utf8");
   if (process.execArgv.includes("--experimental-strip-types")) env.NODE_OPTIONS = "--experimental-strip-types";
   const heil = run(dir, "npm test", env);
   if (kannTs) {
-    check("typescript: heile Vorlage ist gruen und zaehlt Tests", heil.rc === 0 && /# pass [1-9]/.test(heil.out), heil.out);
+    check("typescript: heile Vorlage ist gruen und zaehlt Tests", heil.rc === 0 && /[#ℹ] pass [1-9]/u.test(heil.out), heil.out);
   } else {
     check("typescript: Node ohne TypeScript macht die heile Vorlage rot, mit Grund", heil.rc !== 0 && /22\.18/.test(heil.out), heil.out);
     skipped.push(`typescript mit ${process.version}: heile Vorlage gruen (dieser Node fuehrt kein TypeScript aus)`);

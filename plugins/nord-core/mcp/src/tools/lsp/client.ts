@@ -885,6 +885,9 @@ export class LspClient {
     this._supportsPullDiagnostics = !!this._serverCapabilities?.diagnosticProvider;
 
     this.notify('initialized', {});
+    if (this.serverConfig.settings) {
+      this.notify('workspace/didChangeConfiguration', { settings: this.serverConfig.settings(this.workspaceRoot) });
+    }
   }
 
   /**

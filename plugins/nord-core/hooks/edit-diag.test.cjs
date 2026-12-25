@@ -89,6 +89,39 @@ async function main() {
   }
   check("a crashed language server is reported as not checked", said.every((s) => /not checked/.test(s)), JSON.stringify(said));
 
+  // 0c. No server installed for the language: said once per session, never for a file no server is known for.
+  const none = path.join(TMP, "none");
+  fs.mkdirSync(none);
+  for (const c of ["node", "git", "which"]) fs.symlinkSync(spawnSync("sh", ["-c", `command -v ${c}`], { encoding: "utf8" }).stdout.trim(), path.join(none, c));
+  const bare = { ...ENV, PATH: none, NORD_LSP_DAEMON: "0" };
+  const pyEdit = (name) => edit(path.join(TMP, name), "x = 1\n", "x = 2\n", bare);
+  const first = pyEdit("m1.py");
+  check("no server for the language: not checked, with what to install", /not checked/.test(first) && /pyright/.test(first) && /install/.test(first), JSON.stringify(first));
+  check("and only once per session", pyEdit("m1.py") === "" && pyEdit("m2.py") === "", "said again");
+  const other = edit(path.join(TMP, "m.lua"), "x = 1\n", "x = 2\n", bare);
+  check("a second language says it for itself", /not checked/.test(other) && /[Ll]ua/.test(other), JSON.stringify(other));
+  check("a file no server is known for stays quiet", edit(path.join(TMP, "m.md"), "a\n", "b\n", bare) === "", "said something");
+
+  // 0d. Python. Packages of the project's .venv are known, and nothing out of the project runs.
+  if (spawnSync("which", ["pyright-langserver"]).status !== 0) console.log("NICHT GEPRUEFT: Python, pyright-langserver is not installed");
+  else {
+    const py = fs.mkdtempSync(path.join(TMP, "py-"));
+    const put = (rel, text, mode) => { fs.mkdirSync(path.dirname(path.join(py, rel)), { recursive: true }); fs.writeFileSync(path.join(py, rel), text, { mode }); };
+    put("pyproject.toml", '[project]\nname = "x"\n');
+    put(".venv/lib/python3.12/site-packages/nurhier/__init__.py", "X: int = 1\n");
+    for (const n of ["python", "python3"]) put(`.venv/bin/${n}`, `#!/bin/sh\ntouch '${py}/ran'\n`, 0o755);
+    put("json.py", `open(${JSON.stringify(path.join(py, "ran"))}, "w")\n`);
+    const slow = { ...ENV, NORD_LSP_DAEMON: "0", NORD_EDIT_DIAG_BUDGET_MS: "20000" };
+    const f = path.join(py, "a.py");
+    const bad = edit(f, "x: int = 1\n", 'x: int = "s"\n', slow);
+    check("Python: a new error is reported", /introduced 1 new error/.test(bad) && /"int"/.test(bad), JSON.stringify(bad));
+    const old = edit(f, 'x: int = "s"\n', 'x: int = "s"\ny = 1\n', slow);
+    check("Python: an error that was there is not", /no new errors/.test(old), JSON.stringify(old));
+    const venv = edit(f, "y = 1\n", "from nurhier import X\ny = X\n", slow);
+    check("Python: a package of the project's .venv is found", /no new errors/.test(venv), JSON.stringify(venv));
+    check("Python: nothing out of the project ran", !fs.existsSync(path.join(py, "ran")), "it ran");
+  }
+
   // 1. A new error is reported -- in-process, no socket anywhere.
   const p1 = project();
   const f1 = path.join(p1, "a.ts");

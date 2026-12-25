@@ -6,7 +6,7 @@
  */
 
 import { spawnSync } from 'child_process';
-import { existsSync, readFileSync, realpathSync } from 'fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'fs';
 import { delimiter, dirname, extname, isAbsolute, join } from 'path';
 
 export interface LspServerConfig {
@@ -17,6 +17,8 @@ export interface LspServerConfig {
   installHint: string;
   initializationOptions?: Record<string, unknown>;
   initializeTimeoutMs?: number;
+  /** Settings sent once after the start (workspace/didChangeConfiguration). */
+  settings?: (workspaceRoot: string) => unknown;
   /** Default environment for this server; the environment of the MCP server wins (see LspClient.connect). */
   env?: Record<string, string>;
 }
@@ -109,16 +111,29 @@ function getTypeScriptServer(): LspServerConfig {
 }
 
 /**
+ * Where the project's own Python packages are. Without this pyright knows those of the machine's python3 only and
+ * calls every import of the project missing. As folders to read, not as `python.pythonPath`: pyright runs that one.
+ * ponytail: .venv or venv in the workspace root; for another place the project has its pyrightconfig.json.
+ */
+function sitePackages(workspaceRoot: string): string[] {
+  return ['.venv', 'venv'].flatMap((venv) => {
+    const lib = join(workspaceRoot, venv, 'lib');
+    return existsSync(lib) ? readdirSync(lib).map((python) => join(lib, python, 'site-packages')).filter((d) => existsSync(d)) : [];
+  });
+}
+
+/**
  * Known LSP servers and their configurations
  */
 export const LSP_SERVERS: Record<string, LspServerConfig> = {
   typescript: TYPESCRIPT_CLASSIC_SERVER,
   python: {
-    name: 'Python Language Server (ty)',
-    command: 'ty',
-    args: ['server'],
+    name: 'Python Language Server (pyright)',
+    command: 'pyright-langserver',
+    args: ['--stdio'],
     extensions: ['.py', '.pyw'],
-    installHint: 'Install ty from https://github.com/astral-sh/ty'
+    installHint: 'npm install -g pyright, or your package manager',
+    settings: (workspaceRoot) => ({ python: { analysis: { extraPaths: sitePackages(workspaceRoot) } } })
   },
   rust: {
     name: 'Rust Analyzer',

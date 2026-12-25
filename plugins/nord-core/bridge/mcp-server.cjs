@@ -18957,14 +18957,21 @@ function getTypeScriptServer() {
     installHint: "npm install -g typescript"
   };
 }
+function sitePackages(workspaceRoot) {
+  return [".venv", "venv"].flatMap((venv) => {
+    const lib = (0, import_path3.join)(workspaceRoot, venv, "lib");
+    return (0, import_fs2.existsSync)(lib) ? (0, import_fs2.readdirSync)(lib).map((python) => (0, import_path3.join)(lib, python, "site-packages")).filter((d) => (0, import_fs2.existsSync)(d)) : [];
+  });
+}
 var LSP_SERVERS = {
   typescript: TYPESCRIPT_CLASSIC_SERVER,
   python: {
-    name: "Python Language Server (ty)",
-    command: "ty",
-    args: ["server"],
+    name: "Python Language Server (pyright)",
+    command: "pyright-langserver",
+    args: ["--stdio"],
     extensions: [".py", ".pyw"],
-    installHint: "Install ty from https://github.com/astral-sh/ty"
+    installHint: "npm install -g pyright, or your package manager",
+    settings: (workspaceRoot) => ({ python: { analysis: { extraPaths: sitePackages(workspaceRoot) } } })
   },
   rust: {
     name: "Rust Analyzer",
@@ -19685,6 +19692,9 @@ ${content}`;
     this._serverCapabilities = initResult?.capabilities ?? null;
     this._supportsPullDiagnostics = !!this._serverCapabilities?.diagnosticProvider;
     this.notify("initialized", {});
+    if (this.serverConfig.settings) {
+      this.notify("workspace/didChangeConfiguration", { settings: this.serverConfig.settings(this.workspaceRoot) });
+    }
   }
   /**
    * Make the server's picture of the file, and of everything else it may have

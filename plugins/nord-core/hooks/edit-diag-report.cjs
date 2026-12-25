@@ -183,6 +183,13 @@ function unchecked(input, file, reason) {
   return `nord: not checked — ${reason}. Further edits to ${name} in this session stay unchecked until the server answers; silence about ${name} is not an all-clear.`;
 }
 
+// The server of this language is not installed: said once per session and agent, for every file of the language.
+// Until 2026-12-25 the hook was silent here, and no Python edit was checked for weeks because `ty` was missing.
+function notInstalled(input, { name, installHint, extensions }) {
+  try { fs.writeFileSync(slotFor(input, name) + ".missing", "", { flag: "wx" }); } catch { return null; }
+  return `nord: not checked — ${name} is not installed (${installHint}). No edit of a ${extensions.join(", ")} file is checked in this session; silence about one is not an all-clear.`;
+}
+
 // The server answered: true when "not checked" had been said, which now ends.
 function checkedAgain(input, file) {
   try { fs.unlinkSync(slotFor(input, file) + ".unchecked"); return true; } catch { return false; }
@@ -292,10 +299,8 @@ async function main() {
 async function diagnose(lsp, input, file, stash, calls, state, overTime) {
   const name = path.basename(file);
   const serverConfig = lsp.getServerForFile(file);
-  // No server for this language, or the server is not installed. Say nothing:
-  // an edit to a .md file should not produce output, and claiming "clean" for a
-  // language nothing checked would be a lie.
-  if (!serverConfig || !lsp.commandExists(serverConfig.command)) return null;
+  // No server for this language: an edit to a .md file should not produce output.
+  if (!serverConfig) return null;
 
   // A call rejected by input validation (old_string not found ...) fires no
   // PreToolUse and changes nothing (measured); its file's old errors are not news.
@@ -306,6 +311,7 @@ async function diagnose(lsp, input, file, stash, calls, state, overTime) {
 
   const beforeText = stash ? stash.text : null;
   if (beforeText === afterText) return null;   // nothing actually changed
+  if (!lsp.commandExists(serverConfig.command)) return notInstalled(input, serverConfig);
   if (SKIP.has(path.basename(serverConfig.command))) {
     return unchecked(input, file, `${serverConfig.name} is switched off in this session (NORD_EDIT_DIAG_SKIP)`);
   }

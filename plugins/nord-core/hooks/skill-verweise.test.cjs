@@ -21,11 +21,10 @@ const PLUGINS = path.dirname(CORE);
 const inRepo = path.basename(PLUGINS) === "plugins"; // the cache holds one plugin per folder, in versions
 const NOT_YET = { // reported, not red: Julius decides whether these plugins stay
   "nord-ee": "d-1173 is open (remove the parts taken from kicad-happy?)",
-  "nord-dev": "d-1174 is open (remove the role texts and flutter-ui?)",
 };
 const PARKED = "skills/research/references/web-deep.md"; // says in its first line that its two agents do not exist
 const RETIRED = { // a name some text once used -> what to call instead
-  "doc-extract": "nord-web:pdf-extract", "pixel-read": "nord-web:visual-read", "flutter-ui-ux": "nord-dev:flutter-ui",
+  "doc-extract": "nord-web:pdf-extract", "pixel-read": "nord-web:visual-read",
   "deep-interview": "nord-core:plan --stage spec",
 };
 
@@ -89,7 +88,7 @@ function kase(id, name, ok, detail = []) {
 }
 
 // ---- controls: the scan reaches every plugin, and every check finds what it is for and lets the right form pass ----
-const reached = inRepo ? ["nord-core", "nord-web", ...Object.keys(NOT_YET).filter((n) => isDir(path.join(PLUGINS, n)))] : [];
+const reached = inRepo ? ["nord-core", "nord-web", "nord-dev", ...Object.keys(NOT_YET).filter((n) => isDir(path.join(PLUGINS, n)))] : [];
 kase("S1", "the scan reads the texts of every plugin next to nord-core", reached.every((n) => plugins.some((p) => p.name === n && p.texts.length)), reached);
 const core = plugins.find((p) => p.name === "nord-core");
 const probe = { root: CORE, name: "nord-core", names: new Set([...core.names, "web-scrape"]) };

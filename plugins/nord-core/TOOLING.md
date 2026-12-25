@@ -112,8 +112,10 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
    is the finding.
 7. Bump `plugin.json` **and** `marketplace.json` in the same commit. An unchanged number ships nothing:
    `claude plugin update` answers "already at the latest version" and keeps the old copy.
-8. Commit and push to `main`. The marketplace resolves `nord-core` to `./plugins/nord-core` inside
-   this repository, so this push is what ships.
+8. Commit to `main`, tag that commit with the new number and push both:
+   `git tag nord-core-v1.74.4 && git push origin main nord-core-v1.74.4`. A rollback restores from the tag.
+   The marketplace resolves `nord-core` to `./plugins/nord-core` inside this repository, so this push is
+   what ships.
 9. `claude plugin marketplace update nord`, then `claude plugin update nord-core@nord`. This creates the
    new versioned cache dir and points `installed_plugins.json` at it; copy nothing by hand.
 10. Restart one session and confirm the tool is listed and callable.
@@ -123,7 +125,12 @@ were unreachable. Nobody noticed for three releases. The probe finds it in under
 
 A release is taken back by a newer release. Do not reuse the number of the bad one (step 7).
 
-1. `git revert <bad commit>`. This also restores the old version number.
+1. Restore the plugin from the last good release. A release is many commits (15 to 185 in the last ones),
+   so reverting one of them is not enough:
+   `git restore --source=nord-core-v<good> --staged --worktree -- plugins/nord-core`. This also takes back
+   files the bad release added, and the old version number. Releases up to 1.74.3 have no tag: take the
+   commit that set the number (`git log --oneline -- plugins/nord-core/.claude-plugin/plugin.json`).
+   A change outside `plugins/nord-core` stays; look at `git diff --stat nord-core-v<good>`.
 2. Set a number above the bad one in `plugin.json` and `marketplace.json`: after a bad 1.75.0, 1.75.1.
 3. Steps 5 to 11 above.
 
@@ -131,8 +138,9 @@ Until the fix is out, `claude plugin disable nord-core@nord` switches the plugin
 its hooks and guards; `claude plugin enable nord-core@nord` switches it back on.
 
 Tried on 2026-12-25 in a throwaway `CLAUDE_CONFIG_DIR`, with a local bare repo as the marketplace: bad
-release, revert, higher number, update, and an unchanged number that did not arrive. The old, lower
-number installs too, but from its old cache dir: new text under it did not arrive. **Not tried:** the
+release, revert of one commit, higher number, update, and an unchanged number that did not arrive. The old, lower
+number installs too, but from its old cache dir: new text under it did not arrive. Restoring the tree over several
+commits was tried in a clone of this repository, without the update after it. **Not tried:** the
 GitHub remote, auto-update at session start, the restart (step 10), and what a running session does before it.
 
 ## Do NOT

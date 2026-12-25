@@ -121,7 +121,7 @@ execFileSync('git', ['init', '-q', root], { env });
 // The stand-in for systemd-run: it logs its arguments and does what the file `mode` says (ok = run the command).
 const stub = join(base, 'stub');
 mkdirSync(stub);
-const [mode, log, later] = ['mode', 'log', 'later'].map((f) => join(stub, f));
+const [mode, log, later, stall] = ['mode', 'log', 'later', 'stall'].map((f) => join(stub, f));
 writeFileSync(join(stub, 'systemd-run'), `#!/bin/bash
 echo "$*" | head -1 >> '${log}'
 case "$(cat '${mode}')" in
@@ -133,8 +133,15 @@ shift
 exec "$@"
 `, { mode: 0o755 });
 // Once the file `later` exists, the server's clock is 61 s ahead: that is how a test waits for the next try.
+// While `stall` exists, the server is busy for 1.2 s right after it started systemd-run.
 const clock = join(stub, 'clock.cjs');
-writeFileSync(clock, `const now = Date.now; Date.now = () => now() + (require('node:fs').existsSync('${later}') ? 61_000 : 0);`);
+writeFileSync(clock, `const { existsSync } = require('node:fs');
+const now = Date.now; Date.now = () => now() + (existsSync('${later}') ? 61_000 : 0);
+const cp = require('node:child_process'); const { spawn } = cp;
+cp.spawn = (file, ...rest) => {
+  if (file === 'systemd-run' && existsSync('${stall}')) setImmediate(() => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1200));
+  return spawn(file, ...rest);
+};`);
 const stubEnv = { ...env, PATH: stub + delimiter + env.PATH, NODE_OPTIONS: `--require ${clock}` };
 const setMode = (m) => { writeFileSync(mode, m); writeFileSync(log, ''); rmSync(later, { force: true }); };
 const tries = () => readFileSync(log, 'utf8').split('\n').filter(Boolean).length;
@@ -283,6 +290,15 @@ try {
     const next = await bash(once);
     check('F13 a directory that cannot be entered does not switch the limit off', /failed to start/.test(shut) && notices(shut + '\n' + next).length === 0 && tries() === 1, shut + next);
   });
+
+  // The scope is up, but the busy server sees its own time limit first: the start is given up, and must not have run anything.
+  setMode('ok');
+  writeFileSync(stall, '');
+  await withServer(root, stubEnv, async ({ bash }) => {
+    const text = await bash('echo run >> twice; wc -l < twice');
+    check('F14 a start given up at the last moment does not run the command twice', ranOnce(text) && tries() === 1 && /off/.test(notices(text).join()), text);
+  });
+  rmSync(stall);
 
   // G: a size systemd refuses must not switch the limit off.
   setMode('ok');
